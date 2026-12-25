@@ -201,14 +201,14 @@ final _pages = [
     'a member change that leaves money stuck',
     '/signers/change/c1',
     'Approve the change',
-    () => [_alert('at an old address'), _alert('Every signer must approve')],
+    () => [_alert('at an old address'), _alert('Every payment will need')],
     changes: [_cutsOff],
   ),
   _Page(
     'proposing a member change that leaves money stuck',
     '/signers/change',
     'Propose',
-    () => [_alert('at an old address'), _alert('Every signer must approve')],
+    () => [_alert('at an old address'), _alert('Every payment will need')],
     preview: previewWith(everyone: true, stuckAtOld: [stuckAfter()]),
   ),
   _Page(
@@ -385,8 +385,7 @@ void main() {
           if (commit.evaluate().isNotEmpty) {
             expect(eyes.sawAll, isTrue, reason: 'could commit unseen');
             await tester.tap(commit);
-          } else if (rest.evaluate().isNotEmpty &&
-              page.commit != 'Move it first') {
+          } else if (rest.evaluate().isNotEmpty) {
             await tester.tap(rest);
             await tester.pump();
             expect(calls, isEmpty);

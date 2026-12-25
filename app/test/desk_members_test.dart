@@ -265,10 +265,12 @@ void main() {
     );
     expect(find.text('Remove from this computer'), findsOneWidget);
     expect(
-      find.textContaining('Your key still counts there: keep its backup.'),
+      find.textContaining(
+        'Your key still counts there. Back it up before you remove it.',
+      ),
       findsOneWidget,
     );
-    await press(tester, 'Back up now');
+    await press(tester, 'Back up first');
     expect(where(router), '/export');
   });
 
@@ -287,7 +289,7 @@ void main() {
     expect(where(router), '/signers');
     expect(await tabTo(tester, 'Ravi'), isTrue);
     await key(tester, LogicalKeyboardKey.enter);
-    for (final item in ['Rename', 'Lost or new phone', 'Replace']) {
+    for (final item in ['Rename', 'Lost or new device', 'Replace']) {
       await key(tester, LogicalKeyboardKey.arrowDown);
       expect(focused(), item);
     }

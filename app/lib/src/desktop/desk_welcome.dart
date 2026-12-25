@@ -206,7 +206,7 @@ class DeskWelcome extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           DeskButton(
-            label: 'I\'m already in a vault',
+            label: kGetBackIn,
             kind: DeskButtonKind.ghost,
             onPressed: () => deskAlreadyInAVault(context),
           ),

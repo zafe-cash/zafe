@@ -50,7 +50,7 @@ void main() {
     expect(find.text('Call Maya and Ravi'), findsOneWidget);
   });
 
-  desk('a lost or new phone is planned as the same person\'s', (tester) async {
+  desk('a lost or new device is planned as the same person\'s', (tester) async {
     final router = await pumpDesk(
       tester,
       overrides: signersWith(preview: previewWith(waitSecs: twoDays)),
@@ -58,20 +58,20 @@ void main() {
     );
     await tester.tap(find.text('Ravi'));
     await settleDesk(tester);
-    await tester.tap(find.text('Lost or new phone'));
+    await tester.tap(find.text('Lost or new device'));
     await settleDesk(tester);
     expect(_where(router), '/signers/change?leave=$ravi&join=1&phone=1');
-    expect(find.text('New phone for Ravi'), findsOneWidget);
-    expect(find.text('Old phone'), findsOneWidget);
+    expect(find.text('New device for Ravi'), findsOneWidget);
+    expect(find.text('Old device'), findsOneWidget);
   });
 
-  desk('one card asks about the new phone while words wait', (tester) async {
+  desk('one card asks about the new device while words wait', (tester) async {
     await pumpDesk(
       tester,
       overrides: signersWith(changes: [changeWords]),
       path: _change,
     );
-    expect(find.text('Is it a new phone for Ravi?'), findsOneWidget);
+    expect(find.text('Is it a new device for Ravi?'), findsOneWidget);
     expect(find.textContaining('Someone joined'), findsNothing);
   });
 

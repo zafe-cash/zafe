@@ -151,6 +151,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     await VaultSummaries.write(
       ref.read(vaultProvider).activeId!,
       backedUp: true,
+      backedUpAt: DateTime.now(),
     );
     ref.invalidate(backupStatusProvider);
     if (mounted) setState(() => _isKept = true);

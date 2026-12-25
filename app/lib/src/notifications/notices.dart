@@ -659,7 +659,9 @@ ItemNow _signers(VaultFacts f, rust_members.MemberChangeInfo c) {
           locked: 'You are no longer a signer of a vault',
           lockedBody: 'Open Zafe to see what is left to do.',
           title: 'you are no longer a signer',
-          body: leftKeyNote(c),
+          body: c.lateCoinsCanFollow
+              ? leftKeyNote(c)
+              : '${leftKeyNote(c)} Keep a backup of it.',
         );
       }
       if (!c.canFollow) return ItemNow(item, const ['moved']);

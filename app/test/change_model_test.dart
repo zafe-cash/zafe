@@ -118,12 +118,8 @@ void main() {
     expect(approve.stripTitle, 'All the money moves to a new address');
     expect(approve.stripBody, contains(', about 2 days after 2 of 3 approve.'));
     expect(approve.stripBody, isNot(contains('no time to stop')));
-    expect(
-      approve.askAgainNote,
-      startsWith(
-        'To say no, don\'t approve. Without 2 approvals by ${dayOf(goesOut)}, nothing moves.',
-      ),
-    );
+    expect(approve.askAgainNote, isNull);
+    expect(approve.tertiary, isNull);
   });
 
   test('the wait is the bridge\'s, in hours or days', () {
@@ -377,7 +373,7 @@ void main() {
     );
   });
 
-  test('a swap of one signer asks if it is only a new phone', () {
+  test('a swap of one signer asks if it is only a new device', () {
     ({String title, String body})? line({
       bool compared = false,
       String proposer = maya,
@@ -393,9 +389,13 @@ void main() {
         ),
       ),
     );
-    expect(line()!.title, 'Is it a new phone for Ravi?');
+    expect(line()!.title, 'Is it a new device for Ravi?');
     expect(line()!.body, startsWith('Call Ravi.'));
-    expect(line(compared: true)!.body, startsWith('Only if Ravi read you'));
+    expect(
+      line(compared: true)!.title,
+      'You compared words with the new signer',
+    );
+    expect(line(compared: true)!.body, startsWith('If Ravi didn\'t read'));
     expect(line(proposer: me), isNull);
     expect(
       newPhoneLine(_in(change('a', leaving: [ravi], proposer: maya))),
@@ -403,7 +403,70 @@ void main() {
     );
   });
 
-  test('comparing words and asking about a new phone are one card', () {
+  test('removing a key that still counts says what is lost', () {
+    String body({required bool isNeeded, required bool isBackedUp}) =>
+        removeLeftBody(isNeeded: isNeeded, isBackedUp: isBackedUp);
+    expect(
+      body(isNeeded: true, isBackedUp: false),
+      startsWith(
+        'No backup was made on this phone. This deletes your key for good',
+      ),
+    );
+    expect(
+      body(isNeeded: true, isBackedUp: true),
+      endsWith('It still counts at the old address: keep its backup.'),
+    );
+    expect(body(isNeeded: false, isBackedUp: false), isNot(contains('backup')));
+    expect(keepBackupLine(null), 'You have a backup. Keep it.');
+  });
+
+  group('the note that says how to object', () {
+    String? note(
+      List<String> approvals, {
+      String proposer = maya,
+      String who = me,
+      double moving = 100,
+      double left = 0,
+    }) => changePage(
+      _in(
+        change(
+          'a',
+          action: rust.MemberChangeAction.approve,
+          proposer: proposer,
+          approvals: approvals,
+          leftBehind: left,
+          moving: moving,
+        ),
+        who: who,
+      ),
+    ).askAgainNote;
+
+    test('counts what is missing and never sends you to who approved', () {
+      expect(
+        note([maya]),
+        'One more approval moves all the money. If this looks wrong, call Ravi before Maya.',
+      );
+      expect(note([ravi]), 'One more approval moves all the money.');
+    });
+
+    test('says all only when all of it moves', () {
+      expect(
+        note([maya], left: 2),
+        startsWith('One more approval moves the money.'),
+      );
+      expect(
+        note([maya], moving: 0),
+        startsWith('One more approval changes the signers.'),
+      );
+    });
+
+    test('is not for whoever asked or already approved', () {
+      expect(note([maya], proposer: me), isNull);
+      expect(note([me]), isNull);
+    });
+  });
+
+  test('comparing words and asking about a new device are one card', () {
     final asked = changePage(
       _in(
         change(
@@ -416,7 +479,7 @@ void main() {
         ),
       ),
     );
-    expect(asked.stripTitle, 'Is it a new phone for Ravi?');
+    expect(asked.stripTitle, 'Is it a new device for Ravi?');
     expect(asked.stripBody, startsWith('Call Ravi.'));
     expect(asked.primary!.act, ChangeAct.compareWords);
     expect(asked.whose, isNull);
@@ -432,8 +495,8 @@ void main() {
         ),
       ),
     );
-    expect(compared.whose!.body, startsWith('Only if Ravi read you'));
-    expect(compared.stripTitle, isNot(contains('new phone')));
+    expect(compared.whose!.body, startsWith('If Ravi didn\'t read'));
+    expect(compared.stripTitle, isNot(contains('Is it')));
   });
 
   test('the one who leaves is asked like the others, without a backup', () {
@@ -478,10 +541,13 @@ void main() {
     final far = asked(approveBy: tipHeight + 9000);
     final page = changePage(_in(far));
     expect(page.secondary, const ChangeButton(ChangeAct.notNow, 'Not now'));
-    expect(page.askAgainNote, startsWith('To say no, don\'t approve.'));
     expect(
       page.askAgainNote,
-      endsWith('nothing moves. Zafe doesn\'t tell the others: call Maya.'),
+      'Two more approvals move all the money. If this looks wrong, call Ravi before Maya.',
+    );
+    expect(
+      [for (final b in page.buttons) b.act],
+      [ChangeAct.backUp, ChangeAct.warnOthers, ChangeAct.notNow],
     );
     expect(
       quietMoment(_in(far)),

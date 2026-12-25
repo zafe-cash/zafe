@@ -88,7 +88,7 @@ class WelcomeScreen extends ConsumerWidget {
             expand: true,
             variant: AppButtonVariant.ghost,
             onPressed: () => context.push('/restore'),
-            child: const Text("I'm already in a vault"),
+            child: const Text(kGetBackIn),
           ),
           if (centred) const Spacer(),
         ],

@@ -138,7 +138,12 @@ void main() {
     expect(shown, contains('Remove Ravi'));
     expect(shown, contains('2 of 2 to send'));
     expect(shown, contains('Was 2 of 3.'));
-    expect(shown, contains('Every signer must approve every payment.'));
+    expect(
+      shown,
+      contains(
+        'Every payment will need both signers. If either loses their device and backup, the money is lost for good.',
+      ),
+    );
     expect(shown, isNot(contains('Nobody will be able to move 3')));
     expect(shown, contains('remove that signer alone first'));
     expect(
@@ -159,7 +164,7 @@ void main() {
   ) async {
     final calls = await _open(tester, '/signers/change?leave=$ravi');
     final shown = shownText(tester);
-    expect(shown, isNot(contains('Every signer must approve')));
+    expect(shown, isNot(contains('Every payment will need')));
     expect(shown, contains('The money moves when 2 of 3 approve'));
     await tester.tap(find.text('Propose'));
     await settleTaps(tester);
@@ -548,7 +553,7 @@ void main() {
       contains('2 $kZcashDefaultCurrencyTicker at an old address gets stuck'),
     );
     expect(find.text('Open its move'), findsOneWidget);
-    await tester.tap(find.text('Propose'));
+    await tester.tap(find.textContaining('leave 2'));
     await settleTaps(tester);
     expect(calls, contains('propose leave=1 join=0 k=2'));
   });

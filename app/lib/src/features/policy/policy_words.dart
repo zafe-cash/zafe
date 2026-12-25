@@ -3,6 +3,7 @@ import '../../core/formatting/zec_amount.dart';
 import '../../rust/api/vault.dart' show SpendingPolicy;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_page_model.dart' show daysText, zecText;
+import '../proposals/objection_words.dart' show warnAbout;
 
 int shownDelayDays(SpendingPolicy policy) => policy.delayDays + 1;
 
@@ -84,27 +85,19 @@ String unchangedParts(SpendingPolicy? now, SpendingPolicy? next) {
   ].join(' ');
 }
 
-String approveInTime(SpendingPolicy policy) =>
-    'Waits ${daysText(shownDelayDays(policy))}, and any signer can cancel. Approve it in the first day, so ${daysText(policy.delayDays)} ${policy.delayDays == 1 ? 'is' : 'are'} left to cancel.';
+String approveInTime(SpendingPolicy policy) {
+  final last = shownDelayDays(policy);
+  final rest = last == 2 ? 'Day 2' : 'Days 2 to $last';
+  return 'Goes out ${daysText(last)} after it\'s proposed. Day 1: signers approve. $rest: any signer can still cancel.';
+}
 
 const kOneCantStopChange = 'One signer alone can\'t stop it.';
 
 String stopsWhen(ChainClock? clock, int at, int k, int n) =>
     'Stops when $k of $n agree${clock == null ? '' : ', before ${clock.day(at)}'}. $kOneCantStopChange';
 
-String sayNo({
-  required String? tell,
-  required int threshold,
-  required bool goesAhead,
-}) => [
-  'To say no, don\'t approve.',
-  goesAhead
-      ? 'Without $threshold approvals the change goes ahead.'
-      : 'Without $threshold approvals nothing changes.',
-  if (tell != null) tellYourself(tell),
-].join(' ');
-
-String tellYourself(String who) => 'Zafe doesn\'t tell the others: call $who.';
+String warnAboutLimit({required String vaultName}) =>
+    warnAbout('spending limit change', vaultName: vaultName);
 
 String changeSummary(SpendingPolicy? now, SpendingPolicy? next) {
   if (next == null) return kTurnOff;

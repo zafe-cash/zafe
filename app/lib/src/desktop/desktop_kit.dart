@@ -647,6 +647,7 @@ class DeskActionButton extends StatefulWidget {
     this.errorFallback,
     this.alignStart = false,
     this.afterSeen = false,
+    this.otherShowsRest = false,
     this.resetAfterDone = false,
     this.leading,
     this.ask,
@@ -666,6 +667,7 @@ class DeskActionButton extends StatefulWidget {
   final String? errorFallback;
   final bool alignStart;
   final bool afterSeen;
+  final bool otherShowsRest;
   final String? leading;
 
   @override
@@ -732,7 +734,8 @@ class DeskActionButtonState extends State<DeskActionButton> {
     final gate = widget.afterSeen ? SeenGate.watch(context) : null;
     final rest =
         gate != null && !gate.allSeen && widget.enabled && !_busy && !_done;
-    final label = rest
+    final waitsForRest = rest && widget.otherShowsRest;
+    final label = rest && !waitsForRest
         ? ActionButton.seeRest
         : _done
         ? widget.doneLabel!
@@ -752,10 +755,10 @@ class DeskActionButtonState extends State<DeskActionButton> {
           busy: _busy,
           leading: _done
               ? DeskIcons.check
-              : rest
+              : rest && !waitsForRest
               ? (gate.restIsAbove ? null : DeskIcons.received)
               : widget.leading,
-          onPressed: !widget.enabled || _done ? null : run,
+          onPressed: !widget.enabled || _done || waitsForRest ? null : run,
         ),
         if (_error != null)
           ConstrainedBox(

@@ -286,7 +286,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         if (_threshold == _members) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            kOneDeviceLocks,
+            loseOneLoseAll(_members),
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
         ],

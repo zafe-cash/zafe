@@ -11,12 +11,15 @@ class VaultSummaryInfo {
     this.balanceZat,
     this.actionable = 0,
     this.backedUp = false,
+    this.backedUpAt,
     this.syncedAt,
   });
   final BigInt? balanceZat;
   final int actionable;
 
   final bool backedUp;
+
+  final DateTime? backedUpAt;
 
   final DateTime? syncedAt;
 }
@@ -40,6 +43,7 @@ class VaultSummaries {
       balanceZat: await _balance(vaultId),
       actionable: file.actionable,
       backedUp: file.backedUp,
+      backedUpAt: file.backedUpAt,
       syncedAt: file.syncedAt,
     );
   }
@@ -58,14 +62,16 @@ class VaultSummaries {
       return VaultSummaryInfo(
         actionable: (j['actionable'] as int?) ?? 0,
         backedUp: (j['backedUp'] as bool?) ?? false,
-        syncedAt: j['syncedAt'] is int
-            ? DateTime.fromMillisecondsSinceEpoch(j['syncedAt'] as int)
-            : null,
+        backedUpAt: _dateOf(j['backedUpAt']),
+        syncedAt: _dateOf(j['syncedAt']),
       );
     } catch (_) {
       return const VaultSummaryInfo();
     }
   }
+
+  static DateTime? _dateOf(Object? millis) =>
+      millis is int ? DateTime.fromMillisecondsSinceEpoch(millis) : null;
 
   static Future<void> _queue = Future.value();
 
@@ -74,6 +80,7 @@ class VaultSummaries {
     BigInt? balanceZat,
     int? actionable,
     bool? backedUp,
+    DateTime? backedUpAt,
     DateTime? syncedAt,
   }) {
     final next = _queue.then((_) async {
@@ -91,6 +98,8 @@ class VaultSummaries {
           jsonEncode({
             'actionable': actionable ?? old.actionable,
             'backedUp': backedUp ?? old.backedUp,
+            'backedUpAt': (backedUp == null ? old.backedUpAt : backedUpAt)
+                ?.millisecondsSinceEpoch,
             'syncedAt': (syncedAt ?? old.syncedAt)?.millisecondsSinceEpoch,
           }),
         );

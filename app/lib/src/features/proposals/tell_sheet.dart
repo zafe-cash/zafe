@@ -17,16 +17,20 @@ String tellText(rust.ProposalInfo p, {required String vaultName}) =>
     ? '$vaultName: a payment is waiting for your approval. Open Zafe to see it.'
     : '$vaultName: a payment is being cancelled and needs you. Open Zafe to see it.';
 
-Future<void> showTellSheet(BuildContext context, String text) =>
-    isDesktopPlatform
-    ? showDeskTell(context, title: kTellThem, text: text)
+Future<void> showTellSheet(
+  BuildContext context,
+  String text, {
+  String title = kTellThem,
+}) => isDesktopPlatform
+    ? showDeskTell(context, title: title, text: text)
     : showAppMobileSheet<void>(
         context: context,
-        builder: (_) => _TellSheet(text: text),
+        builder: (_) => _TellSheet(text: text, title: title),
       );
 
 class _TellSheet extends StatefulWidget {
-  const _TellSheet({required this.text});
+  const _TellSheet({required this.text, required this.title});
+  final String title;
   final String text;
 
   @override
@@ -46,7 +50,7 @@ class _TellSheetState extends State<_TellSheet> {
 
   @override
   Widget build(BuildContext context) => MobileModalScaffold(
-    title: kTellThem,
+    title: widget.title,
     onClose: () => Navigator.of(context).pop(),
     child: Column(
       mainAxisSize: MainAxisSize.min,
