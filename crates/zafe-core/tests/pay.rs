@@ -2410,6 +2410,37 @@ async fn a_cancel_sent_without_the_relay_reaches_the_log_later() {
 }
 
 #[tokio::test]
+async fn a_cancel_goes_out_with_a_damaged_log_copy() {
+    let mut world = world(89, Some(policy()), &[50 * ZEC]).await;
+    let (id, _) = waiting(&mut world, &[1]).await;
+    let name = VaultEvent::Name { name: "Bo".into() };
+    world.members[0].log(&name).await.unwrap();
+    let member = &mut world.members[2];
+    member.sync().await;
+    let vault = hex::encode(member.material.descriptor.vault_id);
+    let copy = member.dir.path().join(format!("log/{vault}.log"));
+    let mut bytes = std::fs::read(&copy).unwrap();
+    bytes.truncate(bytes.len() - 10);
+    std::fs::write(&copy, bytes).unwrap();
+    assert!(matches!(
+        member.at(async |_| ()).await,
+        Err(PayError::Node(NodeError::LogCopyInvalid(_)))
+    ));
+    assert_eq!(
+        member.cancel(id).await.unwrap(),
+        Cancelled::Asked {
+            missing: 0,
+            refused: None
+        }
+    );
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[1].status(id).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
 async fn a_due_payment_goes_out_without_the_relay() {
     let mut world = world(80, Some(policy()), &[50 * ZEC]).await;
     let (id, sends_at) = waiting(&mut world, &[1]).await;

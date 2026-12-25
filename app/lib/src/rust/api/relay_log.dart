@@ -6,6 +6,7 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'vault_ops.dart';
 
 Future<int> restoreRelay({
   required List<int> seeds,
@@ -14,6 +15,9 @@ Future<int> restoreRelay({
   seeds: seeds,
   material: material,
 );
+
+Future<void> reloadHistory({required VaultSource source}) =>
+    RustLib.instance.api.crateApiRelayLogReloadHistory(source: source);
 
 Future<int> followRelay({
   required List<int> seeds,

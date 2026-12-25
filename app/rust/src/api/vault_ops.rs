@@ -84,6 +84,13 @@ impl Viewing {
         }
     }
 
+    pub(crate) fn reload_history(&self) -> Result<(), ZafeError> {
+        match self {
+            Viewing::Member(seat) => seat.reload_history(),
+            Viewing::Linked(seat) => seat.reload_history(),
+        }
+    }
+
     fn contact(&self) -> Result<Option<Contact>, ZafeError> {
         match self {
             Viewing::Member(seat) => seat.contact(),

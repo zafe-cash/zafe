@@ -1,5 +1,8 @@
 use rand::rngs::OsRng;
-use zafe_core::backup::{self, Contents, KdfParams};
+use zafe_core::{
+    backup::{self, Contents, KdfParams},
+    node::NodeError,
+};
 
 use super::{
     error::{ZafeError, ZafeErrorKind},
@@ -92,7 +95,7 @@ pub fn export_vault_backup(
     })?;
     let log = cache
         .read(&m.descriptor.vault_id)
-        .map_err(|e| ZafeError::new(ZafeErrorKind::Other, e.to_string()))?
+        .map_err(NodeError::from)?
         .iter()
         .map(|e| e.to_bytes())
         .collect::<Result<Vec<_>, _>>()
