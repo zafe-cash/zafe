@@ -14,12 +14,12 @@ import '../providers/endpoints_provider.dart';
 import '../providers/link_problem_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/tor_provider.dart';
+import '../providers/vault_address_provider.dart';
 import '../providers/vault_provider.dart';
 import '../providers/vault_relay.dart';
-import '../rust/api/error.dart';
 import '../rust/api/linked.dart' as linked_api;
 import 'desk_unlinked.dart'
-    show canFollow, followErrorProvider, followLinkedMove, kSwitchToNew;
+    show canFollow, followErrorProvider, followLabel, followLinkedMove;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 
@@ -31,7 +31,9 @@ class DeskStrip extends ConsumerWidget {
     final failure = deskSyncState(ref).failure;
     final wait = deskLinkWait(ref);
     final moved = canFollow(ref.watch(linkProblemProvider));
-    if (moved && DeskLocation.of(context)?.path == '/receive') {
+    if (wait != null &&
+        DeskLocation.of(context)?.path == '/receive' &&
+        ref.watch(vaultAddressProvider.select((a) => a.hasError))) {
       return const SizedBox.shrink();
     }
     if (wait != null && (moved || failure == null)) {
@@ -39,11 +41,7 @@ class DeskStrip extends ConsumerWidget {
       return DeskNotice(
         title: wait.$1,
         body: followError ?? wait.$2,
-        action: switch (ref.watch(linkProblemProvider)) {
-          _ when !moved => null,
-          ZafeError(kind: ZafeErrorKind.linkedVaultChanged) => kSwitchToNew,
-          _ => 'Follow',
-        },
+        action: moved ? followLabel(ref.watch(linkProblemProvider)) : null,
         onAction: moved ? () => unawaited(followLinkedMove(ref)) : null,
         other: followError == null ? null : 'Link again',
         onOther: followError == null ? null : () => context.push('/link'),

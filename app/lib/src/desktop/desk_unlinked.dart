@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/errors/zafe_error_copy.dart';
+import '../features/signers/change_model.dart' show kSwitchLabel;
 import '../providers/endpoints_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/proposals_provider.dart';
@@ -41,6 +42,11 @@ bool canFollow(Object? e) =>
     e is ZafeError &&
     (e.kind == ZafeErrorKind.linkedVaultMoved ||
         e.kind == ZafeErrorKind.linkedVaultChanged);
+
+String followLabel(Object? e) =>
+    e is ZafeError && e.kind == ZafeErrorKind.linkedVaultChanged
+    ? kSwitchLabel
+    : 'Follow';
 
 class UnlinkedDays extends Notifier<Map<String, DateTime>> {
   @override
@@ -94,9 +100,7 @@ final followErrorProvider = NotifierProvider<FollowError, String?>(
   FollowError.new,
 );
 
-const kFinishOnPhone = 'Open Zafe on your phone to finish the move.';
 const kHasNewAddress = 'The vault has a new address';
-const kSwitchToNew = 'Switch to the new address';
 const kFollowNotYet =
     'Your phone hasn\'t sent the move yet. Open Zafe on your phone, then try again.';
 

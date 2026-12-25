@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/desktop/desk_heights.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'desk_pages_test.dart' show desk;
@@ -40,4 +41,20 @@ void main() {
       expect(find.textContaining('at most'), findsNothing);
     });
   }
+
+  desk('the diagnostic report carries the block numbers', (tester) async {
+    await pumpDesk(
+      tester,
+      path: '/status',
+      overrides: deskWith(
+        items: sentTwo,
+        serverClock: serverClock(rust.HeightCheck.ahead),
+      ),
+    );
+    final said = deskBlockHeights(
+      tester.element(find.text('Diagnostic report')),
+    );
+    expect(said, contains('Zcash server\'s newest block '));
+    expect(said, contains('Expected '));
+  });
 }

@@ -74,12 +74,21 @@ class _DeskSearchFieldState extends ConsumerState<DeskSearchField> {
     if (mounted) setState(() {});
   }
 
+  bool _isOnTop() {
+    BuildContext? at = context;
+    while (at != null) {
+      if (!(ModalRoute.of(at)?.isCurrent ?? true)) return false;
+      at = at.findAncestorStateOfType<NavigatorState>()?.context;
+    }
+    return true;
+  }
+
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.keyF ||
         !deskCommandPressed() ||
         ref.read(appLockedProvider) ||
-        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+        !_isOnTop()) {
       return false;
     }
     widget.search.open();

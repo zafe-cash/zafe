@@ -3,6 +3,8 @@ import '../../rust/api/vault_ops.dart' show CancelResult;
 import '../security/desktop_secrets.dart';
 import '../storage/old_vault.dart';
 
+const kFinishOnPhone = 'Open Zafe on your phone to finish the move.';
+
 class UserFacingError implements Exception {
   const UserFacingError(this.message);
   final String message;
@@ -132,10 +134,9 @@ String zafeErrorMessage(
       'Not linked on this server. Open Zafe on your phone.',
     ZafeErrorKind.linkedVaultMoved =>
       'This vault moved servers. Open Zafe on your phone.',
-    ZafeErrorKind.linkedVaultChanged =>
-      'This vault changed signers. Open Zafe on your phone.',
+    ZafeErrorKind.linkedVaultChanged => 'The vault has a new address.',
     ZafeErrorKind.linkedVaultPhoneFirst =>
-      'This vault changed signers. Open Zafe on your phone to finish the move.',
+      'This vault changed signers. $kFinishOnPhone',
     ZafeErrorKind.onYourPhone => 'Do this in Zafe on your phone.',
     ZafeErrorKind.notAvailableYet => 'This version of Zafe can\'t do this yet.',
     ZafeErrorKind.backupFirst =>

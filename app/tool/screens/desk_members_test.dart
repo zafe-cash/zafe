@@ -397,6 +397,13 @@ void main() {
             vault: linked,
             changes: [watched(c)],
             items: [if (c == inTheWay) waiting],
+            relayError: c == changeMoved
+                ? const ZafeError(
+                    kind: ZafeErrorKind.linkedVaultChanged,
+                    message: 'changed',
+                    endpoint: ZafeEndpoint.none,
+                  )
+                : null,
           ),
           path: '/signers/change/c1',
         ),
@@ -414,6 +421,11 @@ void main() {
         '13a-receive-phone-first',
         () => signersWith(
           vault: linked,
+          relayError: const ZafeError(
+            kind: ZafeErrorKind.linkedVaultPhoneFirst,
+            message: 'changed',
+            endpoint: ZafeEndpoint.none,
+          ),
           noAddress: const ZafeError(
             kind: ZafeErrorKind.linkedVaultPhoneFirst,
             message: 'changed',
@@ -426,9 +438,31 @@ void main() {
         '13-receive-moved',
         () => signersWith(
           vault: linked,
+          relayError: const ZafeError(
+            kind: ZafeErrorKind.linkedVaultChanged,
+            message: 'changed',
+            endpoint: ZafeEndpoint.none,
+          ),
           noAddress: const ZafeError(
             kind: ZafeErrorKind.linkedVaultChanged,
             message: 'changed',
+            endpoint: ZafeEndpoint.none,
+          ),
+        ),
+        path: '/receive',
+      ),
+      DeskShot(
+        '13d-receive-server-moved',
+        () => signersWith(
+          vault: linked,
+          relayError: const ZafeError(
+            kind: ZafeErrorKind.linkedVaultMoved,
+            message: 'moved',
+            endpoint: ZafeEndpoint.none,
+          ),
+          noAddress: const ZafeError(
+            kind: ZafeErrorKind.linkedVaultMoved,
+            message: 'moved',
             endpoint: ZafeEndpoint.none,
           ),
         ),

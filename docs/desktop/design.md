@@ -70,7 +70,7 @@ ours:
 
 - Type: Space Grotesk 500/600 for titles and amounts (balance 64, review amount 52, composer
   amount 46, Needs-you amount 34, page title 26), DM Sans 400/500/600 body at 14 (13 for
-  meta), JetBrains Mono for addresses grouped in fives with a 0.35em word gap.
+  meta), JetBrains Mono for addresses grouped in eights with a 0.35em word gap.
 - Radii: window content cards 20, hero 24, dialogs 22, buttons 12 (large 14), inputs 14,
   sidebar 16, tiles 8 to 15 by size.
 - Shadows: cards `0 1px 2px rgba(9,14,14,.06), 0 8px 24px rgba(9,14,14,.06)`; raised
@@ -129,7 +129,7 @@ ours:
    destructive colour. The filter (All, Needs you, Sent, Received) says what is missing when it is
    empty. Export. No columns, no counts. `desk_activity.dart`, `last_look_provider.dart`.
 6. **A payment** (replaced 2026-12-25): one document in every state, from request to sent. In
-   reading order: who asks, the amount, the full address in fives with "First payment to this
+   reading order: who asks, the amount, the full address in eights with "First payment to this
    address" or "Paid 2 times" directly under it, one strip saying what happens next, the
    message, the check, the history, the facts. All of that to the strip, and the buttons, fit
    at 940x560 without scrolling. The time dial is the only thing larger than 40 px beside the

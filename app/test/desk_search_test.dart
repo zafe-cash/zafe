@@ -1,6 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/formatting/member_label.dart' show groupedAddress;
 import 'package:zafe/src/desktop/desk_payment.dart' show DeskTxId;
@@ -111,6 +113,28 @@ void main() {
     expect(find.text(kNothingFound), findsOneWidget);
     await press(tester, LogicalKeyboardKey.escape);
     expect(find.text('Domain names'), findsOneWidget);
+  });
+
+  desk('Ctrl+F stays with a dialog that is open', (tester) async {
+    await openPage(tester, [], sentTwo, path: '/activity');
+    final field = find.descendant(
+      of: find.byType(DeskSearchField),
+      matching: find.byType(EditableText),
+    );
+    unawaited(
+      showDialog<void>(
+        context: tester.element(find.byType(DeskSearchField)),
+        builder: (_) => const Center(child: Text('A question')),
+      ),
+    );
+    await settleDesk(tester);
+    expect(find.text('A question'), findsOneWidget);
+    await press(
+      tester,
+      LogicalKeyboardKey.keyF,
+      holding: LogicalKeyboardKey.controlLeft,
+    );
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isFalse);
   });
 
   desk('hidden amounts can\'t be found by searching for them', (tester) async {

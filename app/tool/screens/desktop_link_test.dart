@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:zafe/src/core/errors/zafe_error_copy.dart' show kFinishOnPhone;
 import 'package:zafe/src/core/config/endpoints.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -684,12 +685,7 @@ void main() {
           false,
           linked ? kFinishOnPhone : 'in a few minutes',
         ),
-        (
-          'switch',
-          members.MemberChangeStage.done,
-          true,
-          linked ? kSwitchToNew : kSwitchLabel,
-        ),
+        ('switch', members.MemberChangeStage.done, true, kSwitchLabel),
       ]) {
         final name = 'receive${linked ? '-linked' : ''}-$state';
         if (!want(name)) continue;

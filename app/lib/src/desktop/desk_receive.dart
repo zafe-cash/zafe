@@ -24,7 +24,6 @@ import '../features/signers/change_model.dart' show hasLeft, kSwitchLabel;
 import '../features/signers/change_screens.dart'
     show followChange, kNotSwitchedYet;
 import '../providers/link_problem_provider.dart';
-import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../rust/api/members.dart' show MemberChangeInfo;
 import '../rust/api/payments.dart' as rust;
 import 'desktop_dialog.dart';
@@ -34,20 +33,14 @@ import 'desk_unlinked.dart'
     show
         canFollow,
         followErrorProvider,
+        followLabel,
         followLinkedMove,
-        kFinishOnPhone,
-        kHasNewAddress,
-        kSwitchToNew;
+        linkWait;
 import 'desktop_page.dart';
 import 'desk_dial.dart' show DeskTone;
 import 'desk_document.dart' show DeskNext;
 import 'desk_scene.dart' show DeskArtScene, deskIsShort;
 import 'keeper.dart';
-
-bool _changedSigners(Object? e) =>
-    e is ZafeError &&
-    (e.kind == ZafeErrorKind.linkedVaultChanged ||
-        e.kind == ZafeErrorKind.linkedVaultPhoneFirst);
 
 class DeskReceive extends ConsumerStatefulWidget {
   const DeskReceive({super.key});
@@ -141,7 +134,10 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
   }
 
   Widget _withoutAddress(Object error) {
-    if (!_changedSigners(error)) {
+    final known = ref.watch(linkProblemProvider);
+    final problem = linkWait(known) != null ? known : error;
+    final wait = linkWait(problem);
+    if (wait == null) {
       final unsaved = needsBackup(error);
       return _DeskNoAddress(
         art: unsaved ? 'backup_seal' : 'empty_ledger',
@@ -164,7 +160,6 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
         ],
       );
     }
-    final problem = ref.watch(linkProblemProvider);
     if (_hasLeft) {
       return const _DeskNoAddress(
         art: 'link_window',
@@ -172,21 +167,18 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
         body: kAskForNewAddress,
       );
     }
-    if (!canFollow(problem) && !canFollow(error)) {
-      return const _DeskNoAddress(
-        art: 'link_window',
-        title: 'The vault has moved',
-        body: kFinishOnPhone,
-      );
+    final (title, says) = wait;
+    if (!canFollow(problem)) {
+      return _DeskNoAddress(art: 'link_window', title: title, body: says);
     }
     final failed = ref.watch(followErrorProvider);
     return _DeskNoAddress(
       art: 'link_window',
-      title: kHasNewAddress,
-      body: failed,
+      title: title,
+      body: failed ?? (says.isEmpty ? null : says),
       actions: [
         DeskButton(
-          label: kSwitchToNew,
+          label: followLabel(problem),
           large: true,
           busy: _switching,
           onPressed: () => unawaited(_followPhone()),

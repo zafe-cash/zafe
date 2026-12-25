@@ -10,12 +10,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/errors/zafe_error_copy.dart' show kFinishOnPhone;
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/copy_button.dart';
 import 'package:zafe/src/desktop/desk_receive.dart';
-import 'package:zafe/src/desktop/desk_unlinked.dart'
-    show kFinishOnPhone, kHasNewAddress, kSwitchToNew;
+import 'package:zafe/src/desktop/desk_unlinked.dart' show kHasNewAddress;
 import 'package:zafe/src/desktop/desktop_frame.dart'
     show DeskLocation, deskPlaces;
 import 'package:zafe/src/desktop/desktop_kit.dart';
@@ -101,7 +101,13 @@ class _Api implements RustLibApi {
     required List<int> seeds,
     required List<int> view,
     required String lightwalletdUrl,
-  }) async => canFollow ? Uint8List.fromList([2]) : throw _changed;
+  }) async => canFollow
+      ? Uint8List.fromList([2])
+      : throw const ZafeError(
+          kind: ZafeErrorKind.linkedVaultPhoneFirst,
+          message: '',
+          endpoint: ZafeEndpoint.none,
+        );
 
   @override
   linked_api.LinkedVaultInfo crateApiLinkedLinkedVaultInfo({
@@ -446,7 +452,7 @@ void main() {
   for (final linked in [false, true]) {
     testWidgets('Receive left open across a change of signers, '
         '${linked ? 'linked computer' : 'computer'}', (tester) async {
-      final switchLabel = linked ? kSwitchToNew : kSwitchLabel;
+      final switchLabel = kSwitchLabel;
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1;

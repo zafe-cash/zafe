@@ -1,3 +1,4 @@
+import '../../core/errors/zafe_error_copy.dart' show kFinishOnPhone;
 import '../../rust/api/members.dart' as rust;
 import '../signers/change_model.dart';
 
@@ -7,7 +8,7 @@ enum PhoneStep {
   compare('Compare words on your phone'),
   invite('Invite and compare words on your phone'),
   cancel('Cancel on your phone'),
-  follow('Open Zafe on your phone to finish the move');
+  follow(kFinishOnPhone);
 
   const PhoneStep(this.label);
   final String label;

@@ -1,5 +1,9 @@
 import 'dart:io';
 
+import 'package:zafe/src/core/errors/zafe_error_copy.dart' show kFinishOnPhone;
+import 'package:zafe/src/features/signers/change_model.dart' show kSwitchLabel;
+import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/desktop/desktop_status.dart' show DeskNotice;
 import 'package:zafe/src/desktop/desk_onboarding.dart' show DeskSteps;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -496,7 +500,7 @@ void main() {
       (changeApprove, 'Approve on your phone'),
       (inTheWay, null),
       (changeMoving, 'Cancel on your phone'),
-      (changeMoved, 'Open Zafe on your phone to finish the move'),
+      (changeMoved, kFinishOnPhone),
       (changeLeft, null),
     ]) {
       await pumpDesk(
@@ -513,6 +517,53 @@ void main() {
       expect(find.textContaining('Safety words show here'), findsNothing);
       if (c == changeInvited || c == changeWords) {
         expect(tester.widget<DeskSteps>(find.byType(DeskSteps)).current, -1);
+      }
+    }
+  });
+
+  desk('one instruction per state while the vault moves', (tester) async {
+    ZafeError fails(ZafeErrorKind kind) =>
+        ZafeError(kind: kind, message: '', endpoint: ZafeEndpoint.none);
+    for (final (kind, says, action) in [
+      (ZafeErrorKind.linkedVaultPhoneFirst, kFinishOnPhone, null),
+      (
+        ZafeErrorKind.linkedVaultChanged,
+        'The vault has a new address',
+        kSwitchLabel,
+      ),
+      (ZafeErrorKind.linkedVaultMoved, 'This vault moved servers', 'Follow'),
+    ]) {
+      for (final path in ['/receive', _change]) {
+        final isServer = kind == ZafeErrorKind.linkedVaultMoved;
+        if (isServer && path == _change) continue;
+        await pumpDesk(
+          tester,
+          overrides: signersWith(
+            vault: LinkedVaultState(),
+            changes: [if (!isServer) watched(changeMoved)],
+            relayError: fails(kind),
+            noAddress: fails(kind),
+          ),
+          path: path,
+        );
+        final where = '$path $kind';
+        expect(find.textContaining(says), findsWidgets, reason: where);
+        expect(
+          find.byType(DeskNotice),
+          path == '/receive' ? findsNothing : findsOneWidget,
+          reason: where,
+        );
+        for (final label in [kSwitchLabel, 'Follow']) {
+          expect(
+            find.text(label),
+            label == action ? findsOneWidget : findsNothing,
+            reason: '$where $label',
+          );
+        }
+        if (action != null) {
+          expect(find.text(kFinishOnPhone), findsNothing, reason: where);
+        }
+        expect(find.text('Try again'), findsNothing, reason: where);
       }
     }
   });

@@ -323,7 +323,9 @@ extension _DeskChange on _ChangeScreenState {
                 c.action != rust.MemberChangeAction.nothing
             ? howToSayNo(input)
             : null) ??
-        (canSign ? null : _onThePhone(input));
+        (canSign || canFollow(ref.watch(linkProblemProvider))
+            ? null
+            : _onThePhone(input));
     final asks =
         canSign &&
         c.action == rust.MemberChangeAction.waitForOthers &&
