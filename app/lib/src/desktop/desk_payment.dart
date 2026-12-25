@@ -289,8 +289,9 @@ class DeskHiddenActivity extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) =>
       switch (ref.watch(hiddenActivityProvider)) {
         null => const SizedBox.shrink(),
-        final hidden => _Strip(
-          DeskNext(
+        final hidden => Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: DeskNext(
             kMayHide,
             body: hidden,
             icon: DeskIcons.warn,
