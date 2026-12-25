@@ -221,6 +221,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       );
     }
 
+    final namesBelow =
+        sealed && membership != null && words != null && !_stopped;
     Widget? bottom;
     if (_gone && !sealed) {
       bottom = AppButton(
@@ -270,6 +272,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             threshold: info.threshold,
             myKeyHex: _myKeyHex(vault),
             waiting: sealed ? membership?.waitingFor ?? const [] : const [],
+            namesBelow: namesBelow,
           ),
           const SizedBox(height: AppSpacing.md),
           if ((_stopped
@@ -292,6 +295,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               words: words,
               waiting: membership.waitingFor.length,
             ),
+          if (namesBelow) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const _NamesNote(),
+          ],
           if (sealed || _stopped) ...[
             const SizedBox(height: AppSpacing.sm),
             AppButton(
@@ -409,6 +416,18 @@ class _InviteCard extends StatelessWidget {
   }
 }
 
+class _NamesNote extends StatelessWidget {
+  const _NamesNote();
+
+  @override
+  Widget build(BuildContext context) => Text(
+    'Names show once the vault is ready. Until then, ask each person for the code on their screen.',
+    style: AppTypography.bodySmall.copyWith(
+      color: context.colors.text.secondary,
+    ),
+  );
+}
+
 class _MembersCard extends StatelessWidget {
   const _MembersCard({
     required this.members,
@@ -416,8 +435,10 @@ class _MembersCard extends StatelessWidget {
     required this.threshold,
     required this.myKeyHex,
     this.waiting = const [],
+    this.namesBelow = false,
   });
 
+  final bool namesBelow;
   final List<String> members;
   final int expected;
   final int threshold;
@@ -491,13 +512,10 @@ class _MembersCard extends StatelessWidget {
                 ],
               ),
             ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Names show once the vault is ready. Until then, ask each person for the code on their screen.',
-            style: AppTypography.bodySmall.copyWith(
-              color: colors.text.secondary,
-            ),
-          ),
+          if (!namesBelow) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const _NamesNote(),
+          ],
         ],
       ),
     );
