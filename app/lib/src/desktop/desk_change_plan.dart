@@ -1,0 +1,252 @@
+part of '../features/signers/change_screens.dart';
+
+extension _DeskPlan on _ChangePlanState {
+  UnlockAct? _planAct(int threshold) {
+    final vault = ref.read(vaultProvider);
+    final summary = vault.summary;
+    if (summary == null) return null;
+    final n = summary.members.length - widget.leaving.length + widget.joining;
+    final now = '${summary.threshold} of ${summary.members.length}';
+    return UnlockAct(
+      title: _title(vault.myKeyHex, ref.read(signerNamesProvider)),
+      facts: [
+        (
+          'To send',
+          now == '$threshold of $n' ? 'Still $now' : '$now → $threshold of $n',
+        ),
+      ],
+      line: 'Nothing changes until $now approve.',
+    );
+  }
+
+  Widget _desk({
+    required String title,
+    required VaultSummary summary,
+    required int k,
+    required int n,
+    required AsyncValue<rust.MemberChangePreview> found,
+    required List<PlanPoint> points,
+    required VoidCallback onDone,
+  }) {
+    final d = context.desk;
+    final preview = found.value;
+    final blocked = preview?.blockers.isNotEmpty ?? false;
+    final names = ref.watch(signerNamesProvider);
+    final me = ref.watch(vaultProvider).myKeyHex;
+    final gap = deskIsShort(context) ? 16.0 : 24.0;
+    final was = summary.threshold != k || summary.members.length != n;
+    DeskSeat seat(String key, String label, {bool leaves = false}) => DeskSeat(
+      keyHex: key,
+      name: memberLabel(key, me: me, names: names),
+      label: label,
+      leaves: leaves,
+    );
+    final staying = [
+      for (final key in summary.members)
+        if (!widget.leaving.contains(key)) seat(key, 'Stays'),
+    ];
+    final leaving = [
+      for (final key in widget.leaving) seat(key, 'Leaves', leaves: true),
+    ];
+    final joining = [
+      for (var i = 0; i < widget.joining; i++)
+        const DeskSeat(
+          name: 'New signer',
+          label: 'Joins',
+          tone: SeatTone.joins,
+        ),
+    ];
+    return DeskDocumentPage(
+      crumb: 'Signers',
+      bar: n < 2
+          ? null
+          : DeskBarRow(
+              actions: [
+                DeskActionButton(
+                  label: widget.joining > 0 ? 'Propose and invite' : 'Propose',
+                  doneLabel: 'Proposed',
+                  enabled: preview != null && !blocked,
+                  afterSeen: true,
+                  onPressed: () => _propose(k),
+                  onDone: onDone,
+                ),
+              ],
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DeskTitle(
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: DesktopType.pageTitle.copyWith(color: d.ink),
+            ),
+          ),
+          SizedBox(height: gap),
+          DeskSeats(staying: staying, leaving: leaving, joining: joining),
+          SizedBox(height: gap),
+          MustSee(
+            what: (k, n),
+            child: DeskStepperRow(
+              label:
+                  '$k of $n to send${was ? '. Was ${summary.threshold} of ${summary.members.length}.' : ''}',
+              value: k,
+              min: 2,
+              max: n,
+              onChanged: _pick,
+            ),
+          ),
+          if (found.hasError && preview == null) ...[
+            const SizedBox(height: 10),
+            _DeskWithAction(
+              notice: DeskNext(
+                zafeErrorMessage(
+                  found.error!,
+                  fallback: 'Couldn\'t check this change.',
+                ),
+                icon: DeskIcons.warn,
+                tone: DeskTone.warn,
+                lifted: true,
+              ),
+              action: DeskButton(
+                label: 'Try again',
+                kind: DeskButtonKind.secondary,
+                onPressed: () =>
+                    ref.invalidate(changePreviewProvider(_plan(k))),
+              ),
+            ),
+          ],
+          if (preview != null) ...[
+            if (blocked) ...[
+              Blockers(
+                title: 'Before it can be proposed',
+                items: preview.blockers,
+                approvals: summary.threshold,
+              ),
+              if (!preview.lateCoinsCanFollow ||
+                  preview.stuckAtOldAddresses.isNotEmpty)
+                const _DeskGroup(kKnowFirst),
+            ],
+            StuckMoney(stuck: preview.stuckAtOldAddresses),
+            for (final warning in stayWarnings(
+              stuckZat: blocked ? BigInt.zero : preview.stuckIfApprovedZat,
+              lateCoinsCanFollow: preview.lateCoinsCanFollow,
+              everyoneMustApprove: preview.everyoneMustApprove,
+            ))
+              _DeskWarning(warning),
+            if (!preview.lateCoinsCanFollow) const _DeskNote(kStallNote),
+          ],
+          const SizedBox(height: 8),
+          for (final point in points)
+            DeskPoint(
+              icon: deskIconFor(point.icon),
+              title: point.title,
+              body: point.body,
+            ),
+          if (DeskSeats.isCrowd(
+            staying.length + leaving.length + joining.length,
+          )) ...[
+            const SizedBox(height: 24),
+            DeskSeatList(
+              title: 'Will control the money',
+              seats: [...joining, ...staying],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DeskChangeInvite extends ConsumerWidget {
+  const _DeskChangeInvite({
+    required this.id,
+    required this.fresh,
+    required this.name,
+  });
+
+  final String id;
+  final bool fresh;
+  final String name;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = context.desk;
+    final snap = ref.watch(changeInviteProvider(id));
+    final invite = snap.value;
+    void done() => !fresh && context.canPop()
+        ? context.pop()
+        : context.pushReplacement('/signers/change/$id');
+    return DeskDocumentPage(
+      crumb: 'Signers',
+      onBack: done,
+      bar: DeskBarRow(
+        actions: [
+          DeskButton(
+            label: 'Done',
+            kind: DeskButtonKind.secondary,
+            onPressed: done,
+          ),
+          if (invite != null)
+            DeskActionButton(
+              label: 'Copy invite',
+              leading: DeskIcons.copy,
+              doneLabel: 'Copied',
+              resetAfterDone: true,
+              onPressed: () => Clipboard.setData(
+                ClipboardData(text: 'Join "$name" on Zafe: $invite'),
+              ),
+            ),
+        ],
+      ),
+      child: Column(
+        children: [
+          DeskTitle(
+            child: Text(
+              'Invite the new signer',
+              textAlign: TextAlign.center,
+              style: DesktopType.pageTitle.copyWith(color: d.ink),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            kInviteOnlyTo,
+            textAlign: TextAlign.center,
+            style: DesktopType.lede.copyWith(color: d.inkSecondary),
+          ),
+          SizedBox(height: deskIsShort(context) ? 18 : 28),
+          if (snap.isLoading)
+            const Padding(padding: EdgeInsets.all(100), child: DeskPulse())
+          else if (invite == null)
+            _DeskWithAction(
+              notice: DeskNext(
+                snap.hasError
+                    ? zafeErrorMessage(
+                        snap.error!,
+                        fallback: 'Couldn\'t reach the server.',
+                      )
+                    : kNoInvite,
+                icon: DeskIcons.warn,
+                lifted: true,
+              ),
+              action: snap.hasError
+                  ? DeskButton(
+                      label: 'Try again',
+                      kind: DeskButtonKind.secondary,
+                      onPressed: () => ref.invalidate(changeInviteProvider(id)),
+                    )
+                  : null,
+            )
+          else
+            DeskQrCard(data: invite, semanticsLabel: 'QR code of the invite'),
+          const SizedBox(height: 18),
+          Text(
+            kWordsFollow,
+            textAlign: TextAlign.center,
+            style: DesktopType.body.copyWith(color: d.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -937,5 +937,6 @@ Future<void> forgetVaultPrefs(String vaultId) async {
   await prefs.remove(seenCancelsKey(vaultId));
   await prefs.remove(pushRoomsKey(vaultId));
   await prefs.remove(quietChangesKey(vaultId));
+  await prefs.remove(wordsDifferKey(vaultId));
   await prefs.remove(quietSilenceKey(vaultId));
 }

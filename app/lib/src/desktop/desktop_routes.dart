@@ -13,6 +13,7 @@ const _framed = [
   '/send',
   '/spending-policy',
   '/signers/change',
+  '/join-words',
   '/proposal',
   '/payment-request',
   '/replace-signer',

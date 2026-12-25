@@ -20,3 +20,5 @@ String seenCancelsKey(String vaultId) => 'zafe_vault_${vaultId}_seenCancels';
 String quietSilenceKey(String vaultId) => 'zafe_vault_${vaultId}_quietSilence';
 
 String quietChangesKey(String vaultId) => 'zafe_vault_${vaultId}_quietChanges';
+
+String wordsDifferKey(String vaultId) => 'zafe_vault_${vaultId}_wordsDiffer';

@@ -338,14 +338,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/setup',
       pageBuilder: (_, _) => ref.read(vaultProvider).isJoiningChange
-          ? page(const SecureScreen(child: JoinChangeScreen()))
+          ? page(const SecureScreen(child: JoinChangeScreen()), desk: true)
           : page(const SecureScreen(child: SetupScreen()), desk: true),
     ),
-    GoRoute(path: '/joined', pageBuilder: (_, _) => page(const JoinedScreen())),
+    GoRoute(
+      path: '/joined',
+      pageBuilder: (_, _) => page(const JoinedScreen(), desk: true),
+    ),
     GoRoute(
       path: '/join-words',
-      pageBuilder: (_, _) =>
-          page(const SecureScreen(child: JoinChangeScreen(after: true))),
+      pageBuilder: (_, _) => page(
+        const SecureScreen(child: JoinChangeScreen(after: true)),
+        desk: true,
+      ),
     ),
     GoRoute(
       path: '/signers/change',
@@ -354,12 +359,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           leaving: [?state.uri.queryParameters['leave']],
           joining: int.tryParse(state.uri.queryParameters['join'] ?? '') ?? 0,
         ),
+        desk: true,
       ),
     ),
     GoRoute(
       path: '/signers/change/:id',
       pageBuilder: (_, state) =>
-          page(ChangeScreen(id: state.pathParameters['id']!)),
+          page(ChangeScreen(id: state.pathParameters['id']!), desk: true),
       routes: [
         GoRoute(
           path: 'invite',
@@ -370,6 +376,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 fresh: state.uri.queryParameters['new'] == '1',
               ),
             ),
+            desk: true,
           ),
         ),
         GoRoute(
@@ -381,6 +388,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 joiner: state.pathParameters['joiner']!,
               ),
             ),
+            desk: true,
           ),
         ),
       ],
@@ -417,7 +425,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/left/:txid',
       pageBuilder: (_, state) =>
-          page(LeftScreen(txid: state.pathParameters['txid']!)),
+          page(LeftScreen(txid: state.pathParameters['txid']!), desk: true),
     ),
     GoRoute(
       path: '/received/:txid',
