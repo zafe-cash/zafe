@@ -164,3 +164,28 @@ rust.UnapprovedSpendDetail spent(
   payees: payees,
   hasHiddenPayees: hidden,
 );
+
+rust.ChainClockInfo serverClock(rust.HeightCheck check) => rust.ChainClockInfo(
+  check: check,
+  serverHeight: tipHeight + 90000,
+  height: tipHeight + 40,
+  waitsFromHeight: tipHeight,
+);
+
+rust.ContactInfo contactWith({
+  List<String> knowMore = const [],
+  Map<String, DateTime> heard = const {},
+  DateTime? quietSince,
+  DateTime? readAt,
+}) => rust.ContactInfo(
+  readAt: secs(readAt ?? now),
+  others: [
+    for (final m in [maya, ravi])
+      rust.HeardFrom(
+        signer: m,
+        lastHeardAt: heard[m] == null ? null : secs(heard[m]!),
+        knowsOtherEntries: knowMore.contains(m),
+      ),
+  ],
+  quietSince: quietSince == null ? null : secs(quietSince),
+);

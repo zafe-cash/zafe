@@ -27,6 +27,7 @@ import '../../providers/vault_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../../rust/api/vault.dart' as rust_vault;
 import '../settings/relay_picker.dart';
+import 'server_trust.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desktop_frame.dart'
     show DeskLocation, SyncTone, deskFailure;
@@ -213,11 +214,21 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
 
     final clock = ref.watch(chainClockProvider);
     final behind = clock != null && clock.behind;
+    final trouble = failure == null ? ref.watch(clockTroubleProvider) : null;
+    final hidden = failure == null && trouble == null
+        ? ref.watch(hiddenActivityProvider)
+        : null;
+    final second = trouble?.canCheck ?? false
+        ? ref.watch(serverToCheckWithProvider)
+        : null;
     final body = <Widget>[];
     body.add(
       Text(
         failure?.title ??
-            (firstSync
+            trouble?.title ??
+            (hidden != null
+                ? kMayHide
+                : firstSync
                 ? 'First sync'
                 : syncing
                 ? 'Syncing'
@@ -230,22 +241,35 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     body.add(const SizedBox(height: AppSpacing.xs));
     body.add(
       Text(
-        failure == null
-            ? firstSync
-                  ? 'The first sync of a new vault can take a few minutes. It keeps '
-                        'going if you leave this screen.'
-                  : syncing
-                  ? 'Checking for new activity...'
-                  : behind
-                  ? 'Its newest block is from ${momentOf(clock.tip)}. Dates shown may run late.'
-                  : 'Everything is up to date.'
-            : failure.explanation,
+        trouble != null
+            ? trouble.bodyWith(second)
+            : hidden ??
+                  (failure == null
+                      ? firstSync
+                            ? 'The first sync of a new vault can take a few minutes. It keeps '
+                                  'going if you leave this screen.'
+                            : syncing
+                            ? 'Checking for new activity...'
+                            : behind
+                            ? 'Its newest block is from ${momentOf(clock.tip)}. Dates shown may run late.'
+                            : 'Everything is up to date.'
+                      : failure.explanation),
         style: AppTypography.bodyMedium.copyWith(color: colors.text.secondary),
       ),
     );
     body.add(const SizedBox(height: AppSpacing.sm));
     final endpoint = failure?.endpoint;
     final details = <Widget>[
+      if (trouble != null)
+        DetailRow(
+          label: 'Zcash server',
+          value: _host(endpoints.lightwalletdUrl),
+        ),
+      if (hidden != null)
+        DetailRow(
+          label: 'Server',
+          value: _host(vaultRelay ?? endpoints.relayUrl),
+        ),
       if (endpoint != null)
         DetailRow(
           label: endpoint == SyncEndpoint.relay ? 'Server' : 'Zcash server',
@@ -298,6 +322,36 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     }
 
     final actions = <Widget>[
+      if (second != null) ...[
+        ActionButton(
+          label: 'Check with ${second.operator}',
+          busyLabel: 'Checking...',
+          errorFallback: 'Couldn\'t reach ${second.operator}.',
+          onPressed: () =>
+              ref.read(proposalsProvider.notifier).checkHeightWith(second.url),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+      ],
+      if (trouble != null) ...[
+        AppButton(
+          expand: true,
+          variant: second == null
+              ? AppButtonVariant.primary
+              : AppButtonVariant.secondary,
+          onPressed: () => context.push('/zcash-server'),
+          child: const Text('Zcash server'),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+      ],
+      if (hidden != null) ...[
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.secondary,
+          onPressed: () => context.push('/vault-server'),
+          child: Text(moving ? 'See the move' : 'Move to another server'),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+      ],
       AppButton(
         expand: true,
         variant: suggested == null && failure != null

@@ -204,7 +204,7 @@ void main() {
     expect(mine.nextTitle, 'Waiting for Maya\'s or Ravi\'s phone');
     expect(
       mine.nextBody,
-      'It signs by itself, usually within 15 minutes. It can still go out $out.',
+      'It signs by itself, usually within 15 minutes. It has 1 of the 2 approvals it needs to go out.',
     );
     expect(mine.note, startsWith('Tell them only if it takes longer.'));
     expect(mine.note, isNot(contains('only one of the two')));
@@ -346,6 +346,24 @@ void main() {
     expect(m.buttons, const [PageButton(PageAct.proposeAgain, _quiet)]);
   });
 
+  test('a cancel that waits for days says since when, not 15 minutes', () {
+    final asked = now.subtract(const Duration(days: 2));
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          stage: rust.ProposalStage.cancelling,
+          cancelSigners: [maya],
+          canceller: maya,
+          steps: [step(rust.ProposalStep.cancelAsked, maya, asked)],
+        ),
+      ),
+    );
+    expect(m.nextBody, contains('The cancel was asked ${dayOf(asked)}.'));
+    expect(m.nextBody, isNot(contains('15 minutes')));
+    expect(m.nextBody, isNot(contains('can still go out')));
+  });
+
   test('cancelled with nobody asking warns and offers nothing', () {
     final m = paymentPage(
       inputOf(
@@ -357,8 +375,8 @@ void main() {
         ),
       ),
     );
-    expect(m.alert!.title, 'Not cancelled from Zafe');
-    expect(m.alert!.body, 'Ask Maya and Ravi.');
+    expect(m.alert!.title, 'No signer has said they cancelled this');
+    expect(m.alert!.body, endsWith('Ask Maya and Ravi.'));
     expect(m.buttons, isEmpty);
   });
 

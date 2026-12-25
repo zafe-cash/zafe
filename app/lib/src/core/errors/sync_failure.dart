@@ -101,7 +101,9 @@ class SyncFailure {
     SyncFailureKind.lightwalletdUnreachable =>
       'Can\'t reach the Zcash server. Zafe keeps trying; if it lasts, check its address in Settings.',
     SyncFailureKind.relayUnreachable =>
-      'Payments can\'t be approved until the server is back. Your funds are safe.',
+      isDesktopPlatform
+          ? 'Payments can\'t be approved until the server is back. Your funds are safe.'
+          : 'Payments can\'t be approved until the server is back. A waiting payment can still be cancelled. Your funds are safe.',
     SyncFailureKind.tls =>
       'The server\'s security certificate isn\'t valid. Check its address in Settings.',
     SyncFailureKind.timeout =>

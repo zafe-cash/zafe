@@ -31,6 +31,7 @@ import '../vaults/vault_emblem.dart';
 import '../vaults/vault_switcher_sheet.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/vault_names_provider.dart';
+import 'server_trust.dart';
 import 'needs_you.dart';
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
@@ -252,16 +253,25 @@ class HomeView extends ConsumerWidget {
       names: names,
       seen: ref.watch(seenCancelsProvider),
     );
+    final trouble = ref.watch(clockTroubleProvider);
+    final hidden = ref.watch(hiddenActivityProvider);
     final tor = ref.watch(torProvider);
     final torLabel = tor.homeLabel;
     final failing =
         tor.failed ||
-        (torLabel == null && failure != null && !failure.isTransient);
+        (torLabel == null && failure != null && !failure.isTransient) ||
+        (torLabel == null &&
+            failure == null &&
+            (trouble != null || hidden != null));
     final String syncLabel;
     if (torLabel != null) {
       syncLabel = torLabel;
     } else if (failure != null) {
       syncLabel = failure.statusLabel;
+    } else if (trouble != null) {
+      syncLabel = trouble.label;
+    } else if (hidden != null) {
+      syncLabel = 'Check server';
     } else if (vault.syncing) {
       syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
     } else if (clock != null && clock.behind) {
@@ -387,7 +397,7 @@ class HomeView extends ConsumerWidget {
                             builder: (context) {
                               final pay = AppButton(
                                 expand: true,
-                                onPressed: offline || moving
+                                onPressed: offline || moving || trouble != null
                                     ? null
                                     : () => context.push('/send'),
                                 leading: const AppIcon(
@@ -440,6 +450,7 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
+                      if (!offline) const ServerTrustCards(),
                       const ChangeWatch(),
                       const SwitchedCard(),
                       const JoinBackupCard(),
@@ -512,6 +523,7 @@ class HomeView extends ConsumerWidget {
                                 ),
                               ),
                       ),
+                      if (!offline) const QuietSignersStrip(),
                       const RelayMoveCard(),
                       const AppNoticeCards(gap: AppSpacing.md),
                       if (needsBackup && funded) ...[

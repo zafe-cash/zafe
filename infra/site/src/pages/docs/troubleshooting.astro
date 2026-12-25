@@ -48,7 +48,7 @@ import { problems } from '../../docs/troubleshooting';
   <h2 id="server-unreachable">Can’t reach the server</h2>
   <p>
     Home says “Can’t reach server”, and <strong>Status</strong> shows <strong>Down since</strong>. Payments can’t be approved until the
-    vault’s server is back; balances and receiving still work, and funds are safe.
+    vault’s server is back. A waiting payment can still be cancelled; the others see it once the server is back. Balances and receiving still work, and funds are safe.
   </p>
   <ol class="doc-steps">
     <li>Check your connection, then open <strong>Status</strong> and tap <strong>Try again</strong>.</li>
@@ -65,6 +65,9 @@ import { problems } from '../../docs/troubleshooting';
     <div><dt>Server outdated</dt><dd>Ask whoever runs it to update it, or move to another server.</dd></div>
     <div><dt>Update needed · Update Zafe</dt><dd>The server or another member uses a newer Zafe. <a href="/docs/updates">Update</a>.</dd></div>
     <div><dt>Can’t reach Zcash server · Server behind · Wrong network</dt><dd>A problem with this device’s Zcash server. Wait, or tap <strong>Zcash server</strong> and pick another.</dd></div>
+    <div><dt>Server ahead</dt><dd>The Zcash server names a block that can’t exist yet, so paying and approving are paused. Tap <strong>Check with</strong> to ask another operator’s server, or pick another under <strong>Zcash server</strong>. Cancelling still works.</dd></div>
+    <div><dt>Times don’t match</dt><dd>The Zcash server’s newest block and this phone’s clock are more than 30 minutes apart. Check the phone’s date and time, then pick another <strong>Zcash server</strong>.</dd></div>
+    <div><dt>Check server</dt><dd>Another signer’s phone has seen vault activity this phone hasn’t, so the vault’s server may be hiding it. Ask them what they see before you approve. If it stays, tap <strong>Move to another server</strong>.</dd></div>
     <div><dt>Tor couldn’t connect</dt><dd>Nothing is sent. Tap <strong>Try again</strong>, or turn off <a href="/docs/tor">Tor</a>.</dd></div>
   </dl>
 

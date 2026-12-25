@@ -334,7 +334,10 @@ void main() {
         author: me,
         nobodyAsked: true,
       );
-      expect(_payment(p).post.single.locked.title, contains('no signer asked'));
+      expect(
+        _payment(p).post.single.locked.body,
+        contains('No signer has said'),
+      );
     });
 
     test('cancelled, then sent: told again, even to who cancelled', () {

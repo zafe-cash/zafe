@@ -246,7 +246,9 @@ List<ProgressItem> inProgress(
           ProgressItem(
             key: 'p:${p.id}',
             title: 'Cancelling',
-            detail: out.isEmpty
+            detail: p.approvals.length < p.threshold
+                ? label
+                : out.isEmpty
                 ? '$label · can still go out'
                 : '$label · can still go out $out',
             icon: AppIcons.renew,

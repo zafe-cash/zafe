@@ -177,6 +177,15 @@ class RecordingProposals extends ProposalsNotifier {
   @override
   void refreshSoon() {}
 
+  Object? refuseCheck;
+
+  @override
+  Future<void> checkHeightWith(String secondUrl) async {
+    calls.add('check $secondUrl');
+    if (refuseCheck case final refused?) throw refused;
+    state = state.copyWith(forgetClock: true);
+  }
+
   void _apply(String call) {
     calls.add(call);
     final next = after?.call(call);
@@ -330,6 +339,8 @@ List<Override> vaultOverrides({
   bool realAgain = false,
   List<rust.SpendingPolicy?>? created,
   rust.PaymentQuote? again,
+  rust.ChainClockInfo? serverClock,
+  rust.ContactInfo? contact,
 }) => [
   vaultProvider.overrideWith(
     notifier ?? () => FakeVault(vault ?? FakeVaultState(), created: created),
@@ -342,6 +353,8 @@ List<Override> vaultOverrides({
             failCancel: failCancel,
             after: after,
             error: relayError,
+            serverClock: serverClock,
+            contact: contact,
           )
           ..nextQuote = quote
           ..holdPropose = holdPropose,

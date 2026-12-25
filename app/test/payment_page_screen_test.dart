@@ -229,7 +229,7 @@ void main() {
     );
     final shown = shownText(tester);
     expect(shown, contains('This phone can\'t check it now'));
-    expect(shown, contains('Its clock and the server disagree.'));
+    expect(shown, contains('The Zcash server\'s blocks don\'t fit the time.'));
     expect(shown, isNot(contains('core says no')));
     expect(find.text('Cancel payment'), findsOneWidget);
     await tester.tap(find.text('Approve'), warnIfMissed: false);

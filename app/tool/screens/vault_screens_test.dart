@@ -96,6 +96,7 @@ class _Case {
     this.clockNow,
     this.after,
     this.offline = false,
+    this.relayDown = false,
     this.changes = const [],
     this.late = const [],
     this.joining = false,
@@ -116,7 +117,11 @@ class _Case {
     this.failChange,
     this.seatFails = false,
     this.again,
+    this.serverClock,
+    this.contact,
   });
+  final rust.ChainClockInfo? serverClock;
+  final rust.ContactInfo? contact;
   final Set<String> atOldAddress;
   final List<members.MemberChangeInfo>? next;
   final Object? failChange;
@@ -133,6 +138,7 @@ class _Case {
   final List<String> over;
   final num total;
   final bool offline;
+  final bool relayDown;
   final List<members.MemberChangeInfo> changes;
   final List<members.LateCoinsInfo> late;
   final bool joining;
@@ -807,6 +813,92 @@ List<_Case> _cases() => [
     after: (t) => _type(t, '80'),
   ),
   _Case('home-idle', '/home', items: [_sent1, _sent2]),
+  _Case(
+    'home-server-ahead',
+    '/home',
+    held: 100,
+    items: [_waiting, _sent1],
+    serverClock: serverClock(rust.HeightCheck.ahead),
+  ),
+  _Case(
+    'home-server-hides',
+    '/home',
+    items: [_sent1, _sent2],
+    contact: contactWith(knowMore: [maya]),
+  ),
+  _Case(
+    'home-quiet',
+    '/home',
+    items: [_sent1, _sent2],
+    contact: contactWith(
+      heard: {maya: DateTime(2026, 12, 18), ravi: DateTime(2026, 12, 17)},
+      quietSince: DateTime(2026, 12, 18),
+    ),
+  ),
+  _Case(
+    'signers-quiet',
+    '/signers',
+    contact: contactWith(
+      heard: {maya: DateTime(2026, 12, 18), ravi: DateTime(2026, 12, 17)},
+      quietSince: DateTime(2026, 12, 18),
+    ),
+  ),
+  _Case(
+    'status-ahead',
+    '/status',
+    serverClock: serverClock(rust.HeightCheck.ahead),
+  ),
+  _Case(
+    'status-behind-time',
+    '/status',
+    clockNow: now.add(const Duration(hours: 3)),
+    serverClock: serverClock(rust.HeightCheck.wrongTime),
+  ),
+  _Case(
+    'request-server-hides',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    contact: contactWith(knowMore: [ravi]),
+    items: [
+      pay('a', steps: [_steps.first]),
+      _otherSent,
+    ],
+  ),
+  _Case('status-hides', '/status', contact: contactWith(knowMore: [maya])),
+  _Case(
+    'pay-cancelling-slow',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        author: maya,
+        approvals: [maya],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [maya],
+        canceller: maya,
+        steps: [
+          step(rust.ProposalStep.approved, maya, DateTime(2026, 12, 19)),
+          step(rust.ProposalStep.cancelAsked, maya, DateTime(2026, 12, 20)),
+        ],
+      ),
+    ],
+  ),
+  _Case(
+    'pay-cancelling-server-down',
+    '/proposal/a',
+    relayDown: true,
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        cancelSigners: [me, maya],
+        canceller: me,
+        steps: [..._steps, step(rust.ProposalStep.cancelAsked, me, _cancelAt)],
+      ),
+    ],
+  ),
   _Case(
     'home-offline',
     '/home',
@@ -1595,7 +1687,14 @@ List<_Case> _cases() => [
   _Case(
     'unapproved',
     '/unapproved',
-    unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
+    unapproved: [
+      spent(
+        _txid,
+        blockTimeSecs: secs(DateTime(2026, 12, 23, 8, 40)).toInt(),
+        payees: [rust.SpendPayee(address: payee, amountZat: zat(4))],
+        hidden: true,
+      ),
+    ],
   ),
   const _Case('home-empty', '/home', total: 0),
   _Case(
@@ -1783,12 +1882,18 @@ void main() {
                     error: c.offline ? offlineError : null,
                   ),
 
-            relayError: c.offline ? offlineError : null,
+            relayError: c.offline
+                ? offlineError
+                : c.relayDown
+                ? relayDownError
+                : null,
             review: c.review,
             policy: c.policy ?? _pol(),
             quote: c.quote,
             failCancel: c.failCancel,
             again: c.again,
+            serverClock: c.serverClock,
+            contact: c.contact,
             clockNow: c.clockNow,
           ),
           ...homeOverrides(unapproved: c.unapproved),

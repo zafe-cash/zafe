@@ -517,8 +517,8 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
           const ['cancelledByNobody'],
           isPast: true,
           notice: same(
-            'payment was cancelled, but no signer asked for it',
-            kUnapprovedSpendText,
+            'payment was cancelled',
+            'No signer has said they did it. Ask them.',
           ),
         );
       }

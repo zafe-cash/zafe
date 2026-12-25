@@ -24,6 +24,7 @@ import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import '../send/send_screen.dart' show SendPrefill;
+import '../../core/errors/sync_failure.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../providers/chain_clock_provider.dart';
@@ -270,6 +271,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       replacesOld: quote?.replaces.contains(p.id),
       cancelFirst: quote?.cancelFirst,
       earlier: proposals.earlierPayments,
+      isServerDown:
+          !isDesktopPlatform &&
+          proposals.error != null &&
+          classifySyncFailure(
+                proposals.error!,
+                fallback: SyncEndpoint.relay,
+              ).kind ==
+              SyncFailureKind.relayUnreachable,
     );
 
     final request =

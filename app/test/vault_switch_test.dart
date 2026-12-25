@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -9,7 +10,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/my_name.dart';
 import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/providers/vault_reads.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
@@ -216,7 +219,45 @@ class _Api extends FakeApi {
   @override
   Future<rust.LastSeen?> crateApiVaultOpsLastSeen({
     required rust.VaultSource source,
-  }) async => null;
+  }) async => !relayDown
+      ? null
+      : rust.LastSeen(
+          balance: rust.Balance(
+            height: tipHeight,
+            tipTimeSecs: secs(now),
+            spendableZat: zat(100),
+            heldZat: BigInt.zero,
+            totalZat: zat(100),
+          ),
+          proposals: [
+            pay('p1', stage: rust.ProposalStage.cancelling, canceller: me),
+          ],
+          received: const [],
+          policy: rust.PolicyInfo(
+            height: tipHeight,
+            countedZat: BigInt.zero,
+            changes: const [],
+          ),
+        );
+
+  @override
+  Future<rust.CancelResult> crateApiVaultOpsCancelProposal({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+    required String proposalId,
+  }) async => const rust.CancelResult(missingSignatures: 0);
+
+  @override
+  Future<int> crateApiMembersSayMyName({
+    required List<int> seeds,
+    required String invite,
+    required String stateDir,
+    required String name,
+  }) async {
+    spoken.add(name);
+    if (spoken.length == 1) throw offlineError;
+    return 2;
+  }
 
   @override
   Future<rust.Balance> crateApiVaultOpsVaultBalance({
@@ -620,6 +661,49 @@ void main() {
       await pumpEventQueue(times: 50);
       expect(state().earlier!.payments.single.address, 'earlier2');
       expect(state().serverClock!.serverHeight, tipHeight + 2);
+    },
+  );
+
+  test('a cancel shows while the vault\'s server is away', () async {
+    final c = await open();
+    api.relayDown = true;
+    await c.read(proposalsProvider.notifier).cancelPayment('p1');
+    final state = c.read(proposalsProvider);
+    expect(state.error, relayDownError);
+    expect(state.items.single.stage, rust.ProposalStage.cancelling);
+    expect(state.items.single.canceller, me);
+    api.relayDown = false;
+    await c.read(proposalsProvider.notifier).refresh();
+    expect(c.read(proposalsProvider).error, isNull);
+  });
+
+  test(
+    'a newcomer says their name until every compared phone has it',
+    () async {
+      await MyName.setPending(vaultId, 'Nina');
+      Future<void> say({bool hasWords = true}) => sayMyName(
+        vaultId,
+        seeds: Uint8List(32),
+        invite: 'zafe',
+        step: members_api.JoinStep(
+          peers: [
+            for (final m in [maya, ravi])
+              members_api.JoinPeer(
+                member: m,
+                isProposer: m == maya,
+                words: hasWords ? 'one two three four' : null,
+              ),
+          ],
+          wordsConfirmed: false,
+        ),
+      );
+      await say(hasWords: false);
+      expect(api.spoken, isEmpty);
+      await say();
+      await say();
+      await say();
+      expect(api.spoken, ['Nina', 'Nina']);
+      expect(utf8.encode(nameThatFits('ж' * 40)), hasLength(64));
     },
   );
 

@@ -1,6 +1,9 @@
 import '../../core/widgets/app_menu.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/member_changes_provider.dart';
+import '../../core/formatting/chain_day.dart';
+import '../../providers/chain_clock_provider.dart';
+import '../home/server_trust.dart' show longUnheard;
 import '../payments/payment_widgets.dart';
 import 'join_change_screen.dart' show notASignerYet;
 import 'change_model.dart';
@@ -53,6 +56,7 @@ class SignersScreen extends ConsumerWidget {
         .changes
         .any(changeHoldsPayments);
     final notYet = notASignerYet(ref);
+    final now = ref.watch(nowProvider)();
     final live = [
       for (final c in ref.watch(memberChangesProvider).changes)
         if (changeLive(c)) c,
@@ -115,9 +119,12 @@ class SignersScreen extends ConsumerWidget {
                             keyHex: m,
                             me: me,
                             name: names.nameOf(m),
-                            note: backedUp == null
-                                ? null
-                                : BackupLabel(backedUp: backedUp.contains(m)),
+                            note: SignerNote(
+                              backedUp: backedUp?.contains(m),
+                              unheardSince: m == me
+                                  ? null
+                                  : longUnheard(proposals.contact, m, now),
+                            ),
                             onTap: m == me
                                 ? () => showMyNameSheet(context, ref)
                                 : null,
@@ -308,6 +315,27 @@ class BackupLabel extends StatelessWidget {
       ),
     );
   }
+}
+
+class SignerNote extends StatelessWidget {
+  const SignerNote({super.key, this.backedUp, this.unheardSince});
+  final bool? backedUp;
+  final DateTime? unheardSince;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (backedUp case final isBackedUp?) BackupLabel(backedUp: isBackedUp),
+      if (unheardSince case final at?)
+        Text(
+          'Last seen ${dayOf(at)}',
+          style: AppTypography.bodySmall.copyWith(
+            color: context.colors.text.muted,
+          ),
+        ),
+    ],
+  );
 }
 
 class _MenuRow extends StatelessWidget {

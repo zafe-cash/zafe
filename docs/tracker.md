@@ -26,7 +26,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 5 (2026-12-25): the height line, false cancels, cancelling without the relay, a lying
       chain server's leftovers, notes from the other members, a payment only as quoted. Rules in
       `spec.md` "The height" and "Cancelling"; tests in `tests/pay.rs`.
-- [ ] Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
+- [x] Built 2026-12-25 (phone; the desktop has the facts but no screens for the height check and contact yet). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
       a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted` (the app still
       calls `propose_payment`, which isn't tied to the quote).
 - [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
@@ -39,7 +39,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Notifications for the new vaults (2026-12-24): rules, table and reasons in `ui3/DESIGN.md` 5.8.
 - [x] The phone review's 25 findings (2026-12-25): what was built and what was not, with reasons, in
       `ui3/DESIGN.md` 10.
-- [ ] Screens for `ui3/CORE-NEEDS.md` 2, 11, 15 and 16, whose facts the bridge has now: a newcomer's name
+- [x] Built 2026-12-25. Screens for `ui3/CORE-NEEDS.md` 2, 11, 15 and 16, whose facts the bridge has now: a newcomer's name
       (`say_my_name`, `joiner_names`), the start of a seat (`seat_since_height`), what an unapproved spend
       took (`unapproved_spend_details`), payments from before a member change
       (`payments_before_member_changes`; "this phone doesn't know" when `is_known` is false). And 17-19, 22:

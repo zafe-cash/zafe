@@ -141,6 +141,10 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         state = _copyOf(last, state.sends);
       }
     });
+    ref.listen(endpointsProvider.select((e) => e.lightwalletdUrl), (_, _) {
+      state = state.copyWith(forgetClock: true);
+      refreshSoon();
+    });
     final last = ref.read(lastSeenProvider);
     return _copyOf(last?.vaultKey == key ? last : null, sends ?? const {});
   }
@@ -492,6 +496,15 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     ref.read(vaultProvider.notifier).markDirty();
     await refreshFresh();
     return result;
+  }
+
+  Future<void> checkHeightWith(String secondUrl) async {
+    await rust.confirmHeight(
+      source: _vault.source!,
+      lightwalletdUrl: _lightwalletdUrl,
+      secondUrl: secondUrl,
+    );
+    await refreshFresh();
   }
 
   Future<void> startSend(String id) async {

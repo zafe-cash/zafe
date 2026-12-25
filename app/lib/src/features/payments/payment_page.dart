@@ -11,7 +11,10 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import '../home/server_trust.dart';
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../core/widgets/mobile/mobile_address_verify_sheet.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
@@ -372,6 +375,14 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
           AlertCard(model.pill!, body: model.line),
           const SizedBox(height: AppSpacing.md),
         ],
+        if (ref.watch(hiddenActivityProvider) case final hidden?) ...[
+          AlertCard(
+            kMayHide,
+            body: hidden,
+            onTap: () => context.push('/status'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         if (model.waitPill case final pill?) ...[
           WaitPill(pill),
           if (model.waitLine case final text?) ...[
@@ -387,6 +398,12 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
           ),
           RequestKind.fine => const _Checked(),
           RequestKind.dontApprove => const SizedBox.shrink(),
+          RequestKind.cantCheck when model.opensStatus && !isDesktopPlatform =>
+            AlertCard(
+              model.pill!,
+              body: model.line,
+              onTap: () => context.push('/status'),
+            ),
           RequestKind.cantCheck || RequestKind.over => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
