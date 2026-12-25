@@ -32,6 +32,7 @@ import '../../rust/api/members.dart' as rust;
 import '../onboarding/onboarding_art.dart';
 import '../payments/payment_widgets.dart';
 import '../vaults/vault_actions.dart';
+import 'words_block.dart';
 
 String joinPendingKey(String vaultId) => 'zafe_join_${vaultId}_pending';
 
@@ -403,6 +404,10 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           ),
           const SizedBox(height: AppSpacing.s),
         ],
+        CrowdAlert(
+          _step?.crowd ?? rust.RoomCrowd.usual,
+          way: 'ask ${shortKey(info.proposer)} for a new invite',
+        ),
         if (words == null || confirmed)
           InfoStrip(
             confirmed
@@ -410,6 +415,8 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                 : 'Waiting for the signers\' phones',
             body: confirmed
                 ? '${shortKey(info.proposer)}, who invited you, confirms your words on their phone. Keep Zafe open.'
+                : proposer?.hasStarted ?? false
+                ? 'Almost there. Ask ${shortKey(info.proposer)}, who invited you, to keep Zafe open.'
                 : 'Your safety words show once ${shortKey(info.proposer)}, who invited you, has Zafe open.',
             icon: AppIcons.users,
           )
@@ -437,13 +444,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.s),
-                Text(
-                  words,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.headlineLarge.copyWith(
-                    color: colors.text.accent,
-                  ),
-                ),
+                WordsBlock(words),
                 const SizedBox(height: AppSpacing.s),
                 Text(
                   'Read these to ${shortKey(info.proposer)}, who invited you, on a call or in person. If theirs differ, leave.',
@@ -501,7 +502,7 @@ class _PeerWords extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    p.words ?? 'Their phone isn\'t open yet',
+                    p.words ?? noWordsYet(hasStarted: p.hasStarted),
                     style: AppTypography.labelLarge.copyWith(
                       color: p.words == null
                           ? colors.text.muted

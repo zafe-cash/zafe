@@ -25,7 +25,7 @@ import 'ui3_parts2.dart';
 import 'ui3_payments.dart' show recentRows;
 import 'ui3_policy.dart' show joinScreen;
 
-const _words = 'regular fancy about business';
+const _words = 'regular fancy about business orange trap';
 const _newAddress = 't3aQm7P4s9XcKEdg16Yv4FFneEL1zc8v7b6';
 
 Widget _tag(BuildContext context, String label, {bool joins = false}) =>
@@ -1151,7 +1151,7 @@ List<Shot> signerShots() => [
         gapM,
         _wordsCard(
           '5e17b2...8c9d',
-          'ocean timber lamp verify',
+          'ocean timber lamp verify window copper',
           'They will ask you for these',
           false,
         ),

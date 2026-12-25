@@ -42,7 +42,7 @@ export const sections: DocSection[] = [
         slug: 'safety-words',
         title: 'Compare safety words',
         label: 'Safety words',
-        summary: 'Four words prove that every device in the setup talks to the same people.',
+        summary: 'Safety words prove that every device talks to the same people.',
         related: ['create-a-vault', 'join-a-vault', 'change-signers'],
       },
       {

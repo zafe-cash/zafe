@@ -38,10 +38,10 @@ that design and code are in the git tag `mainnet-v0.1.31`, and why it was droppe
 
 ## 3. Creating a vault
 
-Today's flow: create, invite, join, compare four words, done. What differs:
+Today's flow: create, invite, join, compare safety words, done. What differs:
 
 - The key generation rounds go. Each app sends one public key, sealed to the other members.
-- The four words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
+- The words also cover every member's keys (§2), k, n and the policy, by adding their hash to each
   member's commitment before anything is revealed. If someone changed the invite on its way, the words
   differ, before any key is used.
 - The creator picks the network, the first block, how long payments stay open and the policy; the invite
@@ -370,7 +370,7 @@ and signed, races, crashes and threats: [docs/member-changes.md](docs/member-cha
 
 1. A member who stays proposes it: who leaves, how many join, the new k. The new vault keeps the spending
    policy in force.
-2. Someone new joins by invite. Each member who will approve compares four words with each new member, one
+2. Someone new joins by invite. Each member who will approve compares six words with each new member, one
    pair at a time; the words cover the new member's keys.
 3. Every app derives the new vault itself: each staying member's key is the one logged ahead of time (§2),
    new members are the ones named by the proposer, and an app approves only if those are the people it
@@ -469,9 +469,13 @@ and the sealed body: HPKE (X25519, HKDF-SHA256, ChaCha20-Poly1305) per recipient
 seal for key material. Anything for another mailbox, from a non-member, badly signed or out of order is
 dropped.
 
-**Four words.** Each member commits to a random secret, reveals it only after holding every other
-commitment, and compares four BIP-39 words over everyone's keys and secrets. A hostile server gets one
-guess in 2^44. A revealed secret is never used again.
+**Safety words.** Each member commits to a random secret, reveals it only after holding every other
+commitment, and compares BIP-39 words over everyone's keys and secrets. A revealed secret is never used
+again. Creating a vault is one run with one member list, so four words give a hostile server one guess in
+2^44. In a change of members each pair compares on its own and strangers can start pairs, so those are six
+words, and a phone starts at most 256 pairs with people the change doesn't name. A dishonest proposer with
+the server gets at most 2^16 combinations against 2^66: about 2^-50 per change
+([the sum](docs/member-changes.md#odds-of-faking-the-words)).
 
 **Log.** A hash chain of signed entries, encrypted under the vault's log key. Every phone keeps its own
 copy and refuses a server that is missing its last entry, holds a different one or lost the vault.

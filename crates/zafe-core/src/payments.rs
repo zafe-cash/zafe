@@ -90,9 +90,9 @@ pub enum PayError {
     NotFormed,
     #[error("the change was taken back")]
     ChangeTakenBack,
-    #[error("compare the four words with {} first", hex::encode(&.0[..4]))]
+    #[error("compare the safety words with {} first", hex::encode(&.0[..4]))]
     WordsNotConfirmed([u8; 32]),
-    #[error("the four words don't match: don't approve, and ask the proposer to start again")]
+    #[error("the safety words don't match: don't approve, and ask the proposer to start again")]
     WordsDiffer,
     #[error("the new member {} isn't the one this phone compared words with", hex::encode(&.0[..4]))]
     NotThePersonCompared([u8; 32]),

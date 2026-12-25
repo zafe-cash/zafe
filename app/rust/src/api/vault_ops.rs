@@ -42,7 +42,7 @@ impl VaultSource {
         self.seat()
     }
 
-    fn seat(&self) -> Result<Seat, ZafeError> {
+    pub(crate) fn seat(&self) -> Result<Seat, ZafeError> {
         match self.kind {
             VaultSourceKind::Member => Seat::open(&self.seeds, &self.bytes),
             VaultSourceKind::Linked => {

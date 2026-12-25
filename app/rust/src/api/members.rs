@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use flutter_rust_bridge::frb;
 use rand::rngs::OsRng;
 use zafe_bonsai::chain::BLOCK_SECS;
 use zafe_core::{
@@ -8,6 +9,7 @@ use zafe_core::{
     join::{self, JoinInvite, JoinProgress},
     node,
     overview::{self, ChangeAction, ChangeView, JoinerStage},
+    pairs::{self, Crowd},
     relay_client::RelayClient,
 };
 
@@ -54,13 +56,34 @@ pub enum MemberChangeAction {
     Left,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomCrowd {
+    Usual,
+    Unusual,
+    Full,
+}
+
+impl From<Crowd> for RoomCrowd {
+    fn from(crowd: Crowd) -> Self {
+        match crowd {
+            Crowd::Usual => Self::Usual,
+            Crowd::Unusual => Self::Unusual,
+            Crowd::Full => Self::Full,
+        }
+    }
+}
+
+#[frb]
 pub struct JoinerInfo {
     pub member: Option<String>,
     pub state: JoinerState,
     pub words: Option<String>,
+    #[frb(default = false)]
+    pub has_started: bool,
     pub confirmed_by_me: bool,
 }
 
+#[frb]
 pub struct MemberChangeInfo {
     pub id: String,
     pub proposer: String,
@@ -69,6 +92,8 @@ pub struct MemberChangeInfo {
     pub leaving: Vec<String>,
     pub staying: Vec<String>,
     pub joiners: Vec<JoinerInfo>,
+    #[frb(default = "RoomCrowd.usual")]
+    pub crowd: RoomCrowd,
     pub old_threshold: u16,
     pub old_members: u16,
     pub new_threshold: u16,
@@ -156,14 +181,20 @@ pub struct JoinInviteInfo {
     pub policy: Option<SpendingPolicy>,
 }
 
+#[frb]
 pub struct JoinPeer {
     pub member: String,
     pub is_proposer: bool,
     pub words: Option<String>,
+    #[frb(default = false)]
+    pub has_started: bool,
 }
 
+#[frb]
 pub struct JoinStep {
     pub peers: Vec<JoinPeer>,
+    #[frb(default = "RoomCrowd.usual")]
+    pub crowd: RoomCrowd,
     pub words_confirmed: bool,
     pub material: Option<Vec<u8>>,
 }
@@ -209,9 +240,11 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
                     JoinerStage::Ready => JoinerState::Ready,
                 },
                 words: joiner.words,
+                has_started: joiner.has_started,
                 confirmed_by_me: joiner.confirmed_by_me,
             })
             .collect(),
+        crowd: view.crowd.into(),
         old_threshold: view.old_size.0,
         old_members: view.old_size.1,
         new_threshold: view.new_size.0,
@@ -617,8 +650,10 @@ pub fn join_step(
                 member: hex::encode(peer.peer),
                 is_proposer: peer.is_proposer,
                 words: peer.words,
+                has_started: peer.has_started,
             })
             .collect(),
+        crowd: pairs::crowd(&dir)?.into(),
         words_confirmed,
         material,
     })

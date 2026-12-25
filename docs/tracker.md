@@ -29,6 +29,16 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 7 (2026-12-25): a stranger's coin that carries our script, cancels under a wrong clock or
       height, false ways out, the limit under old heights, paying again after "Expired". Rules in `spec.md`
       "What strangers can put on the chain" and "Cancelling"; `tests/pay.rs` has seeded runs aimed at each.
+- [x] Review round 8, people (2026-12-25): six words per pair and at most 256 pairs, names after the words, the
+      move's create token under ML-KEM, one strength check for typed passphrases and the computer's password, a
+      warning on Receive when the money left for an unknown address. Sums in `docs/member-changes.md` "Odds".
+- [ ] Linked computers: drafts and the names synced to the computer are sealed to X25519 only
+      (`LinkMessage::{Draft, Sync}`), so someone who records them now could read them with a quantum computer
+      later. Seal them under ML-KEM like the link's material.
+- [ ] The computer's Receive page and its word pages need the round 8 facts: `addressLeftProvider`,
+      `hasStarted`, `crowd`.
+- [ ] An empty vault that changed signers leaves no trace on the chain, so an old backup on a server that
+      hides the change still offers the old address.
 - [ ] Screens for round 7: transactions set aside (`set_aside_transactions`), and why a cancel hasn't gone
       out (`refused` is now filled whenever no server took it).
 - [ ] Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and

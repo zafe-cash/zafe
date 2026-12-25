@@ -14,7 +14,7 @@ pub const LOG_CACHE: u16 = 1;
 pub const BACKUP: u16 = 4;
 pub const RELAY_DB: u16 = 11;
 pub const RELAY_STATUS: u16 = 1;
-pub const MOVE_MESSAGE: u16 = 1;
+pub const MOVE_MESSAGE: u16 = 2;
 pub const MOVE_STATE: u16 = 2;
 pub const MOVE_LINK: u16 = 1;
 pub const DESKTOP_SECRETS: u16 = 1;
@@ -32,7 +32,7 @@ pub const READY_PAYMENT: u16 = 1;
 pub const CHANGES_SEEN: u16 = 1;
 pub const CHANGE_MESSAGE: u16 = 2;
 pub const CHANGE_FILE: u16 = 1;
-pub const JOIN_INVITE: u16 = 1;
+pub const JOIN_INVITE: u16 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {

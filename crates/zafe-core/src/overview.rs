@@ -9,10 +9,12 @@ use zafe_bonsai::{
 };
 
 use crate::{
+    address_left::address_left,
     chain_access::{ChainServer, ChainView, Clock},
     changes::{Candidate, ChangeStatus, InTheWay, LateCoins},
     history::{Direction, HistoryRow},
     node,
+    pairs::Crowd,
     payments::{Desk, PayError, PaymentStatus},
     vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
 };
@@ -133,6 +135,7 @@ pub struct Overview {
     pub payments: Vec<PaymentView>,
     pub received: Vec<Received>,
     pub unapproved: Vec<Unapproved>,
+    pub address_left: Option<TxId>,
     pub paid_before: Vec<PaidBefore>,
     pub knows_earlier_payments: bool,
     pub seat_since: Option<u32>,
@@ -477,6 +480,7 @@ impl Overview {
                 .collect(),
             received,
             unapproved,
+            address_left: address_left(history, desk.facts.current, state),
             paid_before: paid_before(desk),
             knows_earlier_payments: !desk.lacks_earlier_logs(),
             seat_since: desk.seat_since(),
@@ -511,6 +515,7 @@ pub struct JoinerView {
     pub identity: Option<[u8; 32]>,
     pub stage: JoinerStage,
     pub words: Option<String>,
+    pub has_started: bool,
     pub confirmed_by_me: bool,
 }
 
@@ -535,6 +540,7 @@ pub struct ChangeView {
     pub leaving: Vec<[u8; 32]>,
     pub staying: Vec<[u8; 32]>,
     pub joiners: Vec<JoinerView>,
+    pub crowd: Crowd,
     pub old_size: (u16, u16),
     pub new_size: (u16, u16),
     pub everyone_must_approve: bool,
@@ -579,6 +585,7 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
                     words: candidate
                         .and_then(|candidate| candidate.compared.as_ref())
                         .map(|compared| compared.words.clone()),
+                    has_started: candidate.is_some_and(|candidate| candidate.has_started),
                     confirmed_by_me: candidate.is_some_and(|candidate| candidate.confirmed),
                 }
             })
@@ -596,6 +603,7 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
                     .compared
                     .as_ref()
                     .map(|compared| compared.words.clone()),
+                has_started: candidate.has_started,
                 confirmed_by_me: candidate.confirmed,
             })
             .collect(),
@@ -605,6 +613,7 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
             identity: None,
             stage: JoinerStage::Invited,
             words: None,
+            has_started: false,
             confirmed_by_me: false,
         });
     }
@@ -775,6 +784,7 @@ fn change_view<S: ChainServer>(
             && my_key.is_some_and(|key| !change.signed_by_another(&key)),
         staying,
         joiners,
+        crowd: Crowd::Usual,
         action,
     })
 }
@@ -802,7 +812,14 @@ pub async fn changes_of<S: ChainServer>(desk: &Desk<'_, S>) -> Result<Vec<Change
             },
             false => Vec::new(),
         };
-        views.push(change_view(desk, change, &candidates)?);
+        let view = change_view(desk, change, &candidates)?;
+        views.push(ChangeView {
+            crowd: match candidates.is_empty() {
+                true => Crowd::Usual,
+                false => desk.crowd(&change.id)?,
+            },
+            ..view
+        });
     }
     Ok(views)
 }

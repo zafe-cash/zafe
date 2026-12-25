@@ -22,12 +22,14 @@ use zafe_proto::{
 use crate::{
     chain_access::{ChainServer, Clock, VaultFiles},
     join::{
-        compare_with, open_from, seal_to, send_sealed, tell_the_room, unless_it_may_answer_later,
-        ChangeMessage, Compared, JoinInvite, RoomMail, MOST_NAME_BYTES, MOST_PEERS, ROOM_PLACES,
+        compare_with, has_started_with, open_from, seal_to, send_sealed, tell_the_room,
+        unless_it_may_answer_later, ChangeMessage, Compared, JoinInvite, Pair, RoomMail,
+        MOST_NAME_BYTES, MOST_PEERS, ROOM_PLACES,
     },
     member_keys::{KeyRecord, PolicyTerms, WireKey},
     moves::normalize_relay_url,
     node::{self, NodeError, VaultMaterial, VaultRelay},
+    pairs::{self, Crowd},
     payments::{
         note_changes, own_key, refused, AsOf, Desk, Facts, PayError, PaymentStatus, StillFine,
         Tried,
@@ -44,6 +46,7 @@ use crate::{
 
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
 const NAMES: &str = "names";
+const NAMES_ASKED: &str = "names-asked";
 const PUT_AWAY: &str = "put-away";
 pub const MOST_COMBINED_AT_ONCE: usize = 8;
 pub const LEAST_SIGNING_BLOCKS: u32 = APPROVAL_BLOCKS / 4;
@@ -141,6 +144,7 @@ pub fn claimed_names(
 pub struct Candidate {
     pub identity: IdentityPublic,
     pub compared: Option<Compared>,
+    pub has_started: bool,
     pub confirmed: bool,
 }
 
@@ -932,6 +936,7 @@ impl<S: ChainServer> Desk<'_, S> {
             let kept = kept.iter().find(|kept| kept.identity == joiner.identity)?;
             Some(Candidate {
                 identity: kept.identity,
+                has_started: true,
                 confirmed: confirmed.get(&kept.identity.sig_pk) == Some(&kept.words),
                 compared: Some(Compared {
                     identity: kept.identity,
@@ -978,9 +983,25 @@ impl<S: ChainServer> Desk<'_, S> {
         }
     }
 
+    fn named_joiners(change: &LoggedChange) -> Vec<IdentityPublic> {
+        change
+            .formed
+            .iter()
+            .flat_map(|formed| &formed.joiners)
+            .map(|joiner| joiner.identity)
+            .collect()
+    }
+
+    pub fn crowd(&self, id: &[u8; 32]) -> Result<Crowd, PayError> {
+        Ok(pairs::crowd(&self.files.path().join(change_dir(id)))?)
+    }
+
     pub async fn candidates(&self, id: &[u8; 32]) -> Result<Vec<Candidate>, PayError> {
         let change = self.found(id)?;
         if let Some(kept) = self.kept_candidates(change)? {
+            if let Err(error) = self.ask_once_for_names(change, &kept).await {
+                tracing::warn!("reading the new members' names: {error}");
+            }
             return Ok(kept);
         }
         let (Some(room), Some(mail)) = (&change.terms.room, self.room(id).await?) else {
@@ -990,20 +1011,26 @@ impl<S: ChainServer> Desk<'_, S> {
         let record = self.own_record(change)?.hash();
         let confirmed = self.confirmed_words(id)?;
         let dir = self.files.path().join(change_dir(id));
+        let named = Self::named_joiners(change);
         let mut out = Vec::new();
-        let strangers = mail
+        let mut strangers: Vec<&IdentityPublic> = mail
             .members
             .iter()
             .filter(|member| self.state.descriptor.member(&member.sig_pk).is_none())
-            .take(MOST_PEERS);
+            .collect();
+        strangers.sort_by_key(|stranger| !named.contains(stranger));
+        strangers.truncate(MOST_PEERS);
         for identity in strangers {
             let compared = compare_with(
                 &relay,
                 self.me,
                 (room.label, &mail),
-                id,
-                record,
-                identity,
+                Pair {
+                    change: id,
+                    own_record: record,
+                    peer: identity,
+                    is_named: named.contains(identity),
+                },
                 &dir,
                 self.files.key(),
             )
@@ -1014,11 +1041,12 @@ impl<S: ChainServer> Desk<'_, S> {
                 .is_some_and(|compared| confirmed.get(&identity.sig_pk) == Some(&compared.words));
             out.push(Candidate {
                 identity: *identity,
+                has_started: has_started_with(&dir, &identity.sig_pk),
                 compared,
                 confirmed: is_confirmed,
             });
         }
-        if let Err(error) = self.hear_names(id, &mail, &out) {
+        if let Err(error) = self.hear_names(change, &mail, &out) {
             tracing::warn!("reading the new members' names: {error}");
         }
         self.keep_comparisons(change, &out)?;
@@ -1029,15 +1057,37 @@ impl<S: ChainServer> Desk<'_, S> {
         claimed_names(self.files, id)
     }
 
+    async fn ask_once_for_names(
+        &self,
+        change: &LoggedChange,
+        kept: &[Candidate],
+    ) -> Result<(), PayError> {
+        let asked = format!("{}/{NAMES_ASKED}", change_dir(&change.id));
+        let names = self.claimed_names(&change.id)?;
+        let is_nameless = |joiner: &Candidate| !names.contains_key(&joiner.identity.sig_pk);
+        if !kept.iter().any(is_nameless) || self.files.record::<bool>(&asked)?.is_some() {
+            return Ok(());
+        }
+        if let Some(mail) = self.room(&change.id).await? {
+            self.hear_names(change, &mail, kept)?;
+        }
+        Ok(self.files.keep_record(&asked, &true)?)
+    }
+
     fn hear_names(
         &self,
-        id: &[u8; 32],
+        change: &LoggedChange,
         mail: &RoomMail,
         candidates: &[Candidate],
     ) -> Result<(), PayError> {
+        let id = &change.id;
+        let named = Self::named_joiners(change);
         let mut known = self.claimed_names(id)?;
         let is_nameless = |candidate: &&Candidate| {
-            candidate.compared.is_some() && !known.contains_key(&candidate.identity.sig_pk)
+            let is_expected = candidate.confirmed || named.contains(&candidate.identity);
+            is_expected
+                && candidate.compared.is_some()
+                && !known.contains_key(&candidate.identity.sig_pk)
         };
         let nameless: Vec<IdentityPublic> = candidates
             .iter()

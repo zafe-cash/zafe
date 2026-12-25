@@ -175,11 +175,88 @@ void main() {
     expect(shown, contains('Not compared'));
     await tester.tap(find.text('Compare safety words').last);
     await settleTaps(tester);
-    expect(shownText(tester), contains('regular fancy about business'));
+    expect(
+      pairWords('regular fancy about business orange trap'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('They match'));
     await settleTaps(tester);
-    expect(calls, ['unlock', 'words regular fancy about business']);
+    expect(calls, ['unlock', 'words regular fancy about business orange trap']);
   });
+
+  testWidgets('change page: an invite too many people use says the way out', (
+    tester,
+  ) async {
+    Future<String> shown(String proposer, rust.RoomCrowd crowd) async {
+      final c = change(
+        'c1',
+        proposer: proposer,
+        stage: rust.MemberChangeStage.waitingForJoiners,
+        action: rust.MemberChangeAction.waitForJoiners,
+        crowd: crowd,
+        joiners: [
+          joiner(words: null, state: rust.JoinerState.joined, hasStarted: true),
+        ],
+      );
+      await _open(tester, '/signers/change/c1', changes: [c]);
+      final text = shownText(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      return text;
+    }
+
+    final usual = await shown(me, rust.RoomCrowd.usual);
+    expect(usual, contains('It started on the safety words.'));
+    expect(usual, isNot(contains('opened this invite')));
+    expect(
+      await shown(me, rust.RoomCrowd.full),
+      contains('Take this change back and propose it again.'),
+    );
+    expect(
+      await shown(maya, rust.RoomCrowd.unusual),
+      contains('ask Maya to take this change back'),
+    );
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('six words fit a small phone whole, in order, at $scale', (
+      tester,
+    ) async {
+      const words = 'mushroom abstract language category disagree mountain';
+      SharedPreferences.setMockInitialValues({});
+      await pumpRoute(
+        tester,
+        location: '/words',
+        routes: {'/words': (_) => ChangeWordsScreen(id: 'c1', joiner: nina)},
+        size: const Size(360, 640),
+        textScale: scale,
+        overrides: [
+          ...vaultOverrides(items: const [], calls: [], changes: false),
+          ...homeOverrides(),
+          ...changeOverrides(
+            changes: [
+              change('c1', joiners: [joiner(words: words)]),
+            ],
+          ),
+        ],
+      );
+      await settleTaps(tester);
+      expect(tester.takeException(), isNull);
+      Rect? before;
+      for (final word in words.split(' ')) {
+        final box = tester.getRect(find.text(word));
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(360));
+        if (before case final last?) {
+          final isAfter =
+              box.top >= last.bottom - 1 ||
+              (box.top == last.top && box.left >= last.right);
+          expect(isAfter, isTrue, reason: '$word comes after the last');
+        }
+        before = box;
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('words that differ remove the stranger after a confirm', (
     tester,

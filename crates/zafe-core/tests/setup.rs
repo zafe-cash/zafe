@@ -99,7 +99,7 @@ async fn members_compare_the_same_words_and_a_later_visit_shows_them_again() {
         .into_iter()
         .map(Result::unwrap)
         .collect::<Vec<_>>();
-    assert_eq!(words[0].split(' ').count(), zafe_core::sas::WORDS);
+    assert_eq!(words[0].split(' ').count(), zafe_core::sas::SETUP_WORDS);
     assert!(words.iter().all(|w| *w == words[0]));
     assert_eq!(members[1].words(&relay, &invite).await.unwrap(), words[0]);
 }

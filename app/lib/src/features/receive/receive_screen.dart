@@ -14,6 +14,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/dot_qr_shape.dart';
+import '../../providers/address_left_provider.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
@@ -22,6 +23,7 @@ import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
 import '../payments/payment_widgets.dart' show AlertCard;
 import '../signers/change_model.dart' show changeHoldsPayments;
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
+import 'address_left_alert.dart';
 
 class ReceiveScreen extends ConsumerWidget {
   const ReceiveScreen({super.key});
@@ -76,7 +78,8 @@ class ReceiveScreen extends ConsumerWidget {
       if (changeHoldsPayments(c)) held = c;
     }
 
-    final warned = held != null;
+    final left = held == null ? ref.watch(addressLeftProvider).value : null;
+    final warned = held != null || left != null;
 
     return ZafeScreen(
       title: 'Receive',
@@ -91,6 +94,7 @@ class ReceiveScreen extends ConsumerWidget {
                 : 'Signers are changing. Money sent here after the move can\'t be moved.',
             onTap: () => context.push('/signers/change/${change.id}'),
           ),
+        if (left != null) AddressLeftAlert(txid: left),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: Opacity(

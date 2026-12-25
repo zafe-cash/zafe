@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/address.dart';
 import 'api/app.dart';
 import 'api/backup.dart';
 import 'api/desktop_store.dart';
@@ -437,6 +438,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewInfo dco_decode_review_info(dynamic raw);
+
+  @protected
+  RoomCrowd dco_decode_room_crowd(dynamic raw);
 
   @protected
   ScannedPayment dco_decode_scanned_payment(dynamic raw);
@@ -1029,6 +1033,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewInfo sse_decode_review_info(SseDeserializer deserializer);
+
+  @protected
+  RoomCrowd sse_decode_room_crowd(SseDeserializer deserializer);
 
   @protected
   ScannedPayment sse_decode_scanned_payment(SseDeserializer deserializer);
@@ -1781,6 +1788,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_review_info(ReviewInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_room_crowd(RoomCrowd self, SseSerializer serializer);
 
   @protected
   void sse_encode_scanned_payment(

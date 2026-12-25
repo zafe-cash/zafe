@@ -135,13 +135,19 @@ either. The ones that lose money when broken:
 - **ZIP 48 forbids reusing one account's key in two policies**: a new member set means new accounts, a
   new address and a move of the money.
 - **An address is shown only after the member confirmed k and n and has a backup** (ZIP 48).
-- **Four words** (`zafe_core::sas`): commit, then reveal only while holding, and having stored, every
-  other commitment. A revealed value is never used again.
+- **Safety words** (`zafe_core::sas`): commit, then reveal only while holding, and having stored, every
+  other commitment. A revealed value is never used again. **The count comes from core** (`SETUP_WORDS` and
+  `LINK_WORDS` 4: one pinned run; `PAIR_WORDS` 6: a signer change runs many pairs); the app splits the string
+  and never assumes a number. **At most `pairs::MOST_PAIRS` (256) unnamed pairs per change and phone**, counted
+  from the pins on disk, so N x M / 2^66 stays under 2^-50 (docs/member-changes.md "Odds"). Raising either
+  number needs that sum again.
+- **A joiner's name leaves only after their person confirmed the proposer's words**, to the proposer and
+  the members the proposer's signed description names (`join::say_my_name`); names from others are dropped.
 - An invite is a bearer credential until membership is locked.
 
 - **Setup** (`node::setup::setup_step`, one step per call): key records, then signatures over the
   descriptor, then the first log entry, then the log key. Whatever a message covers is on disk before it
-  is sent. The four words bind keys, k, n and policy (`Invite::agreed_bytes`, `sas::bound`).
+  is sent. The words bind keys, k, n and policy (`Invite::agreed_bytes`, `sas::bound`).
 - **Payments** (`payments::Desk`): the log says what members want, only the chain says what happened.
   Replay never reads the chain or a clock; `Sent` in the log is a note and proves nothing.
 - **Checked and signed in one call** (`approve`), and `append_event_if` checks again when another entry
@@ -295,6 +301,8 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   2026-12-25, ZIP 48's `start` and policy identifier (`VaultDescriptor.policy_id` and `commitment` replace
   `policy_hash`): `VAULT_EVENT` 16, `DESCRIPTOR` 4, `VAULT_MATERIAL` 5, `VIEW_MATERIAL` 4 (3 is the
   linked-computer work's), `SETUP_MESSAGE` 2 and `CHANGE_MESSAGE` 2, no older reader. `Z48P` itself stayed at version 1, so only our versions tell them apart.
+  2026-12-25, pair words: `JOIN_INVITE` 2 (pair terms v2, six words: an older build must not join),
+  `MOVE_MESSAGE` 2 (sealed under ML-KEM like setup's log key, since it carries the create token).
   2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1
   (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted

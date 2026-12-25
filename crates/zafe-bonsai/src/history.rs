@@ -30,6 +30,12 @@ pub struct PaidOut {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MovedOut {
+    pub from: usize,
+    pub to: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Movement {
     pub id: TxId,
     pub height: u32,
@@ -39,6 +45,7 @@ pub struct Movement {
     pub spent: u64,
     pub outflow: u64,
     pub paid_out: PaidOut,
+    pub moved_out: Option<MovedOut>,
     pub waited: bool,
     pub spends: Vec<CoinId>,
     pub nullifiers: Vec<[u8; 32]>,
@@ -99,6 +106,7 @@ struct Read {
     outputs: Vec<(usize, Coin)>,
     pays_others: bool,
     paid_out: PaidOut,
+    only_vault_paid: Option<String>,
     waited: bool,
     is_mining_reward: bool,
     nullifiers: Vec<[u8; 32]>,
@@ -134,6 +142,10 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
         .map(|read| *read.id.as_ref())
         .collect();
     let known: BTreeMap<CoinId, Coin> = received.iter().map(|(_, coin)| (coin.id, *coin)).collect();
+    let owners: BTreeMap<CoinId, usize> = received
+        .iter()
+        .map(|(owner, coin)| (coin.id, *owner))
+        .collect();
     let mut spent = BTreeSet::new();
     let mut movements = Vec::new();
     for read in transactions {
@@ -160,6 +172,15 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
         let total = |values: &mut dyn Iterator<Item = u64>| values.fold(0u64, u64::saturating_add);
         let spends = total(&mut ours.iter().map(|coin| coin.value));
         let returned = total(&mut read.outputs.iter().map(|(_, coin)| coin.value));
+        let mut from: Vec<usize> = ours
+            .iter()
+            .filter_map(|coin| owners.get(&coin.id).copied())
+            .collect();
+        from.dedup();
+        let moved_out = match (&from[..], read.only_vault_paid) {
+            ([from], Some(to)) if read.outputs.is_empty() => Some(MovedOut { from: *from, to }),
+            _ => None,
+        };
         movements.push(Movement {
             id: read.id,
             height: read.height,
@@ -169,6 +190,7 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
             spent: spends,
             outflow: outflow(spends, returned, read.pays_others),
             paid_out: read.paid_out,
+            moved_out,
             waited: read.waited,
             spends: ours.iter().map(|coin| coin.id).collect(),
             nullifiers: read.nullifiers,
@@ -251,6 +273,7 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, NotOurs> {
             (address, u64::from(output.value()))
         })
         .collect();
+    let mut vaults_paid = Vec::new();
     for (index, output) in bundle.pq_outputs().iter().enumerate() {
         let owner = (output.scheme() == Scheme::BONSAI)
             .then(|| {
@@ -264,6 +287,7 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, NotOurs> {
             let address = network
                 .filter(|_| output.scheme() == Scheme::BONSAI)
                 .map(|network| new_style(network, *output.commitment().as_bytes()));
+            vaults_paid.extend(address.clone());
             public.push((address, u64::from(output.value())));
             continue;
         };
@@ -281,6 +305,9 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, NotOurs> {
             },
         ));
     }
+    let only_vault_paid = vaults_paid
+        .pop()
+        .filter(|_| public.len() == 1 && !is_partly_shielded);
     let bodies: Vec<Vec<u8>> = vaults
         .iter()
         .map(|vault| vault.body().to_body().0)
@@ -313,6 +340,7 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, NotOurs> {
         spends_ours,
         outputs,
         pays_others,
+        only_vault_paid,
         paid_out: PaidOut {
             public,
             is_partly_shielded,

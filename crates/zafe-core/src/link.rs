@@ -161,7 +161,10 @@ pub fn words(code: &LinkCode, member: &IdentityPublic, ids: VaultIds, nonce: &[u
         &nonce[..],
     ];
     let h = binding(WORDS_PERSONAL, None, &parts);
-    crate::sas::words_of(h.as_bytes().try_into().expect("32 bytes"))
+    crate::sas::words_of(
+        h.as_bytes().try_into().expect("32 bytes"),
+        crate::sas::LINK_WORDS,
+    )
 }
 
 fn key_nonce(reader: &Identity, member: &IdentityPublic, ids: VaultIds) -> [u8; 32] {
@@ -387,7 +390,7 @@ mod tests {
         };
         let nonce = [8; 32];
         let base = words(&c, &member, ids, &nonce);
-        assert_eq!(base.split(' ').count(), crate::sas::WORDS);
+        assert_eq!(base.split(' ').count(), crate::sas::LINK_WORDS);
         let other_member = *Identity::generate(&mut rng).public();
         let other_reader = LinkCode {
             reader: other_member,

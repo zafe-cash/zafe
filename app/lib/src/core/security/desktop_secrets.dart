@@ -92,6 +92,8 @@ class _SealedStoreApp extends StatelessWidget {
   );
 }
 
+const kChoosePassword = 'A few unrelated words work well.';
+
 class ProtectComputerScreen extends StatefulWidget {
   const ProtectComputerScreen({
     super.key,
@@ -113,10 +115,11 @@ class _ProtectComputerScreenState extends State<ProtectComputerScreen> {
   final _againFocus = FocusNode();
   bool _show = false;
 
-  int get _min => rust.desktopStoreMinPasswordChars();
+  String? get _problem => _password.text.isEmpty
+      ? kChoosePassword
+      : rust.desktopStorePasswordProblem(password: _password.text);
 
-  bool get _ready =>
-      _password.text.characters.length >= _min && _again.text == _password.text;
+  bool get _ready => _problem == null && _again.text == _password.text;
 
   @override
   void dispose() {
@@ -149,12 +152,11 @@ class _ProtectComputerScreenState extends State<ProtectComputerScreen> {
     final d = context.desk;
     final mismatch =
         _again.text.isNotEmpty && !_password.text.startsWith(_again.text);
-    final count = _password.text.characters.length;
     final status = mismatch
         ? 'The passwords differ.'
         : _ready
-        ? 'Matches · $count characters'
-        : 'At least $_min characters.';
+        ? 'Strong, and it matches.'
+        : _problem ?? 'Strong. Type it again.';
     return DeskWelcomeScene(
       panel: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

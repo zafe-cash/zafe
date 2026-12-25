@@ -12,6 +12,7 @@ use zafe_core::{
     log_cache::LogCache,
     moves::{MoveLink, MoveMessage},
     node::{self, followed_relay_in, load_state, set_name, MoveStatus, NodeError, VaultMaterial},
+    pq::PqKeys,
     relay_client::RelayClient,
 };
 use zafe_proto::{Envelope, Identity, Kind, MailboxId};
@@ -716,7 +717,13 @@ async fn send_move(
             label,
             micros(),
             kind,
-            &msg.to_padded(),
+            &msg.seal(
+                from,
+                to.public(),
+                PqKeys::derive(to.seeds()).public(),
+                &label,
+                &mut StdRng::seed_from_u64(10),
+            ),
             &mut StdRng::seed_from_u64(9),
         )
         .unwrap();

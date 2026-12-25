@@ -374,7 +374,7 @@ class LinkCheckView extends StatelessWidget {
         SetupSafetyWordsCard(
           words: words,
           waiting: words == null ? 1 : 0,
-          note: 'Your computer shows four words.',
+          note: 'Check that your computer shows the same words.',
           waitingText: 'Waiting for your computer',
         ),
         const SizedBox(height: AppSpacing.md),
