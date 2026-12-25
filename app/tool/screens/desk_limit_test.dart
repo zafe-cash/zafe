@@ -39,6 +39,8 @@ Future<void> type(WidgetTester tester, String text) async {
 }
 
 Future<void> press(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label).last);
+  await settleDesk(tester);
   await tester.tap(find.text(label).last);
   await settleDesk(tester);
 }
@@ -72,6 +74,14 @@ void main() {
         '05-enforced',
         policyNow(),
         act: (t) => press(t, 'How it\'s enforced'),
+      ),
+      limit(
+        '05b-enforced-end',
+        policyNow(),
+        act: (t) async {
+          await press(t, 'How it\'s enforced');
+          await t.ensureVisible(find.text('Open Signers'));
+        },
       ),
       limit('06-first-empty', policyNow(off: true), path: edit),
       limit(

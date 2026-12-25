@@ -36,6 +36,11 @@ extension _DeskCompose on _SendScreenState {
     final paid = _deskPaid();
     final typed = _address.text.trim();
     final proposals = ref.watch(proposalsProvider);
+    PayeeLines payeesOf(String address) => PayeeLines.to(
+      [address],
+      all: proposals.items,
+      earlier: proposals.earlierPayments,
+    );
     final showGrouped = check?.valid == true && !own && !_addressFocus.hasFocus;
     final payments = _payments;
     final clock = ref.watch(chainClockProvider);
@@ -81,7 +86,7 @@ extension _DeskCompose on _SendScreenState {
                 DeskActionButton(
                   label: kProposeAndApprove,
                   large: true,
-                  busyLabel: 'Building transaction...',
+                  busyLabel: _busy ? 'Building transaction...' : null,
                   errorFallback: kNoProposal,
                   enabled: quote != null && quote.cancelFirst == null,
                   afterSeen: true,
@@ -97,11 +102,13 @@ extension _DeskCompose on _SendScreenState {
                 _DeskAddedRow(
                   index: i + 1,
                   payment: _added[i],
+                  payees: payeesOf(_added[i].address),
                   hide: hide,
                   onRemove: _busy ? null : () => _removeRecipient(i),
                 ),
               _DeskField(
                 label: _added.isEmpty ? 'To' : 'Recipient ${_added.length + 1}',
+                mustSee: (_added.length, typed),
                 chips: [
                   ('Paste', _paste),
                   ('Scan', _scan),
@@ -163,13 +170,7 @@ extension _DeskCompose on _SendScreenState {
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          DeskPayeeLine(
-                            PayeeLines.to(
-                              [typed],
-                              all: proposals.items,
-                              earlier: proposals.earlierPayments,
-                            ),
-                          ),
+                          DeskPayeeLine(payeesOf(typed)),
                           _DeskLine(
                             text: check!.isPublic ? publicLine(1) : 'Shielded',
                             color: check.isPublic ? d.muted : d.okText,
@@ -183,6 +184,7 @@ extension _DeskCompose on _SendScreenState {
               ),
               _DeskField(
                 label: 'Amount',
+                mustSee: (_added.length, _amount.text),
                 chips: [
                   (
                     '${zec(available < BigInt.zero ? BigInt.zero : available)} to spend now',
@@ -470,12 +472,14 @@ class _DeskAddedRow extends StatelessWidget {
   const _DeskAddedRow({
     required this.index,
     required this.payment,
+    required this.payees,
     required this.hide,
     required this.onRemove,
   });
 
   final int index;
   final rust.PaymentInput payment;
+  final PayeeLines payees;
   final bool hide;
   final VoidCallback? onRemove;
 
@@ -484,57 +488,64 @@ class _DeskAddedRow extends StatelessWidget {
     final d = context.desk;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: DeskCard(
-        radius: 18,
-        padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
-        child: Row(
-          children: [
-            Text(
-              '$index',
-              style: DesktopType.bodyMedium.copyWith(color: d.muted),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    shortAddress(payment.address),
-                    style: DesktopType.monoShort.copyWith(
-                      color: d.inkSecondary,
-                    ),
-                  ),
-                  if (payment.memo.isNotEmpty)
-                    Text(
-                      payment.memo,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DesktopType.body.copyWith(color: d.muted),
-                    ),
-                ],
+      child: MustSee(
+        what: (index, payment.address, payment.amountZat, payment.memo),
+        child: DeskCard(
+          radius: 18,
+          padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+          child: Row(
+            children: [
+              Text(
+                '$index',
+                style: DesktopType.bodyMedium.copyWith(color: d.muted),
               ),
-            ),
-            Zec(
-              amount: hide
-                  ? '•••'
-                  : ZecAmount.fromZatoshi(payment.amountZat).balance.amountText,
-              style: DesktopType.rowAmount,
-              tickerStyle: DesktopType.rowTicker,
-            ),
-            const SizedBox(width: 8),
-            DeskHover(
-              semanticsLabel: 'Remove recipient $index',
-              onTap: onRemove,
-              builder: (context, hover) => Padding(
-                padding: const EdgeInsets.all(6),
-                child: DeskIcon(
-                  DeskIcons.cross,
-                  size: 16,
-                  color: hover ? d.ink : d.muted,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      shortAddress(payment.address),
+                      style: DesktopType.monoShort.copyWith(
+                        color: d.inkSecondary,
+                      ),
+                    ),
+                    if (payment.memo.isNotEmpty)
+                      Text(
+                        payment.memo,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.body.copyWith(color: d.muted),
+                      ),
+                    DeskPayeeLine(payees),
+                  ],
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Zec(
+                amount: hide
+                    ? '•••'
+                    : ZecAmount.fromZatoshi(
+                        payment.amountZat,
+                      ).balance.amountText,
+                style: DesktopType.rowAmount,
+                tickerStyle: DesktopType.rowTicker,
+              ),
+              const SizedBox(width: 8),
+              DeskHover(
+                semanticsLabel: 'Remove recipient $index',
+                onTap: onRemove,
+                builder: (context, hover) => Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: DeskIcon(
+                    DeskIcons.cross,
+                    size: 16,
+                    color: hover ? d.ink : d.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -549,6 +560,7 @@ class _DeskField extends StatelessWidget {
     this.trailing,
     this.trailingColor,
     this.below,
+    this.mustSee,
   });
 
   final String label;
@@ -557,70 +569,72 @@ class _DeskField extends StatelessWidget {
   final String? trailing;
   final Color? trailingColor;
   final Widget? below;
+  final Object? mustSee;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DeskCard(
-        radius: 18,
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                Text(label, style: DesktopType.body.copyWith(color: d.muted)),
-                if (chips.isNotEmpty)
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final (text, tap) in chips)
-                        DeskHover(
-                          semanticsLabel: text,
-                          onTap: tap,
-                          builder: (context, hover) => Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: hover && tap != null
-                                  ? d.line
-                                  : d.surfaceSunk,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              text,
-                              style: DesktopType.bodyMedium.copyWith(
-                                color: d.inkSecondary,
-                              ),
+    final card = DeskCard(
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              Text(label, style: DesktopType.body.copyWith(color: d.muted)),
+              if (chips.isNotEmpty)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final (text, tap) in chips)
+                      DeskHover(
+                        semanticsLabel: text,
+                        onTap: tap,
+                        builder: (context, hover) => Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: hover && tap != null
+                                ? d.line
+                                : d.surfaceSunk,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            text,
+                            style: DesktopType.bodyMedium.copyWith(
+                              color: d.inkSecondary,
                             ),
                           ),
                         ),
-                    ],
+                      ),
+                  ],
+                ),
+              if (trailing != null)
+                Text(
+                  trailing!,
+                  style: DesktopType.body.copyWith(
+                    color: trailingColor ?? d.muted,
                   ),
-                if (trailing != null)
-                  Text(
-                    trailing!,
-                    style: DesktopType.body.copyWith(
-                      color: trailingColor ?? d.muted,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            field,
-            if (below != null) ...[const SizedBox(height: 8), below!],
-          ],
-        ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          field,
+          if (below != null) ...[const SizedBox(height: 8), below!],
+        ],
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: mustSee == null ? card : MustSee(what: mustSee!, child: card),
     );
   }
 }

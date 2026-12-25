@@ -109,9 +109,13 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> copy(WidgetTester tester) async {
+  Future<void> copy(WidgetTester tester, {required Finder until}) async {
     await tester.tap(find.text('Copy as text'));
-    await settle(tester);
+    final waited = Stopwatch()..start();
+    do {
+      await settle(tester);
+    } while (until.evaluate().isEmpty && waited.elapsed.inSeconds < 20);
+    expect(until, findsOneWidget);
   }
 
   testWidgets('a copied backup ends with Done, never back at the prompt', (
@@ -124,7 +128,7 @@ void main() {
     await make(tester);
     expect(find.text('Backup ready'), findsOneWidget);
     expect(find.text('Done'), findsNothing);
-    await copy(tester);
+    await copy(tester, until: find.text('Done'));
     final summary = await tester.runAsync(
       () => VaultSummaries.read(FakeVaultState().activeId!),
     );
@@ -144,7 +148,7 @@ void main() {
         await tester.tap(find.text('SETTINGS ROUTE'));
         await settle(tester);
         await make(tester);
-        await copy(tester);
+        await copy(tester, until: find.text('Done'));
         await tester.tap(find.text('Done'));
         await settle(tester);
         expect(find.text('SETTINGS ROUTE'), findsOneWidget);
