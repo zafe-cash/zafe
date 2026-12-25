@@ -26,8 +26,10 @@ class FailedChecks {
         secs - since >= const Duration(days: tellAfterDays).inSeconds;
   }
 
-  Future<void> worked() async {
-    if (await _file.exists()) await _file.delete();
+  Future<bool> worked() async {
+    final hadFailed = await _file.exists();
+    if (hadFailed) await _file.delete();
+    return hadFailed;
   }
 
   static int _dayOf(int secs) => secs ~/ const Duration(days: 1).inSeconds;

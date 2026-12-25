@@ -14,7 +14,8 @@ import '../notifications/actionable.dart' show actionableCount;
 import '../notifications/notices.dart' show VaultFacts;
 import '../notifications/seen.dart';
 import 'member_changes_provider.dart';
-import '../notifications/vault_watch.dart' show reregisterPush;
+import '../notifications/vault_watch.dart'
+    show recordHistoryRead, reregisterPush;
 import '../rust/api/error.dart';
 import '../rust/api/linked.dart' as linked_api;
 import '../rust/api/names.dart' show SignerName;
@@ -137,6 +138,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     final sends = id == _sendsOf ? stateOrNull?.sends : null;
     _sendsOf = id;
     _policy = null;
+    _spentRecorded = null;
     ref.listen(lastSeenProvider, (_, last) {
       if (last?.vaultKey == key && !state.loaded) {
         state = _copyOf(last, state.sends);
@@ -281,6 +283,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     if (vault.isLinked) return;
     final id = vault.activeId!;
     recordInView();
+    if (vault.canSign) unawaited(_recordHistoryRead(vault));
     await _loadFacts(vault);
     if (_isOver(vault)) return;
     rust.PolicyInfo? policy;
@@ -347,6 +350,23 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       contact: contact,
       earlier: earlier,
     );
+  }
+
+  List<String>? _spentRecorded;
+
+  Future<void> _recordHistoryRead(VaultState vault) async {
+    try {
+      final spent = await rust.spentTxids(
+        source: vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+      );
+      if (_isOver(vault) || !appInView(ref)) return;
+      final isNews = !listEquals(spent, _spentRecorded);
+      _spentRecorded = spent;
+      await recordHistoryRead(vault.activeId!, spent: spent, isNews: isNews);
+    } catch (e) {
+      debugPrint('spent money not recorded: ${describeError(e)}');
+    }
   }
 
   rust.PolicyInfo? _policy;

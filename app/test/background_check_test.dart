@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/notifications/vault_watch.dart';
 import 'package:zafe/src/rust/api/error.dart';
@@ -8,6 +9,8 @@ import 'package:zafe/src/features/payments/payment_page_model.dart'
 import 'package:zafe/src/notifications/notice_board.dart';
 import 'package:zafe/src/notifications/notice_route.dart';
 import 'package:zafe/src/notifications/notices.dart';
+import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' show MoneyOut;
 
 import 'support/old_phone.dart';
@@ -63,14 +66,18 @@ void main() {
     await checkVaultAndNotify();
   }
 
-  test('money leaving unapproved is told when the history fails', () async {
+  test('money leaving is told, not judged, when the history fails', () async {
     await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
     await check();
     expect(phone.notified, isEmpty);
     await check(spends: ['ab'], logError: _fork);
-    expect(phone.notified, hasLength(1));
+    expect(phone.notified, ['New fund: money left']);
     await check(spends: ['ab'], logError: _fork);
     expect(phone.notified, isEmpty);
+    await check(spends: ['ab']);
+    expect(phone.notified, [
+      'New fund: money left without approval in Zafe',
+    ]);
   });
 
   test('the system log never names a vault', () async {
@@ -179,6 +186,68 @@ void main() {
       }
       await look(error: _noNetwork, later: aDay);
       expect(board.told, [_cannotCheck]);
+    });
+  });
+
+  group('the open app', () {
+    var board = _Board();
+    const aDay = Duration(days: 1);
+    final day = DateTime.utc(2026, 12, 1, 9);
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+
+    Future<void> look(int days) async {
+      await checkVaultAndNotify(now: () => day.add(aDay * days));
+    }
+
+    Future<void> refreshApp({required AppLifecycleState state}) async {
+      binding.handleAppLifecycleStateChanged(state);
+      final app = await phone.launch();
+      app.listen(proposalsProvider, (_, _) {});
+      app.listen(unapprovedSpendsProvider, (_, _) {});
+      await app.read(proposalsProvider.notifier).refresh();
+      await app.read(unapprovedSpendsProvider.notifier).refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      app.dispose();
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+
+    setUp(() async {
+      noticeBoard = board = _Board();
+      await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+      phone.api
+        ..unapproved = const []
+        ..moneyOut = const []
+        ..overviewError = null
+        ..chainError = null
+        ..logError = null;
+      await look(0);
+      phone.api.logError = _noNetwork;
+    });
+
+    tearDown(() => noticeBoard = const SystemNoticeBoard());
+
+    test('a balance from the copy doesn\'t restart the 3 days', () async {
+      for (var i = 0; i < 3; i++) {
+        await look(i);
+        await refreshApp(state: AppLifecycleState.resumed);
+      }
+      expect(board.told, isEmpty);
+      await look(3);
+      expect(board.told, [_cannotCheck]);
+      await refreshApp(state: AppLifecycleState.resumed);
+      expect(board.shown, isNotEmpty);
+    });
+
+    test('reading the history in view takes the notice away', () async {
+      for (var i = 0; i < 4; i++) {
+        await look(i);
+      }
+      expect(board.told, [_cannotCheck]);
+      phone.api.logError = null;
+      await refreshApp(state: AppLifecycleState.inactive);
+      expect(board.shown, isNotEmpty);
+      await refreshApp(state: AppLifecycleState.resumed);
+      expect(board.shown, isEmpty);
     });
   });
 

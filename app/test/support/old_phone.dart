@@ -152,7 +152,10 @@ class OldPhoneApi extends FakeApi {
     required String lightwalletdUrl,
   }) async {
     if (overviewError case final error?) throw error;
-    return [for (final out in moneyOut) out.txid];
+    return {
+      for (final spend in unapproved) spend.txid,
+      for (final out in moneyOut) out.txid,
+    }.toList();
   }
 
   @override

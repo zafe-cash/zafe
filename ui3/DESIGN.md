@@ -400,7 +400,7 @@ unlocked app, and opens the item's page in its vault.
 | The cancel confirms | nobody new | replaces the line above, silently | Nothing left to do |
 | Cancelled, and no signer asked | everyone | A payment was cancelled, but no signer asked for it | Keys may be in the wrong hands |
 | Sent after a cancel or decline | everyone | A cancelled payment went out anyway | Same |
-| Money left without approval | everyone, also on a first look | Money left a vault without approval | Same |
+| Money left without approval, with the history read | everyone, also on a first look | Money left a vault without approval | Same |
 | Money left while the history can't be checked | everyone, not on a first look | Money left a vault. Open Zafe to check it. | True from the chain alone; whether it was approved isn't known, so it isn't said. Goes away once the history is read |
 | The history couldn't be checked for 3 days this phone was online | everyone, once | Zafe can't check a vault. Open Zafe to see why. | Silence would look like no news. Opens Status |
 | Sent | the proposer; a signer who hadn't approved and never heard of the wait | A payment was sent | They wait for it; the other should know it happened |

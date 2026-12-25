@@ -369,9 +369,11 @@ Future<FailedChecks> _failedChecks(String vaultId) async =>
 Future<void> recordHistoryRead(
   String vaultId, {
   required List<String>? spent,
+  bool isNews = true,
 }) async {
   try {
-    await (await _failedChecks(vaultId)).worked();
+    final hadFailed = await (await _failedChecks(vaultId)).worked();
+    if (!hadFailed && !isNews) return;
     await tellVault(
       vaultId,
       VaultFacts(
@@ -665,7 +667,24 @@ Future<void> _checkVault(
     } catch (e) {
       var left = spent == null ? null : knownToHaveLeft(spent);
       var isOnline = hasLog || balance != null || unapproved != null;
-      if (isSigner && unapproved == null) {
+      final fromCopy = hasLog ? null : unapproved;
+      if (fromCopy != null && spent != null) {
+        final unknown = {for (final spend in fromCopy) spend.txid};
+        left = [
+          ...knownToHaveLeft([
+            for (final txid in spent)
+              if (!unknown.contains(txid)) txid,
+          ]),
+          ...leftUnchecked(
+            [
+              for (final spend in fromCopy)
+                rust.MoneyOut(txid: spend.txid, leftZat: spend.leftZat),
+            ],
+            vaultName: vaultName,
+            hideAmounts: hideAmounts,
+          ),
+        ];
+      } else if (isSigner && unapproved == null) {
         try {
           final out = await rust
               .moneyOutOnChain(source: source, lightwalletdUrl: lightwalletdUrl)
@@ -689,7 +708,7 @@ Future<void> _checkVault(
           vaultName: vaultName,
           hideAmounts: hideAmounts,
           received: received,
-          unapproved: unapproved,
+          unapproved: hasLog ? unapproved : null,
           clock: ChainClock.of(balance),
           seatSince: seatSince,
           others: {

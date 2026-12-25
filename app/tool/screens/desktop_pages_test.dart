@@ -55,9 +55,13 @@ class _Endpoints extends EndpointsNotifier {
 }
 
 class _State extends VaultState {
-  const _State([this.error]);
+  const _State(this.error, {required this.isSigner});
 
   final Object? error;
+  final bool isSigner;
+
+  @override
+  Uint8List? get material => isSigner ? Uint8List(32) : null;
 
   @override
   Object? get syncError => error;
@@ -74,12 +78,13 @@ class _State extends VaultState {
 }
 
 class _Vault extends VaultNotifier {
-  _Vault([this.error]);
+  _Vault(this.error, {required this.isSigner});
 
   final Object? error;
+  final bool isSigner;
 
   @override
-  VaultState build() => _State(error);
+  VaultState build() => _State(error, isSigner: isSigner);
 }
 
 class _Received extends ReceivedNotifier {
@@ -183,6 +188,7 @@ void main() {
                     name == 'status-down'
                         ? 'transport error: tcp connect error: Connection refused'
                         : null,
+                    isSigner: name == 'status-address',
                   ),
                 ),
                 receivedProvider.overrideWith(_Received.new),
