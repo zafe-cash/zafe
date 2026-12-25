@@ -401,7 +401,7 @@ class _ChangeView {
           ('Change', keeps ? parts.single : changeSummary(now, change.policy)),
           if (starts != null && clock != null) ('Starts', clock!.day(starts)),
         ],
-        line: 'It can\'t be undone.',
+        line: starts == null ? null : _stopsWhen(clock, starts, k, n),
       ),
     )) {
       throw const ActionCancelled();

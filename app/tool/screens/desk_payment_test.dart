@@ -133,7 +133,7 @@ void main() {
       DeskShot(
         '33-password',
         path: '/proposal/a',
-        act: (t) => click(t, 'Approve'),
+        act: (t) => pressSeen(t, 'Approve'),
         () => deskWith(items: [askedInFull], asksPassword: true),
       ),
     ]);

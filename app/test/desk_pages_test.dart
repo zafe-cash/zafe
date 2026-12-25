@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/desktop/desk_home.dart';
+import 'package:zafe/src/desktop/desktop_dialog.dart';
+import 'package:zafe/src/desktop/desktop_kit.dart' show GroupedAddress;
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -159,6 +161,8 @@ void main() {
     await settleDesk(tester);
     expect(find.text('Approve this payment'), findsOneWidget);
     expect(find.text('Goes out'), findsOneWidget);
+    expect(find.text('Any signer can cancel.'), findsOneWidget);
+    expect(find.textContaining('undone'), findsNothing);
     expect(find.textContaining('80.00'), findsNWidgets(2));
     await press(tester, LogicalKeyboardKey.escape);
     expect(find.text('Approve this payment'), findsNothing);
@@ -192,6 +196,17 @@ void main() {
     await tester.tap(find.text('Cancel for everyone'));
     await settleDesk(tester);
     expect(find.text('Cancel this payment?'), findsOneWidget);
+    final asked = find.byType(DeskConfirm);
+    for (final named in ['80.00', 'Q1 grants']) {
+      expect(
+        find.descendant(of: asked, matching: find.textContaining(named)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: asked, matching: find.byType(GroupedAddress)),
+      findsOneWidget,
+    );
     expect(decisions(calls), isEmpty);
     await tester.tap(find.text('Keep it'));
     await settleDesk(tester);
@@ -314,6 +329,83 @@ void main() {
       find.text('New payment'),
     ]) {
       expect(inWindow(tester, seen, bottom: 535), isTrue, reason: '$seen');
+    }
+  });
+
+  desk('Home by keyboard only opens and moves, it never decides', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await openPage(tester, calls, [...fourPayments, ...sentTwo]);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.byType(DeskHome), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Decline'), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.byType(DeskHome), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Cancel this payment?'), findsNothing);
+    await press(tester, LogicalKeyboardKey.escape);
+    for (final key in [
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit1,
+    ]) {
+      await press(tester, key, holding: LogicalKeyboardKey.controlLeft);
+    }
+    expect(find.byType(DeskHome), findsOneWidget);
+    await press(
+      tester,
+      LogicalKeyboardKey.keyN,
+      holding: LogicalKeyboardKey.controlLeft,
+    );
+    expect(find.text('Propose and approve'), findsOneWidget);
+    expect(decisions(calls), isEmpty);
+  });
+
+  desk('the password box says what can still be done after approving', (
+    tester,
+  ) async {
+    for (final (approvals, line) in [
+      ([maya], 'It can\'t be undone.'),
+      (<String>[], 'You can\'t take your approval back.'),
+    ]) {
+      await openPage(
+        tester,
+        [],
+        [pay('now', amount: 4.25, waits: false, approvals: approvals)],
+        path: '/proposal/now',
+        asksPassword: true,
+      );
+      await tester.tap(find.textContaining(RegExp('^Approve')).last);
+      await settleDesk(tester);
+      expect(find.text(line), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  desk('New payment says a first payment and a known address', (tester) async {
+    for (final (address, line) in [
+      (fullAddress, 'First payment to this address. Check it on a call.'),
+      (sentTwo.first.payments.single.address, 'Paid 2 times, last '),
+    ]) {
+      await pumpDesk(
+        tester,
+        path: '/send',
+        extra: SendPrefill(
+          payments: [
+            rust.PaymentInput(address: address, amountZat: zat(4), memo: ''),
+          ],
+        ),
+        overrides: deskWith(items: sentTwo),
+      );
+      await settleDesk(tester);
+      expect(find.textContaining(line), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
     }
   });
 

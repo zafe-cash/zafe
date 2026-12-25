@@ -102,3 +102,13 @@ Future<void> shootDesk(
 
 List<String>? _split(String? list) =>
     list == null || list.isEmpty ? null : list.split(',');
+
+Future<void> pressSeen(WidgetTester tester, String label) async {
+  final rest = find.text('See the rest');
+  for (var i = 0; i < 30 && rest.evaluate().isNotEmpty; i++) {
+    await tester.tap(rest);
+    await settleDesk(tester);
+  }
+  await tester.tap(find.text(label).last);
+  await settleDesk(tester);
+}

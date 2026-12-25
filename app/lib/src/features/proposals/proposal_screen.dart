@@ -145,6 +145,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         body:
             'Yours is the last decline needed. It closes the payment in Zafe for every signer.',
         confirmLabel: 'Decline',
+        about: namedPayment(p),
       );
       if (!yes || !mounted) throw const ActionCancelled();
     }
@@ -426,6 +427,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     return showCancelConfirm(
       context,
       confirmLabel: p == null ? 'Cancel payment' : cancelLabel(p),
+      about: p == null ? null : namedPayment(p),
       body: [
         if (rest.isNotEmpty)
           '${joinAnd(rest)} ${rest.length == 1 ? 'sees' : 'see'} that you asked.',
@@ -436,8 +438,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     );
   }
 
+  UnlockAct? get _named {
+    final p = ref.read(proposalsProvider).byId(widget.id);
+    return p == null ? null : namedPayment(p);
+  }
+
   Future<bool> _askTakeBack() => showCancelConfirm(
     context,
+    about: _named,
     title: 'Take back this payment?',
     body: 'Other software could still send it until it expires.',
     confirmLabel: 'Take back',

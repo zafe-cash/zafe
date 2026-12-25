@@ -16,6 +16,11 @@ void main() {
       DeskShot('03-waiting', () => deskWith(items: [waiting, ...sentTwo])),
       DeskShot('04-two', () => deskWith(items: [waiting, asked, ...sentTwo])),
       DeskShot('05-four', () => fourWaiting()),
+      DeskShot(
+        '05b-cancel-from-row',
+        () => fourWaiting(),
+        act: (t) => pressSeen(t, 'Cancel for everyone'),
+      ),
       DeskShot('06-six', () => fourWaiting(more: true)),
       DeskShot('07-collecting', () => deskWith(items: [collecting])),
       DeskShot('08-cancelling', () => deskWith(items: [cancelling])),

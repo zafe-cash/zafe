@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,6 +81,55 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
   final _errors = <String, String>{};
   bool _all = false;
   String? _askedUpdate;
+  final _stops = <String, FocusNode>{};
+  List<String> _order = const [];
+
+  @override
+  void dispose() {
+    for (final node in _stops.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget _stop(String key, Widget child) => Focus(
+    focusNode: _stops.putIfAbsent(key, FocusNode.new),
+    canRequestFocus: false,
+    skipTraversal: true,
+    child: child,
+  );
+
+  KeyEventResult _move(FocusNode node, KeyEvent event) {
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown => 1,
+      LogicalKeyboardKey.arrowUp => -1,
+      _ => 0,
+    };
+    if (step == 0 || event is KeyUpEvent) return KeyEventResult.ignored;
+    final stops = [
+      for (final key in _order)
+        if (_stops[key] case final stop?)
+          if (stop.context != null && stop.traversalDescendants.isNotEmpty)
+            stop,
+    ];
+    if (stops.isEmpty) return KeyEventResult.ignored;
+    final at = stops.indexWhere((s) => s.hasFocus);
+    final to = at < 0
+        ? (step > 0 ? 0 : stops.length - 1)
+        : (at + step).clamp(0, stops.length - 1);
+    final target = stops[to].traversalDescendants.last..requestFocus();
+    if (target.context case final context?) {
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: step > 0
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ),
+      );
+    }
+    return KeyEventResult.handled;
+  }
 
   void _askForUpdate(DesktopUpdate update, bool sending) {
     final version = update.offer?.version;
@@ -174,7 +224,13 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
     final (rows, hidden) = _all ? (rest, false) : rowsThatFit(rest, most);
     final showsMoney = left == null && !notYet;
     final short = deskIsShort(context);
-    return DeskVaultScene(
+    _order = [
+      if (next != null) next.key,
+      if (lead != null) 'lead',
+      for (final item in rows) item.key,
+      if (hidden) 'all',
+    ];
+    final scene = DeskVaultScene(
       top: showsMoney ? _Balance(moved: moved) : null,
       foot: showsMoney
           ? _Foot(
@@ -190,10 +246,10 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const ChangeWatch(),
-          if (next != null) _card(next),
+          if (next != null) _stop(next.key, _card(next)),
           if (lead != null) ...[
             if (next != null) const SizedBox(height: 10),
-            lead,
+            _stop('lead', lead),
           ],
           if (next == null && lead == null)
             Semantics(
@@ -206,15 +262,24 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
               ),
             ),
           if (rows.isNotEmpty) const SizedBox(height: 4),
-          for (final item in rows) _row(item),
+          for (final item in rows) _stop(item.key, _row(item)),
           if (hidden)
-            DeskNextRow(
-              title: 'See all',
-              icon: DeskIcons.activity,
-              onOpen: () => setState(() => _all = true),
+            _stop(
+              'all',
+              DeskNextRow(
+                title: 'See all',
+                icon: DeskIcons.activity,
+                onOpen: () => setState(() => _all = true),
+              ),
             ),
         ],
       ),
+    );
+    return Focus(
+      autofocus: true,
+      skipTraversal: true,
+      onKeyEvent: _move,
+      child: scene,
     );
   }
 

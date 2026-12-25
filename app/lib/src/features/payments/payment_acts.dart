@@ -2,9 +2,11 @@ import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/security/unlock_act.dart';
 import '../../rust/api/vault_ops.dart' as rust;
-import 'payment_page_model.dart' show paymentWaits;
+import 'payment_page_model.dart' show kAnyCanCancel, paymentWaits;
 
 const kNow = 'Now';
+const kNoUndo = 'It can\'t be undone.';
+const kApprovalStands = 'You can\'t take your approval back.';
 const kFeeOnly = 'Back to the vault';
 
 UnlockAct paymentAct(
@@ -51,7 +53,11 @@ UnlockAct approveAct(rust.ProposalInfo p, {required ChainClock? clock}) =>
       p,
       title: 'Approve this payment',
       facts: [('Goes out', goesOutIfApproved(p, clock))],
-      line: 'It can\'t be undone.',
+      line: paymentWaits(p)
+          ? kAnyCanCancel
+          : p.approvals.length + 1 < p.threshold
+          ? kApprovalStands
+          : kNoUndo,
     );
 
 UnlockAct sendAct(rust.ProposalInfo p, {required ChainClock? clock}) =>
@@ -71,6 +77,15 @@ UnlockAct cancelAct(rust.ProposalInfo p, {required String action}) =>
       ],
     );
 
+UnlockAct namedPayment(rust.ProposalInfo p) => paymentAct(
+  p,
+  title: '',
+  facts: [
+    if (p.payments.length == 1 && p.payments.single.memo.isNotEmpty)
+      ('Message', p.payments.single.memo),
+  ],
+);
+
 UnlockAct proposeAct(
   List<rust.PaymentInput> payments,
   rust.PaymentQuote quote,
@@ -86,6 +101,7 @@ UnlockAct proposeAct(
       if (payments.length > 1) ('To', '${payments.length} recipients'),
       if (at != null && clock != null) ('Goes out', _capital(clock.day(at))),
     ],
+    line: at == null ? null : kAnyCanCancel,
   );
 }
 

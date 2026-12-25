@@ -453,6 +453,7 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
                 url(),
                 vec![],
                 PaymentQuote {
+                    change_zat: None,
                     fee_zat: 0,
                     sends_at_height: None,
                     approve_by_height: None,

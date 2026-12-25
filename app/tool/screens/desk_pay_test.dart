@@ -41,7 +41,7 @@ void main() {
       String name,
       SendPrefill? prefill, {
       rust.PaymentQuote? quote,
-      List<rust.ProposalInfo> items = const [],
+      List<rust.ProposalInfo>? items,
       num held = 0,
       num counted = 18.5,
       bool password = false,
@@ -56,7 +56,7 @@ void main() {
         await act?.call(t);
       },
       () => deskWith(
-        items: items,
+        items: items ?? sentTwo,
         quote: quote ?? quoted(),
         policy: policyNow(counted: counted),
         vault: FakeVaultState(held: held),
@@ -111,15 +111,7 @@ void main() {
         paying(80),
         quote: quoted(waits: true),
         password: true,
-        act: (t) async {
-          await t.tap(find.textContaining(RegExp('Propose and|See the')).last);
-          await settleDesk(t);
-          final again = find.text('Propose and approve');
-          if (find.text('Not now').evaluate().isEmpty) {
-            await t.tap(again.last);
-            await settleDesk(t);
-          }
-        },
+        act: (t) => pressSeen(t, 'Propose and approve'),
       ),
       DeskShot(
         '12-linked',

@@ -264,6 +264,7 @@ Future<bool> showDeskConfirm(
   String cancelLabel = 'Cancel',
   bool destructive = true,
   Widget? art,
+  UnlockAct? about,
 }) async {
   final ok = await showDeskDialog<bool>(
     context,
@@ -275,6 +276,7 @@ Future<bool> showDeskConfirm(
       cancelLabel: cancelLabel,
       destructive: destructive,
       art: art,
+      about: about,
       onConfirm: () => Navigator.of(dialog).pop(true),
       onCancel: () => Navigator.of(dialog).pop(false),
     ),
@@ -293,6 +295,7 @@ class DeskConfirm extends StatelessWidget {
     required this.onConfirm,
     required this.onCancel,
     this.art,
+    this.about,
   });
 
   final String title;
@@ -303,11 +306,18 @@ class DeskConfirm extends StatelessWidget {
   final VoidCallback onConfirm;
   final VoidCallback onCancel;
   final Widget? art;
+  final UnlockAct? about;
 
   @override
   Widget build(BuildContext context) => DeskDialog(
     title: title,
     body: body,
+    content: about == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: _ActFacts(act: about!),
+          ),
     art: art,
     warning: destructive,
     warningIcon: confirmLabel.startsWith('Remove')

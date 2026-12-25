@@ -35,7 +35,7 @@ extension _DeskCompose on _SendScreenState {
     final ready = _deskValid;
     final paid = _deskPaid();
     final typed = _address.text.trim();
-    final known = paid.where((p) => p.address == typed).firstOrNull;
+    final proposals = ref.watch(proposalsProvider);
     final showGrouped = check?.valid == true && !own && !_addressFocus.hasFocus;
     final payments = _payments;
     final clock = ref.watch(chainClockProvider);
@@ -160,13 +160,24 @@ extension _DeskCompose on _SendScreenState {
                         icon: DeskIcons.warn,
                       )
                     : check?.valid == true
-                    ? _DeskLine(
-                        text: [
-                          check!.isPublic ? publicLine(1) : 'Shielded',
-                          if (known != null) known.line,
-                        ].join(' · '),
-                        color: check.isPublic ? d.muted : d.okText,
-                        icon: check.isPublic ? DeskIcons.eye : DeskIcons.shield,
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DeskPayeeLine(
+                            PayeeLines.to(
+                              [typed],
+                              all: proposals.items,
+                              earlier: proposals.earlierPayments,
+                            ),
+                          ),
+                          _DeskLine(
+                            text: check!.isPublic ? publicLine(1) : 'Shielded',
+                            color: check.isPublic ? d.muted : d.okText,
+                            icon: check.isPublic
+                                ? DeskIcons.eye
+                                : DeskIcons.shield,
+                          ),
+                        ],
                       )
                     : null,
               ),

@@ -109,7 +109,7 @@ void main() {
         policyNow(changes: [raise]),
         path: '/spending-policy/change/p1',
         password: true,
-        act: (t) => press(t, 'Approve raising the limit'),
+        act: (t) => pressSeen(t, 'Approve raising the limit'),
       ),
       limit(
         '20-big',

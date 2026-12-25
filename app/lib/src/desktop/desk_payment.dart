@@ -507,14 +507,7 @@ class _Payees extends ConsumerWidget {
                     ),
                   if (many && payees.isNew.contains(x.address))
                     Text(kFirstPayment, style: warning),
-                  if (!many && !isMuted)
-                    if (payees.firstLine case final line?)
-                      Text(line, style: warning)
-                    else if (payees.paidBefore case final line?)
-                      Text(
-                        line,
-                        style: DesktopType.body.copyWith(color: d.muted),
-                      ),
+                  if (!many && !isMuted) DeskPayeeLine(payees),
                   if (!many && public)
                     Text(
                       publicLine(1),
@@ -730,4 +723,25 @@ class _TxId extends StatelessWidget {
       CopyLink(text: txid),
     ],
   );
+}
+
+class DeskPayeeLine extends StatelessWidget {
+  const DeskPayeeLine(this.payees, {super.key});
+
+  final PayeeLines payees;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    if (payees.firstLine case final line?) {
+      return Text(
+        line,
+        style: DesktopType.bodyStrong.copyWith(color: d.goldText),
+      );
+    }
+    if (payees.paidBefore case final line?) {
+      return Text(line, style: DesktopType.body.copyWith(color: d.muted));
+    }
+    return const SizedBox.shrink();
+  }
 }

@@ -535,7 +535,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       return PaymentPageModel(
         title: 'Waiting',
         nextTitle: day.isEmpty ? 'Waiting to go out' : 'Goes out $day',
-        nextBody: 'Any signer can cancel.',
+        nextBody: kAnyCanCancel,
         ring: waitShare(input) ?? 0,
         alert: failed == null
             ? null
@@ -864,6 +864,8 @@ bool firstPaymentTo(
   return sentAny;
 }
 
+const kAnyCanCancel = 'Any signer can cancel.';
+
 class PaidBefore {
   const PaidBefore({
     required this.address,
@@ -929,11 +931,14 @@ List<PaidBefore> paidBefore(
   return found.values.toList();
 }
 
-String? _paidBeforeLine(PaymentPageInput input) {
-  final payments = input.proposal.payments;
-  if (payments.length != 1) return null;
-  for (final known in paidBefore(input.all, input.earlier)) {
-    if (known.address == payments.single.address) return known.line;
+String? _paidBeforeLine(
+  List<String> addresses,
+  List<rust.ProposalInfo> all,
+  rust.EarlierPayments? earlier,
+) {
+  if (addresses.length != 1) return null;
+  for (final known in paidBefore(all, earlier)) {
+    if (known.address == addresses.single) return known.line;
   }
   return null;
 }
@@ -973,15 +978,14 @@ String policyLine(SpendingPolicy policy) =>
 
 String daysText(int days) => days == 1 ? '1 day' : '$days days';
 
-String? _firstLine(PaymentPageInput input, Set<String> newPayees) {
+String? _firstLine(List<String> to, Set<String> newPayees, String? caller) {
   if (newPayees.isEmpty) return null;
-  final p = input.proposal;
-  final rows = p.payments.where((x) => newPayees.contains(x.address)).length;
-  final call = p.author == input.me ? '' : ' with ${input.who(p.author)}';
-  if (p.payments.length == 1) {
+  final rows = to.where(newPayees.contains).length;
+  final call = caller == null ? '' : ' with $caller';
+  if (to.length == 1) {
     return 'First payment to this address. Check it$call on a call.';
   }
-  final all = p.payments.length;
+  final all = to.length;
   return rows == 1
       ? '1 of $all is a first payment. Check it$call on a call.'
       : '${rows == all ? 'All $all' : '$rows of $all'} are first payments. Check them$call on a call.';
@@ -990,16 +994,29 @@ String? _firstLine(PaymentPageInput input, Set<String> newPayees) {
 class PayeeLines {
   const PayeeLines({required this.isNew, this.firstLine, this.paidBefore});
 
-  factory PayeeLines.of(PaymentPageInput input) {
+  factory PayeeLines.of(PaymentPageInput input) => PayeeLines.to(
+    [for (final x in input.proposal.payments) x.address],
+    all: input.all,
+    earlier: input.earlier,
+    caller: input.proposal.author == input.me
+        ? null
+        : input.who(input.proposal.author),
+  );
+
+  factory PayeeLines.to(
+    List<String> addresses, {
+    required List<rust.ProposalInfo> all,
+    rust.EarlierPayments? earlier,
+    String? caller,
+  }) {
     final isNew = {
-      for (final payment in input.proposal.payments)
-        if (firstPaymentTo(payment.address, input.all, input.earlier))
-          payment.address,
+      for (final address in addresses)
+        if (firstPaymentTo(address, all, earlier)) address,
     };
     return PayeeLines(
       isNew: isNew,
-      firstLine: _firstLine(input, isNew),
-      paidBefore: _paidBeforeLine(input),
+      firstLine: _firstLine(addresses, isNew, caller),
+      paidBefore: _paidBeforeLine(addresses, all, earlier),
     );
   }
 

@@ -57,7 +57,7 @@ import '../../core/security/desktop_secrets.dart'
     show aDevice, isDesktopPlatform;
 import '../../desktop/desk_dial.dart' show DeskTone;
 import '../../desktop/desk_document.dart';
-import '../../desktop/desk_payment.dart' show limitReason;
+import '../../desktop/desk_payment.dart' show DeskPayeeLine, limitReason;
 import '../../desktop/desktop_dialog.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desktop_page.dart';
@@ -87,7 +87,6 @@ class SendPrefill {
 }
 
 const kMaxRecipients = 50;
-const kAnyCanCancel = 'Any signer can cancel.';
 const kPayAfterChange = 'You can pay once the change of signers is done.';
 const kPaymentChanged = 'This payment changed';
 const kProposeAndApprove = 'Propose and approve';

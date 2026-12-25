@@ -120,7 +120,8 @@ ours:
    amount, once per page and only for time. What must be read before approving is counted: the
    button says **See the rest** until it was on screen. A payment Zafe refuses stops vouching:
    the amount and address go grey, the check and "paid before" go, the reason comes first.
-   Bottom bar: Cancel for everyone, Decline, Approve last.
+   Bottom bar: Cancel for everyone, Decline, Approve last. A cancel question names its payment
+   (amount, address, message), from Home too.
    `desk_payment.dart`, `desk_document.dart`.
 7. **Creating keys**: steps at the top, the key shards flying together at window scale over
    light rays that cover the window, members as chips with a pulse while waiting.

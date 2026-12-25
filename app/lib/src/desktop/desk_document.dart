@@ -11,6 +11,8 @@ import 'desktop_page.dart';
 
 const kDeskDocument = 720.0;
 
+const _kCrumbRow = 48.0;
+
 class DeskDocumentPage extends StatelessWidget {
   const DeskDocumentPage({
     super.key,
@@ -40,13 +42,21 @@ class DeskDocumentPage extends StatelessWidget {
         barWidth: width,
         titleFocus: true,
         bar: bar == null ? null : FocusTraversalGroup(child: bar!),
-        child: SingleChildScrollView(
-          primary: true,
-          padding: EdgeInsets.fromLTRB(40, short ? 54 : 66, 40, 32),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: width),
-              child: child,
+        child: Padding(
+          padding: const EdgeInsets.only(top: _kCrumbRow),
+          child: SingleChildScrollView(
+            primary: true,
+            padding: EdgeInsets.fromLTRB(
+              40,
+              (short ? 54 : 66) - _kCrumbRow,
+              40,
+              32,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width),
+                child: child,
+              ),
             ),
           ),
         ),
@@ -266,7 +276,9 @@ class DeskHistory extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 3),
+                  padding: EdgeInsets.only(
+                    top: MediaQuery.textScalerOf(context).scale(11) - 8,
+                  ),
                   child: DeskIcon(
                     switch (step.state) {
                       StepState.done => DeskIcons.check,
