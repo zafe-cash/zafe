@@ -55,6 +55,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck dco_decode_address_check(dynamic raw);
 
   @protected
+  AppliedUpdate dco_decode_applied_update(dynamic raw);
+
+  @protected
+  ApplyOutcome dco_decode_apply_outcome(dynamic raw);
+
+  @protected
   ApproveResult dco_decode_approve_result(dynamic raw);
 
   @protected
@@ -64,7 +70,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   ContactInfo dco_decode_box_autoadd_contact_info(dynamic raw);
+
+  @protected
+  InstalledRelease dco_decode_box_autoadd_installed_release(dynamic raw);
 
   @protected
   LastSeen dco_decode_box_autoadd_last_seen(dynamic raw);
@@ -130,9 +142,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DesktopStoreEntry dco_decode_desktop_store_entry(dynamic raw);
 
   @protected
-  DownloadedInstaller dco_decode_downloaded_installer(dynamic raw);
-
-  @protected
   EarlierPayment dco_decode_earlier_payment(dynamic raw);
 
   @protected
@@ -161,6 +170,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImportedVault dco_decode_imported_vault(dynamic raw);
+
+  @protected
+  InstalledRelease dco_decode_installed_release(dynamic raw);
 
   @protected
   InviteInfo dco_decode_invite_info(dynamic raw);
@@ -333,7 +345,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
   ContactInfo? dco_decode_opt_box_autoadd_contact_info(dynamic raw);
+
+  @protected
+  InstalledRelease? dco_decode_opt_box_autoadd_installed_release(dynamic raw);
 
   @protected
   LastSeen? dco_decode_opt_box_autoadd_last_seen(dynamic raw);
@@ -483,6 +501,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpendingPolicy dco_decode_spending_policy(dynamic raw);
 
   @protected
+  StagedUpdate dco_decode_staged_update(dynamic raw);
+
+  @protected
   StillHeld dco_decode_still_held(dynamic raw);
 
   @protected
@@ -575,6 +596,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AddressCheck sse_decode_address_check(SseDeserializer deserializer);
 
   @protected
+  AppliedUpdate sse_decode_applied_update(SseDeserializer deserializer);
+
+  @protected
+  ApplyOutcome sse_decode_apply_outcome(SseDeserializer deserializer);
+
+  @protected
   ApproveResult sse_decode_approve_result(SseDeserializer deserializer);
 
   @protected
@@ -584,7 +611,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   ContactInfo sse_decode_box_autoadd_contact_info(SseDeserializer deserializer);
+
+  @protected
+  InstalledRelease sse_decode_box_autoadd_installed_release(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LastSeen sse_decode_box_autoadd_last_seen(SseDeserializer deserializer);
@@ -666,11 +701,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  DownloadedInstaller sse_decode_downloaded_installer(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   EarlierPayment sse_decode_earlier_payment(SseDeserializer deserializer);
 
   @protected
@@ -699,6 +729,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImportedVault sse_decode_imported_vault(SseDeserializer deserializer);
+
+  @protected
+  InstalledRelease sse_decode_installed_release(SseDeserializer deserializer);
 
   @protected
   InviteInfo sse_decode_invite_info(SseDeserializer deserializer);
@@ -917,7 +950,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   ContactInfo? sse_decode_opt_box_autoadd_contact_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InstalledRelease? sse_decode_opt_box_autoadd_installed_release(
     SseDeserializer deserializer,
   );
 
@@ -1095,6 +1136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpendingPolicy sse_decode_spending_policy(SseDeserializer deserializer);
 
   @protected
+  StagedUpdate sse_decode_staged_update(SseDeserializer deserializer);
+
+  @protected
   StillHeld sse_decode_still_held(SseDeserializer deserializer);
 
   @protected
@@ -1199,6 +1243,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_address_check(AddressCheck self, SseSerializer serializer);
 
   @protected
+  void sse_encode_applied_update(AppliedUpdate self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_apply_outcome(ApplyOutcome self, SseSerializer serializer);
+
+  @protected
   void sse_encode_approve_result(ApproveResult self, SseSerializer serializer);
 
   @protected
@@ -1208,8 +1258,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_contact_info(
     ContactInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_installed_release(
+    InstalledRelease self,
     SseSerializer serializer,
   );
 
@@ -1328,12 +1387,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_downloaded_installer(
-    DownloadedInstaller self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_earlier_payment(
     EarlierPayment self,
     SseSerializer serializer,
@@ -1371,6 +1424,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_imported_vault(ImportedVault self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_installed_release(
+    InstalledRelease self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_invite_info(InviteInfo self, SseSerializer serializer);
@@ -1649,8 +1708,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_contact_info(
     ContactInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_installed_release(
+    InstalledRelease? self,
     SseSerializer serializer,
   );
 
@@ -1881,6 +1949,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SpendingPolicy self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_staged_update(StagedUpdate self, SseSerializer serializer);
 
   @protected
   void sse_encode_still_held(StillHeld self, SseSerializer serializer);

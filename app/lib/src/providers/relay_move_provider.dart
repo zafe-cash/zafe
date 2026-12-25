@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../rust/api/error.dart';
 import '../rust/api/relay_move.dart' as rust;
+import '../services/relaunch_guard.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
 
@@ -121,23 +122,33 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
 
   Future<rust.RelayMoveStarted> start(String relayUrl, {String? token}) async {
     final vault = ref.read(vaultProvider);
-    final started = await rust.startRelayMove(
-      seeds: vault.identity!,
-      material: vault.material!,
-      newRelayUrl: relayUrl,
-      createToken: token,
-    );
+    final started = await ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.moving,
+          () => rust.startRelayMove(
+            seeds: vault.identity!,
+            material: vault.material!,
+            newRelayUrl: relayUrl,
+            createToken: token,
+          ),
+        );
     await refresh();
     return started;
   }
 
   Future<rust.RelayMoveStatus> follow(String link) async {
     final vault = ref.read(vaultProvider);
-    final status = await rust.followRelayMove(
-      seeds: vault.identity!,
-      material: vault.material!,
-      link: link,
-    );
+    final status = await ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.moving,
+          () => rust.followRelayMove(
+            seeds: vault.identity!,
+            material: vault.material!,
+            link: link,
+          ),
+        );
     state = state.copyWith(status: status, clearNotice: true);
     await ref.read(proposalsProvider.notifier).refreshFresh();
     return status;
@@ -145,10 +156,15 @@ class RelayMoveNotifier extends Notifier<RelayMoveView> {
 
   Future<void> cancel() async {
     final vault = ref.read(vaultProvider);
-    await rust.cancelRelayMove(
-      seeds: vault.identity!,
-      material: vault.material!,
-    );
+    await ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.moving,
+          () => rust.cancelRelayMove(
+            seeds: vault.identity!,
+            material: vault.material!,
+          ),
+        );
     await refresh();
   }
 

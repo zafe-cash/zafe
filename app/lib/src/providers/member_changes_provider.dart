@@ -13,6 +13,7 @@ import '../notifications/seen.dart';
 import '../notifications/vault_watch.dart' show reregisterPush;
 import '../rust/api/members.dart' as rust;
 import '../rust/api/vault_ops.dart' show VaultSource;
+import '../services/relaunch_guard.dart';
 import 'endpoints_provider.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
@@ -233,7 +234,7 @@ class MemberChangeActions {
     required List<String> leaving,
     required int joining,
     required int threshold,
-  }) async {
+  }) => _ref.read(relaunchGuardProvider).hold(RelaunchWait.signers, () async {
     final proposed = await rust.proposeMemberChange(
       source: _source,
       lightwalletdUrl: _url,
@@ -246,7 +247,7 @@ class MemberChangeActions {
     }
     await _changed();
     return proposed;
-  }
+  });
 
   Future<String?> invite(String changeId) async {
     final kept = await ZafeSecureStore.instance.readNote(_inviteKey(changeId));
@@ -263,73 +264,106 @@ class MemberChangeActions {
     String joiner,
     String words,
   ) async {
-    await rust.confirmJoinerWords(
-      source: _source,
-      lightwalletdUrl: _url,
-      changeId: changeId,
-      joiner: joiner,
-      words: words,
-    );
+    await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.confirmJoinerWords(
+            source: _source,
+            lightwalletdUrl: _url,
+            changeId: changeId,
+            joiner: joiner,
+            words: words,
+          ),
+        );
     await _changed();
   }
 
   Future<void> dismiss(String changeId, String stranger) async {
-    await rust.dismissFromRoom(
-      source: _source,
-      lightwalletdUrl: _url,
-      changeId: changeId,
-      stranger: stranger,
-    );
+    await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.dismissFromRoom(
+            source: _source,
+            lightwalletdUrl: _url,
+            changeId: changeId,
+            stranger: stranger,
+          ),
+        );
     await _changed();
   }
 
-  Future<void> saveNext(String changeId) async {
-    final vault = _ref.read(vaultProvider);
-    final id = vault.activeId!;
-    final material = await rust.nextVaultMaterial(
-      source: _source,
-      lightwalletdUrl: _url,
-      changeId: changeId,
-    );
-    await _ref.read(vaultProvider.notifier).replaceMaterial(id, material);
-    await VaultSummaries.write(id, backedUp: false);
-  }
+  Future<void> saveNext(String changeId) =>
+      _ref.read(relaunchGuardProvider).hold(RelaunchWait.signers, () async {
+        final vault = _ref.read(vaultProvider);
+        final id = vault.activeId!;
+        final material = await rust.nextVaultMaterial(
+          source: _source,
+          lightwalletdUrl: _url,
+          changeId: changeId,
+        );
+        await _ref.read(vaultProvider.notifier).replaceMaterial(id, material);
+        await VaultSummaries.write(id, backedUp: false);
+      });
 
   Future<void> ready(String changeId) async {
-    await rust.readyForMemberChange(
-      source: _source,
-      lightwalletdUrl: _url,
-      changeId: changeId,
-      backedUpAt: BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000),
-    );
+    await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.readyForMemberChange(
+            source: _source,
+            lightwalletdUrl: _url,
+            changeId: changeId,
+            backedUpAt: BigInt.from(
+              DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            ),
+          ),
+        );
     await _changed();
   }
 
   Future<void> approve(String changeId, {required BigInt stuckSeen}) async {
-    await rust.approveMemberChangeSeeing(
-      source: _source,
-      lightwalletdUrl: _url,
-      changeId: changeId,
-      stuckAtOldZat: stuckSeen,
-    );
+    await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.approveMemberChangeSeeing(
+            source: _source,
+            lightwalletdUrl: _url,
+            changeId: changeId,
+            stuckAtOldZat: stuckSeen,
+          ),
+        );
     await _changed();
   }
 
   Future<void> takeBack(String changeId) async {
-    await rust.takeBackMemberChange(
-      source: _source,
-      lightwalletdUrl: _url,
-      changeId: changeId,
-    );
+    await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.takeBackMemberChange(
+            source: _source,
+            lightwalletdUrl: _url,
+            changeId: changeId,
+          ),
+        );
     await _changed();
   }
 
   Future<String> callOff(String changeId) async {
-    final payment = await rust.callOffMemberChange(
-      source: _source,
-      lightwalletdUrl: _url,
-      changeId: changeId,
-    );
+    final payment = await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.callOffMemberChange(
+            source: _source,
+            lightwalletdUrl: _url,
+            changeId: changeId,
+          ),
+        );
     await _changed();
     return payment;
   }
@@ -345,33 +379,36 @@ class MemberChangeActions {
     _ref.invalidate(pastChangesProvider);
   }
 
-  Future<bool> follow({String summary = ''}) async {
-    final id = _ref.read(vaultProvider).activeId!;
-    final next = await rust.followMemberChange(
-      source: _source,
-      lightwalletdUrl: _url,
-    );
-    if (next == null) return false;
-    final me = _ref.read(vaultProvider).myKeyHex;
-    final saved = _ref
-        .read(memberChangesProvider)
-        .changes
-        .any(
-          (c) => c.stage == rust.MemberChangeStage.done && c.ready.contains(me),
+  Future<bool> follow({String summary = ''}) =>
+      _ref.read(relaunchGuardProvider).hold(RelaunchWait.signers, () async {
+        final id = _ref.read(vaultProvider).activeId!;
+        final next = await rust.followMemberChange(
+          source: _source,
+          lightwalletdUrl: _url,
         );
-    await _ref.read(vaultProvider.notifier).replaceMaterial(id, next);
-    unawaited(reregisterPush());
-    final store = _ref.read(pastChangeStoreProvider);
-    await store.write(id, [
-      PastChange(at: DateTime.now(), text: summary),
-      ...await store.read(id),
-    ]);
-    _ref.invalidate(pastChangesProvider);
-    if (!saved) await VaultSummaries.write(id, backedUp: false);
-    await _changed();
-    unawaited(_ref.read(vaultProvider.notifier).sync());
-    return true;
-  }
+        if (next == null) return false;
+        final me = _ref.read(vaultProvider).myKeyHex;
+        final saved = _ref
+            .read(memberChangesProvider)
+            .changes
+            .any(
+              (c) =>
+                  c.stage == rust.MemberChangeStage.done &&
+                  c.ready.contains(me),
+            );
+        await _ref.read(vaultProvider.notifier).replaceMaterial(id, next);
+        unawaited(reregisterPush());
+        final store = _ref.read(pastChangeStoreProvider);
+        await store.write(id, [
+          PastChange(at: DateTime.now(), text: summary),
+          ...await store.read(id),
+        ]);
+        _ref.invalidate(pastChangesProvider);
+        if (!saved) await VaultSummaries.write(id, backedUp: false);
+        await _changed();
+        unawaited(_ref.read(vaultProvider.notifier).sync());
+        return true;
+      });
 
   Future<rust.MemberChangePreview> preview({
     required List<String> leaving,
@@ -386,19 +423,26 @@ class MemberChangeActions {
   );
 
   Future<void> putAway(String changeId) async {
-    await rust.putMemberChangeAway(
-      source: _source,
-      lightwalletdUrl: _url,
-      id: changeId,
-    );
+    await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.putMemberChangeAway(
+            source: _source,
+            lightwalletdUrl: _url,
+            id: changeId,
+          ),
+        );
     await _changed();
   }
 
   Future<List<String>> combine() async {
-    final payments = await rust.combineCoins(
-      source: _source,
-      lightwalletdUrl: _url,
-    );
+    final payments = await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.combineCoins(source: _source, lightwalletdUrl: _url),
+        );
     await _changed();
     return payments;
   }
@@ -409,10 +453,12 @@ class MemberChangeActions {
   }
 
   Future<List<String>> moveLate() async {
-    final payments = await rust.moveLateCoins(
-      source: _source,
-      lightwalletdUrl: _url,
-    );
+    final payments = await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.signers,
+          () => rust.moveLateCoins(source: _source, lightwalletdUrl: _url),
+        );
     await _changed();
     return payments;
   }

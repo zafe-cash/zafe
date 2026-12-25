@@ -116,4 +116,5 @@ enum ZafeErrorKind {
   oldBackup,
   oldInvite,
   oldVaultUnreadable,
+  diskFull,
 }

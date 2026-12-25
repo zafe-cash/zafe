@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rust/api/vault.dart' show SpendingPolicy;
 import '../rust/api/vault_ops.dart' as rust;
+import '../services/relaunch_guard.dart';
 import 'endpoints_provider.dart';
 import 'last_seen_provider.dart';
 import 'proposals_provider.dart';
@@ -69,21 +70,31 @@ class PolicyActions {
       );
 
   Future<String> propose(SpendingPolicy? policy) async {
-    final id = await rust.proposePolicyChange(
-      source: _source,
-      lightwalletdUrl: _url,
-      policy: policy,
-    );
+    final id = await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.limit,
+          () => rust.proposePolicyChange(
+            source: _source,
+            lightwalletdUrl: _url,
+            policy: policy,
+          ),
+        );
     _changed();
     return id;
   }
 
   Future<void> approve(String changeId) async {
-    await rust.approvePolicyChange(
-      source: _source,
-      lightwalletdUrl: _url,
-      changeId: changeId,
-    );
+    await _ref
+        .read(relaunchGuardProvider)
+        .hold(
+          RelaunchWait.limit,
+          () => rust.approvePolicyChange(
+            source: _source,
+            lightwalletdUrl: _url,
+            changeId: changeId,
+          ),
+        );
     _changed();
   }
 }
