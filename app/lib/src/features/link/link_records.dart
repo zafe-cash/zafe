@@ -136,7 +136,7 @@ const _months = [
   'Dec',
 ];
 
-String shortDay(DateTime at) => '${_months[at.month - 1]} ${at.day}';
+String shortDay(DateTime at) => '${_months[at.month - 1]}\u00a0${at.day}';
 
 DateTime relayDay(int day) =>
     DateTime.fromMillisecondsSinceEpoch(day * 86400000, isUtc: true);

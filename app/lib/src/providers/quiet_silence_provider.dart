@@ -7,8 +7,7 @@ import 'vault_provider.dart';
 class QuietSilence extends Notifier<int?> {
   @override
   int? build() {
-    ref.watch(vaultProvider.select((v) => v.vaultKey));
-    final id = ref.read(vaultProvider).activeId;
+    final id = ref.watch(vaultProvider.select((v) => v.activeId));
     if (id != null) _load(id);
     return null;
   }

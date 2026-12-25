@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/features/link/link_records.dart';
+import 'package:zafe/src/features/vaults/vault_actions.dart';
+import 'package:zafe/src/providers/linked_computers_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/link.dart' as rust_link;
 import 'package:zafe/src/rust/api/vault.dart' show VaultSummary;
@@ -75,6 +77,7 @@ class _Api implements RustLibApi {
     required List<int> seeds,
     required List<int> material,
   }) async => [
+    if (offline) throw offlineError,
     for (final reader in listed)
       rust_link.LinkedComputer(
         readerHex: reader,
@@ -130,6 +133,8 @@ void main() {
   });
   tearDownAll(() => support.deleteSync(recursive: true));
 
+  late ProviderContainer opened;
+
   Future<VaultNotifier> open() async {
     await store.add(id: vaultId, identity: Uint8List(32), invite: 'zafe');
     await store.writeMaterial(vaultId, [1]);
@@ -141,6 +146,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
+    opened = container;
     return container.read(vaultProvider.notifier);
   }
 
@@ -189,10 +195,16 @@ void main() {
     final vaults = await open();
     await link('aa');
     api.offline = true;
-    expect(await vaults.unlinkEveryComputer(vaultId), 1);
+    expect(await vaults.unlinkEveryComputer(vaultId), (
+      left: 1,
+      isListed: false,
+    ));
     expect(await LinkRecords.read(vaultId), hasLength(1));
     api.offline = false;
-    expect(await vaults.unlinkEveryComputer(vaultId), 0);
+    expect(await vaults.unlinkEveryComputer(vaultId), (
+      left: 0,
+      isListed: true,
+    ));
     expect(await LinkRecords.read(vaultId), isEmpty);
   });
 
@@ -200,8 +212,58 @@ void main() {
     final vaults = await open();
     await link('aa');
     api.listed.add('cc');
-    expect(await vaults.unlinkEveryComputer(vaultId), 0);
+    expect(await vaults.unlinkEveryComputer(vaultId), (
+      left: 0,
+      isListed: true,
+    ));
     expect(api.unlinked, [(1, 'aa'), (1, 'cc')]);
+  });
+
+  test('offline with only an unknown computer isn\'t taken for none', () async {
+    final vaults = await open();
+    api
+      ..listed.add('cc')
+      ..offline = true;
+    final unlinked = await vaults.unlinkEveryComputer(vaultId);
+    expect(unlinked, (left: 0, isListed: false));
+    expect(stillLinkedText(unlinked), isNotNull);
+  });
+
+  Future<LinkedComputersState> refreshed(ProviderContainer container) async {
+    container.listen(linkedComputersProvider, (_, _) {});
+    await container.read(linkedComputersProvider.notifier).refresh();
+    await pumpEventQueue();
+    return container.read(linkedComputersProvider);
+  }
+
+  test('a list that can\'t load shows this phone\'s own record', () async {
+    await open();
+    await link('aa');
+    api.offline = true;
+    final state = await refreshed(opened);
+    expect(state.loaded, isFalse);
+    expect(state.error, isNotNull);
+    expect(state.shown.single.reader, 'aa');
+    expect(state.linkedCount, 1);
+  });
+
+  test('a computer not told of a change stays listed with Unlink', () async {
+    await open();
+    await link('aa');
+    await store.writeMovedFrom(vaultId, [9]);
+    final state = await refreshed(opened);
+    final row = state.shown.single;
+    expect(row.reader, 'aa');
+    expect(row.beingTold, isTrue);
+    expect(row.revoked, isFalse);
+    expect(row.detail(DateTime(2026, 12, 25)), contains('not told yet'));
+  });
+
+  test('once told, a computer the server doesn\'t list is gone', () async {
+    await open();
+    await link('aa');
+    final state = await refreshed(opened);
+    expect(state.shown, isEmpty);
   });
 
   test('removing anyway doesn\'t wait for the server again', () async {

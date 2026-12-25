@@ -111,6 +111,8 @@ String? vaultKeyIn(List<StoredVault> vaults, String id) {
       : _keyOf(id, v.material ?? v.view, () => storedSummary(v));
 }
 
+typedef UnlinkedAll = ({int left, bool isListed});
+
 class VaultState {
   const VaultState({
     this.vaults = const [],
@@ -358,25 +360,20 @@ class VaultNotifier extends Notifier<VaultState> {
     }
   }
 
-  Future<int> unlinkEveryComputer(
+  Future<UnlinkedAll> unlinkEveryComputer(
     String id, {
     Duration limit = const Duration(seconds: 20),
   }) async {
+    final vault = state.vaults.where((v) => v.id == id).firstOrNull;
+    final seeds = vault?.identity;
+    final material = vault?.material;
+    if (seeds == null || material == null) return (left: 0, isListed: true);
     var isOver = false;
-    Future<void> unknownOnes() async {
-      final vault = state.vaults.where((v) => v.id == id).firstOrNull;
-      final seeds = vault?.identity;
-      final material = vault?.material;
-      if (seeds == null || material == null) return;
-      final listed = await link_api.linkedComputers(
-        seeds: seeds,
-        material: material,
-      );
-      for (final computer in listed) {
-        if (isOver) return;
-        if (!computer.revoked) await unlinkComputer(id, computer.readerHex);
-      }
-    }
+    var isListed = false;
+    final left = {
+      for (final r in await LinkRecords.read(id))
+        if (r.linked) r.reader,
+    };
 
     Future<void> each() async {
       for (final record in await LinkRecords.read(id)) {
@@ -385,25 +382,42 @@ class VaultNotifier extends Notifier<VaultState> {
           await unlinkComputer(id, record.reader);
           if (isOver) return;
           await LinkRecords.drop(id, record.reader);
+          left.remove(record.reader);
         } catch (e) {
           debugPrint('unlinking a computer failed: ${describeError(e)}');
         }
       }
       if (isOver) return;
-      try {
-        await unknownOnes();
-      } catch (e) {
-        debugPrint('unlinking an unknown computer: ${describeError(e)}');
+      final listed = await link_api.linkedComputers(
+        seeds: seeds,
+        material: material,
+      );
+      if (isOver) return;
+      final unknown = [
+        for (final c in listed)
+          if (!c.revoked && !left.contains(c.readerHex)) c.readerHex,
+      ];
+      left.addAll(unknown);
+      isListed = true;
+      for (final reader in unknown) {
+        if (isOver) return;
+        try {
+          await unlinkComputer(id, reader);
+          left.remove(reader);
+        } catch (e) {
+          debugPrint('unlinking an unknown computer: ${describeError(e)}');
+        }
       }
     }
 
     try {
       await each().timeout(limit);
-    } on TimeoutException {
+    } catch (e) {
+      debugPrint('not every computer unlinked: ${describeError(e)}');
+    } finally {
       isOver = true;
-      debugPrint('unlinking the computers took too long');
     }
-    return (await LinkRecords.read(id)).where((r) => r.linked).length;
+    return (left: left.length, isListed: isListed);
   }
 
   Future<void> replaceView(String id, List<int> view) async {

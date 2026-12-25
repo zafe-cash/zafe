@@ -7,23 +7,24 @@ import 'package:zafe/src/features/link/link_records.dart';
 import 'package:zafe/src/features/link/link_screens.dart';
 import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/features/vaults/vault_actions.dart';
+import 'package:zafe/src/providers/vault_provider.dart' show UnlinkedAll;
 import 'package:zafe/src/rust/api/link.dart' show LinkDevice;
 
 import 'support/fakes.dart';
 import 'support/fonts.dart';
 
 class _Vault extends FakeVault {
-  _Vault(this.left, this.calls) : super(FakeVaultState());
-  final int left;
+  _Vault(this.unlinked, this.calls) : super(FakeVaultState());
+  final UnlinkedAll unlinked;
   final List<String> calls;
 
   @override
-  Future<int> unlinkEveryComputer(
+  Future<UnlinkedAll> unlinkEveryComputer(
     String id, {
     Duration limit = const Duration(seconds: 20),
   }) async {
     calls.add('unlink');
-    return left;
+    return unlinked;
   }
 
   @override
@@ -33,7 +34,7 @@ class _Vault extends FakeVault {
 
 Future<List<String>> _ask(
   WidgetTester tester, {
-  int left = 0,
+  UnlinkedAll unlinked = (left: 0, isListed: true),
   bool computer = true,
 }) async {
   mockBridge();
@@ -78,7 +79,7 @@ Future<List<String>> _ask(
       overrides: vaultOverrides(
         items: const [],
         calls: [],
-        notifier: () => _Vault(left, calls),
+        notifier: () => _Vault(unlinked, calls),
       ),
       child: MaterialApp.router(
         routerConfig: router,
@@ -99,14 +100,34 @@ void main() {
     expect(find.textContaining('unlinks'), findsNothing);
     await tester.tap(find.text('Remove from this phone'));
     await settleTaps(tester);
-    expect(calls, ['remove and unlink']);
+    expect(calls, ['unlink', 'remove'], reason: 'one may be unknown here');
+  });
+
+  testWidgets('a server that doesn\'t answer is said before removing', (
+    tester,
+  ) async {
+    final calls = await _ask(
+      tester,
+      computer: false,
+      unlinked: (left: 0, isListed: false),
+    );
+    await tester.tap(find.text('Remove from this phone'));
+    await settleTaps(tester);
+    expect(find.text('Couldn\'t check for linked computers'), findsOne);
+    expect(calls, ['unlink']);
+    await tester.tap(find.text('Remove anyway'));
+    await settleTaps(tester);
+    expect(calls, ['unlink', 'remove']);
   });
 
   testWidgets('removing says it unlinks the computer, then does it', (
     tester,
   ) async {
     final calls = await _ask(tester);
-    expect(find.textContaining('It also unlinks your computer.'), findsOne);
+    expect(
+      find.textContaining('It also unlinks the linked computer.'),
+      findsOne,
+    );
     await tester.tap(find.text('Remove from this phone'));
     await settleTaps(tester);
     expect(calls, ['unlink', 'remove']);
@@ -115,10 +136,10 @@ void main() {
   testWidgets('a computer that stays linked is said before removing', (
     tester,
   ) async {
-    final calls = await _ask(tester, left: 1);
+    final calls = await _ask(tester, unlinked: (left: 1, isListed: true));
     await tester.tap(find.text('Remove from this phone'));
     await settleTaps(tester);
-    expect(find.text('Your computer is still linked'), findsOne);
+    expect(find.text('A computer is still linked'), findsOne);
     await tester.tap(find.text('Keep it'));
     await settleTaps(tester);
     expect(calls, ['unlink']);

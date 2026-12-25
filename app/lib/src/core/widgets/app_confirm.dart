@@ -66,6 +66,26 @@ Future<T> showAppWait<T>(
   String label,
   Future<T> work,
 ) async {
+  if (isDesktopPlatform) {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    BuildContext? dialog;
+    unawaited(
+      showDeskDialog<void>(
+        context,
+        dismissible: false,
+        builder: (inside) {
+          dialog = inside;
+          return DeskDialog(title: label, actions: const []);
+        },
+      ),
+    );
+    try {
+      return await work;
+    } finally {
+      final route = dialog == null ? null : ModalRoute.of(dialog!);
+      if (route != null && route.isActive) navigator.removeRoute(route);
+    }
+  }
   final appTheme = context.appTheme;
   final colors = context.colors;
   final navigator = Navigator.of(context, rootNavigator: true);

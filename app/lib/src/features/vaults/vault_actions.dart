@@ -14,6 +14,7 @@ import '../../core/widgets/app_menu.dart';
 import '../link/link_records.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
+import '../../providers/linked_computers_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault.dart' as rust;
@@ -114,9 +115,15 @@ Future<void> confirmRemoveVault(
   bool old = false,
   String? body,
 }) async {
-  final computers = linked || old
-      ? 0
-      : (await LinkRecords.read(vaultId)).where((r) => r.linked).length;
+  final signs = !linked && !old && threshold != null;
+  final computers = signs
+      ? {
+          for (final r in await LinkRecords.read(vaultId))
+            if (r.linked) r.reader,
+          if (ref.read(vaultProvider).activeId == vaultId)
+            for (final r in ref.read(linkedComputersProvider).unknown) r.reader,
+        }.length
+      : 0;
   if (!context.mounted) return;
   final remove = await showAppConfirm(
     context,
@@ -131,8 +138,8 @@ Future<void> confirmRemoveVault(
                   '$threshold signers keep theirs, the funds are lost for good.'
                   '${switch (computers) {
                     0 => '',
-                    1 => ' It also unlinks your computer.',
-                    _ => ' It also unlinks your $computers computers.',
+                    1 => ' It also unlinks the linked computer.',
+                    _ => ' It also unlinks the $computers linked computers.',
                   }}'),
     confirmLabel: 'Remove from $thisDevice',
     cancelLabel: 'Keep it',
@@ -147,29 +154,19 @@ Future<void> confirmRemoveVault(
     return;
   }
   final vaults = ref.read(vaultProvider.notifier);
-  if (computers > 0) {
+  if (signs) {
     if (!context.mounted) return;
-    final left = await showAppWait(
-      context,
-      computers == 1
-          ? 'Unlinking your computer...'
-          : 'Unlinking your computers...',
-      vaults.unlinkEveryComputer(vaultId),
-    );
+    final unlinked = await showAppWait(context, switch (computers) {
+      0 => 'Checking for linked computers...',
+      1 => 'Unlinking the computer...',
+      _ => 'Unlinking the computers...',
+    }, vaults.unlinkEveryComputer(vaultId));
     if (!context.mounted) return;
-    if (left > 0) {
-      final (them, they) = left == 1
-          ? ('it', 'it keeps')
-          : ('them', 'they keep');
+    if (stillLinkedText(unlinked) case (final title, final body)?) {
       final anyway = await showAppConfirm(
         context,
-        title: left == 1
-            ? 'Your computer is still linked'
-            : 'Your computers are still linked',
-        body:
-            'Zafe couldn\'t unlink $them. If you remove the vault now, '
-            '$they seeing it until you remove it there too. '
-            'Or keep the vault and try again later.',
+        title: title,
+        body: body,
         confirmLabel: 'Remove anyway',
         cancelLabel: 'Keep it',
       );
@@ -178,10 +175,33 @@ Future<void> confirmRemoveVault(
   }
   old
       ? await vaults.removeOldVault(vaultId)
-      : await vaults.removeVault(vaultId, leaveComputers: computers > 0);
+      : await vaults.removeVault(vaultId, leaveComputers: signs);
   if (!context.mounted) return;
   context.go(ref.read(vaultProvider).landing);
 }
+
+(String, String)? stillLinkedText(UnlinkedAll unlinked) =>
+    switch (unlinked.left) {
+      0 when unlinked.isListed => null,
+      0 => (
+        'Couldn\'t check for linked computers',
+        'The vault\'s server didn\'t answer. If you remove the vault now, a '
+            'linked computer keeps seeing it. Or keep the vault and try again '
+            'later.',
+      ),
+      1 => (
+        'A computer is still linked',
+        'Zafe couldn\'t unlink it. If you remove the vault now, it keeps '
+            'seeing it until the vault is removed there too. Or keep the '
+            'vault and try again later.',
+      ),
+      final n => (
+        '$n computers are still linked',
+        'Zafe couldn\'t unlink them. If you remove the vault now, they keep '
+            'seeing it until the vault is removed there too. Or keep the '
+            'vault and try again later.',
+      ),
+    };
 
 Future<void> confirmRemoveOldVault(
   BuildContext context,

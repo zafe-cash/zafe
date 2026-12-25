@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -1898,12 +1899,13 @@ class _Drafts extends LinkDraftsNotifier {
 }
 
 class _StillLinkedVault extends FakeVault {
-  _StillLinkedVault() : super(FakeVaultState());
+  _StillLinkedVault(this.unlinked) : super(FakeVaultState());
+  final Future<UnlinkedAll> unlinked;
   @override
-  Future<int> unlinkEveryComputer(
+  Future<UnlinkedAll> unlinkEveryComputer(
     String id, {
     Duration limit = const Duration(seconds: 20),
-  }) async => 1;
+  }) => unlinked;
 }
 
 class _RemoveVault extends ConsumerWidget {
@@ -2116,15 +2118,20 @@ List<_Case> _linkCases() => [
   ),
   _Case('link-signers', '/signers', links: _mineOnly),
   const _Case('link-remove-ask', '/remove-vault', after: _askRemove),
-  _Case(
-    'link-remove-offline',
-    '/remove-vault',
-    vault: _StillLinkedVault.new,
-    after: (tester) async {
-      await _askRemove(tester);
-      await tester.tap(find.textContaining('Remove from'));
-    },
-  ),
+  for (final (name, unlinked) in [
+    ('offline', Future.value((left: 1, isListed: false))),
+    ('unchecked', Future.value((left: 0, isListed: false))),
+    ('waiting', Completer<UnlinkedAll>().future),
+  ])
+    _Case(
+      'link-remove-$name',
+      '/remove-vault',
+      vault: () => _StillLinkedVault(unlinked),
+      after: (tester) async {
+        await _askRemove(tester);
+        await tester.tap(find.textContaining('Remove from'));
+      },
+    ),
 ];
 
 Map<String, Widget Function(GoRouterState)> _routes() => {

@@ -126,7 +126,7 @@ void main() {
     final now = DateTime.utc(2026, 12, 8, 12);
     final today = relayToday(now);
     expect(seenLabel(today, now), 'seen today');
-    expect(seenLabel(today - 26, now), 'seen Nov 12');
+    expect(seenLabel(today - 26, now), 'seen Nov\u00a012');
     final row = ComputerRow(
       reader: 'r',
       name: 'Computer',
@@ -270,57 +270,58 @@ void main() {
     expect(draft.expired(DateTime(2026, 12, 8, 14, 12)), isTrue);
   });
 
-  testWidgets('The match button waits for the words; the list confirms unlink', (
-    tester,
-  ) async {
-    var matched = false;
-    await tester.pumpWidget(
-      _app(
-        LinkCheckView(
-          vaultId: 'aa',
-          vaultName: 'Ops fund',
-          rule: '2 of 3 to send',
-          words: null,
-          onMatch: () async => matched = true,
-          onMismatch: () {},
+  testWidgets(
+    'The match button waits for the words; the list confirms unlink',
+    (tester) async {
+      var matched = false;
+      await tester.pumpWidget(
+        _app(
+          LinkCheckView(
+            vaultId: 'aa',
+            vaultName: 'Ops fund',
+            rule: '2 of 3 to send',
+            words: null,
+            onMatch: () async => matched = true,
+            onMismatch: () {},
+          ),
         ),
-      ),
-    );
-    await tester.tap(find.text(kComparedAndMatch));
-    expect(matched, isFalse, reason: 'no words yet, nothing to confirm');
-    String? unlinked;
-    await tester.pumpWidget(
-      _app(
-        LinkedComputersView(
-          now: DateTime(2026, 12, 8),
-          rows: [
-            ComputerRow(
-              reader: 'r1',
-              name: 'Linux computer',
-              linkedDay: DateTime(2026, 12, 6),
-              lastSeenDay: 0,
-              unknown: false,
-            ),
-            ComputerRow(
-              reader: 'r2',
-              name: 'Computer',
-              linkedDay: DateTime(2026, 12, 6),
-              lastSeenDay: 0,
-              unknown: false,
-            ),
-          ],
-          onUnlink: (r) => unlinked = r.reader,
-          onLinkAnother: () {},
+      );
+      await tester.tap(find.text(kComparedAndMatch));
+      expect(matched, isFalse, reason: 'no words yet, nothing to confirm');
+      String? unlinked;
+      await tester.pumpWidget(
+        _app(
+          LinkedComputersView(
+            now: DateTime(2026, 12, 8),
+            rows: [
+              ComputerRow(
+                reader: 'r1',
+                name: 'Linux computer',
+                linkedDay: DateTime(2026, 12, 6),
+                lastSeenDay: 0,
+                unknown: false,
+              ),
+              ComputerRow(
+                reader: 'r2',
+                name: 'Computer',
+                linkedDay: DateTime(2026, 12, 6),
+                lastSeenDay: 0,
+                unknown: false,
+              ),
+            ],
+            onUnlink: (r) => unlinked = r.reader,
+            onLinkAnother: () {},
+          ),
         ),
-      ),
-    );
-    expect(find.text('Linked computers'), findsOneWidget);
-    expect(
-      find.text('Link another computer'),
-      findsNothing,
-      reason: 'two is the relay\'s cap',
-    );
-    await tester.tap(find.text('Linux computer'));
-    expect(unlinked, 'r1');
-  });
+      );
+      expect(find.text('Linked computers'), findsOneWidget);
+      expect(
+        find.text('Link another computer'),
+        findsNothing,
+        reason: 'two is the relay\'s cap',
+      );
+      await tester.tap(find.text('Linux computer'));
+      expect(unlinked, 'r1');
+    },
+  );
 }
