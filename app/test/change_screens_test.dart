@@ -832,6 +832,33 @@ void main() {
     expect(find.text('Who was that?'), findsOneWidget);
   });
 
+  testWidgets('confirmed words are never asked again when a refresh wavers', (
+    tester,
+  ) async {
+    final (changes, gate) = await openWords(tester);
+    await tester.tap(find.text(kReadOutAndMatch));
+    await settleTaps(tester);
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    for (final words in [null, 'regular fancy about business']) {
+      changes.show([
+        change(
+          'c1',
+          proposer: maya,
+          action: rust.MemberChangeAction.waitForJoiners,
+          joiners: [joiner(words: words)],
+        ),
+      ]);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Confirmed'), findsOneWidget);
+      expect(find.text(kReadOutAndMatch), findsNothing);
+      expect(shownText(tester), contains('regular fancy about business'));
+    }
+    await settleTaps(tester);
+    expect(find.text('Who was that?'), findsOneWidget);
+  });
+
   testWidgets('words confirmed before aren\'t asked again', (tester) async {
     await openWords(tester, confirmed: true);
     expect(shownText(tester), contains('You confirmed these words'));

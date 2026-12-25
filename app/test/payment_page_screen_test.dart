@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/home/unapproved_spend.dart';
+import 'package:zafe/src/features/proposals/activity_screen.dart';
 import 'package:zafe/src/features/proposals/left_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -643,6 +645,47 @@ void main() {
     expect(shown, contains('aren\'t on this phone'));
     expect(shown, contains('${tipHeight - 8}'));
   });
+
+  for (final (row, page, facts) in [
+    ('Audit', 'Sent', ['11', 'Audit', '0.0002', 'Share receipt']),
+    ('Venue deposit', 'Cancelled', ['7', 'Venue deposit', 'It can\'t go out']),
+    ('Moved to a new address', 'Moved to a new address', ['0.0002', 'Tx ID']),
+    ('Before a signer change', 'Sent', ['3', 'Confirmations']),
+    ('Left without approval', 'Money left', ['5', 'fee included']),
+  ]) {
+    testWidgets('a tap in Activity opens what left before: $row', (
+      tester,
+    ) async {
+      await pumpRoute(
+        tester,
+        location: '/activity',
+        size: const Size(600, 2400),
+        overrides: [
+          ...vaultOverrides(
+            items: const [],
+            calls: [],
+            before: sentBeforeTheChange,
+          ),
+          ...homeOverrides(unapproved: [spent('theft', left: 5)]),
+        ],
+        routes: {
+          '/activity': (_) => const ActivityScreen(),
+          '/proposal/:id': (s) => ProposalScreen(id: s.pathParameters['id']!),
+          '/left/:txid': (s) => LeftScreen(txid: s.pathParameters['txid']!),
+          '/unapproved': (_) => const UnapprovedScreen(),
+        },
+      );
+      await settleTaps(tester);
+      expect(find.text('Money left'), findsNothing);
+      await tester.tap(find.textContaining(row).first);
+      await settleTaps(tester);
+      expect(find.byType(ActivityScreen), findsNothing);
+      final shown = shownText(tester);
+      for (final fact in [page, ...facts]) {
+        expect(shown, contains(fact));
+      }
+    });
+  }
 
   for (final (left, text) in [(31, '13 minutes'), (1, '1 minute'), (0, null)]) {
     testWidgets('after a cancel, held money says when it is back: $left', (
