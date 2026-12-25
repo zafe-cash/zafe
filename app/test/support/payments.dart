@@ -147,6 +147,39 @@ rust.ProposalInfo atOld(rust.ProposalInfo p) => rust.ProposalInfo(
   isAtTheOldAddress: true,
 );
 
+rust.ProposalInfo withHeld(rust.ProposalInfo p, rust.StillHeld held) =>
+    rust.ProposalInfo(
+      id: p.id,
+      author: p.author,
+      isMine: p.isMine,
+      payments: p.payments,
+      totalZat: p.totalZat,
+      stage: p.stage,
+      approvals: p.approvals,
+      rejections: p.rejections,
+      myVote: p.myVote,
+      threshold: p.threshold,
+      rejectionThreshold: p.rejectionThreshold,
+      createdAt: p.createdAt,
+      txid: p.txid,
+      expiryHeight: p.expiryHeight,
+      sendsAtHeight: p.sendsAtHeight,
+      holdsZat: p.holdsZat,
+      steps: p.steps,
+      cancelSigners: p.cancelSigners,
+      spender: p.spender,
+      settledHeight: p.settledHeight,
+      settledTimeSecs: p.settledTimeSecs,
+      sentAnyway: p.sentAnyway,
+      oneMemberCancels: p.oneMemberCancels,
+      canceller: p.canceller,
+      replacedBy: p.replacedBy,
+      competesWith: p.competesWith,
+      approveByHeight: p.approveByHeight,
+      nobodyAskedToCancel: p.nobodyAskedToCancel,
+      stillHeld: held,
+    );
+
 PaymentPageInput inputOf(
   rust.ProposalInfo p, {
   List<rust.ProposalInfo> all = const [],
@@ -209,4 +242,75 @@ rust.ContactInfo contactWith({
       ),
   ],
   quietSince: quietSince == null ? null : secs(quietSince),
+);
+
+final sentBeforeTheChange = rust.SentBefore(
+  payments: [
+    for (final (kind, p) in [
+      (
+        rust.PastKind.movedToNewSigners,
+        pay(
+          'move',
+          payments: const [],
+          approvals: [maya, me],
+          stage: rust.ProposalStage.sent,
+          settled: DateTime(2026, 12, 21, 9, 12),
+          txid:
+              '7d1c90ab4e7d1c90ab4e7d1c90ab4e7d1c90ab4e7d1c90ab4e7d1c90ab4e0011',
+        ),
+      ),
+      (
+        rust.PastKind.cancelled,
+        pay(
+          'stopped',
+          amount: 7,
+          memo: 'Venue deposit',
+          author: me,
+          approvals: [me, ravi],
+          stage: rust.ProposalStage.cancelled,
+          canceller: me,
+          settled: DateTime(2026, 12, 20, 16, 40),
+        ),
+      ),
+      (
+        rust.PastKind.broughtFromOldAddress,
+        pay(
+          'home',
+          payments: const [],
+          approvals: [maya, me],
+          stage: rust.ProposalStage.sent,
+          settled: DateTime(2026, 12, 17, 9),
+          txid: 'home',
+        ),
+      ),
+      (
+        rust.PastKind.paid,
+        pay(
+          'paid',
+          amount: 11,
+          memo: 'Audit',
+          approvals: [maya, ravi],
+          stage: rust.ProposalStage.sent,
+          settled: DateTime(2026, 12, 9, 11, 2),
+          txid:
+              '1190ab4e7d1c90ab4e7d1c90ab4e7d1c90ab4e7d1c90ab4e7d1c90ab4e7d22c4',
+        ),
+      ),
+    ])
+      rust.PastPayment(kind: kind, proposal: p, feeZat: zat(0.0002)),
+  ],
+  unlogged: [
+    for (final (txid, amount, day, unapproved) in [
+      ('gone', 3, DateTime(2026, 12, 19, 9), false),
+      ('theft', 5, DateTime(2026, 12, 15, 9), true),
+    ])
+      rust.UnloggedSpend(
+        txid: txid,
+        leftZat: zat(amount),
+        minedHeight: heightAt(day),
+        blockTimeSecs: secs(day).toInt(),
+        confirmations: 200,
+        isUnapproved: unapproved,
+      ),
+  ],
 );

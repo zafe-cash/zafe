@@ -101,6 +101,16 @@ Still open:
     agreed, tell Ravi"; it opens the payment after the tap, and that page counts the approvals. An
     optional `called_off_by: {payment, approvals}` on `MemberChangeInfo` would do.
 
+27. **Earlier payments that never reached the chain.** `history` has only what is on the chain, so a payment
+    declined, expired or not sent before a change of signers has no row after it. A list of the earlier
+    vaults' closed proposals would add them.
+28. **The offline copy of earlier payments.** `payments::last_seen` returns the `Overview` only, so offline a
+    payment cancelled before a change shows its fee and time, not its amount or payee. The kept earlier logs
+    (or their proposals) would fill it.
+29. **A move from an old address looks like a payment.** `Purpose::FromOld` is a normal open proposal, and
+    `LateCoins` still lists the same money. The app hides the second one by its amount
+    (`lateWithoutMove`); the proposal's ID on `LateCoinsInfo` for a move someone else started would be exact.
+
 Landed and bound: money at an earlier address (warns with its amount, `approve_member_change_seeing`),
 `CancelFirst`, payments at the old address, `seat_in_effect` and `is_done` (an empty vault's newcomer
 relies on `is_done`, so the app takes either).

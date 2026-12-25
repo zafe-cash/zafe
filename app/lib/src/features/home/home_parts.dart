@@ -17,6 +17,7 @@ import '../../providers/member_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_widgets.dart';
+import '../proposals/past_words.dart';
 import 'home_model.dart';
 
 class HomeBalanceCard extends StatelessWidget {
@@ -334,6 +335,36 @@ class InProgressCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class PastPaymentRow extends ConsumerWidget {
+  const PastPaymentRow({
+    super.key,
+    required this.past,
+    required this.hideAmount,
+  });
+  final rust.PastPayment past;
+  final bool hideAmount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = past.proposal;
+    final isCancelled = past.kind == rust.PastKind.cancelled;
+    return StatusRow(
+      title: pastTitle(
+        past,
+        me: ref.watch(vaultProvider.select((v) => v.myKeyHex)),
+        names: ref.watch(signerNamesProvider),
+      ),
+      detail: pastDetail(past),
+      icon: isCancelled ? AppIcons.cross : AppIcons.checkCircle,
+      faded: isCancelled,
+      amount: p.payments.isEmpty
+          ? null
+          : rowAmount(p.totalZat, hide: hideAmount),
+      onTap: () => openProposal(context, p.id),
     );
   }
 }

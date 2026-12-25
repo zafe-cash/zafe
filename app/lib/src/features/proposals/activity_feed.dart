@@ -12,7 +12,10 @@ import '../received/received_row.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/formatting/chain_day.dart';
+import '../../providers/sent_before_provider.dart';
+import '../home/home_model.dart' show recentTime;
 import '../home/home_parts.dart';
+import 'past_words.dart';
 
 sealed class ActivityItem {
   const ActivityItem();
@@ -25,10 +28,31 @@ class ProposalActivity extends ActivityItem {
   final rust.ProposalInfo proposal;
 
   @override
-  DateTime? get time => proposal.createdAt == BigInt.zero
-      ? null
-      : DateTime.fromMillisecondsSinceEpoch(proposal.createdAt.toInt() * 1000);
+  DateTime? get time => _momentOf(recentTime(proposal));
 }
+
+class PastPaymentActivity extends ActivityItem {
+  const PastPaymentActivity(this.past);
+  final rust.PastPayment past;
+
+  @override
+  DateTime? get time => _momentOf(recentTime(past.proposal));
+}
+
+class UnloggedActivity extends ActivityItem {
+  const UnloggedActivity(this.spend, {this.clock});
+  final rust.UnloggedSpend spend;
+  final ChainClock? clock;
+
+  @override
+  DateTime? get time => spend.blockTimeSecs > 0
+      ? _momentOf(BigInt.from(spend.blockTimeSecs))
+      : clock?.at(spend.minedHeight);
+}
+
+DateTime? _momentOf(BigInt? seconds) => seconds == null
+    ? null
+    : DateTime.fromMillisecondsSinceEpoch(seconds.toInt() * 1000);
 
 class ReceivedActivity extends ActivityItem {
   const ReceivedActivity(this.received);
@@ -130,26 +154,34 @@ List<ActivityItem> mergeActivity(
   List<rust.ProposalInfo> proposals,
   List<rust.ReceivedInfo> received, {
   List<RelayMovedActivity> moves = const [],
+  List<ActivityItem> before = const [],
 }) {
-  final a = [for (final p in proposals) ProposalActivity(p)];
-  final b = [for (final r in received) ReceivedActivity(r)];
-  final out = <ActivityItem>[];
-  var i = 0, j = 0;
-  while (i < a.length && j < b.length) {
-    if (_key(a[i]) >= _key(b[j])) {
-      out.add(a[i++]);
-    } else {
-      out.add(b[j++]);
-    }
-  }
-  out
-    ..addAll(a.skip(i))
-    ..addAll(b.skip(j));
-  for (final m in moves) {
-    final at = out.indexWhere((x) => _key(x) < _key(m));
-    at < 0 ? out.add(m) : out.insert(at, m);
-  }
-  return out;
+  final all = <ActivityItem>[
+    for (final p in proposals) ProposalActivity(p),
+    ...before,
+    for (final r in received) ReceivedActivity(r),
+    ...moves,
+  ];
+  final order = [for (var i = 0; i < all.length; i++) i]
+    ..sort((a, b) {
+      final newest = _key(all[b]).compareTo(_key(all[a]));
+      return newest == 0 ? a.compareTo(b) : newest;
+    });
+  return [for (final i in order) all[i]];
+}
+
+List<ActivityItem> activityBefore(
+  SentBeforeState before,
+  List<rust.ProposalInfo> proposals, {
+  ChainClock? clock,
+}) {
+  final shown = {for (final p in proposals) p.id};
+  return [
+    for (final past in before.payments)
+      if (!shown.contains(past.proposal.id)) PastPaymentActivity(past),
+    for (final spend in before.unlogged)
+      if (!shown.contains(spend.txid)) UnloggedActivity(spend, clock: clock),
+  ];
 }
 
 class ActivityRow extends StatelessWidget {
@@ -162,6 +194,20 @@ class ActivityRow extends StatelessWidget {
     ProposalActivity(:final proposal) => PaymentRow(
       proposal: proposal,
       hideAmount: hideAmount,
+    ),
+    PastPaymentActivity(:final past) => PastPaymentRow(
+      past: past,
+      hideAmount: hideAmount,
+    ),
+    final UnloggedActivity left => StatusRow(
+      title: left.spend.isUnapproved ? kLeftWithoutApproval : 'Sent',
+      detail: [
+        if (!left.spend.isUnapproved) kBeforeSignerChange,
+        if (left.time case final at?) momentOf(at),
+      ].join('\n'),
+      icon: left.spend.isUnapproved ? AppIcons.warning : AppIcons.checkCircle,
+      amount: rowAmount(left.spend.leftZat, hide: hideAmount),
+      onTap: () => openLeft(context, left.spend),
     ),
     ReceivedActivity(:final received) => ReceivedRow(
       received: received,

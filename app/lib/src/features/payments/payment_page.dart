@@ -25,6 +25,8 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
 import '../../rust/api/payments.dart' as payments_api;
 import '../../rust/api/vault_ops.dart' as rust;
+import '../home/home_model.dart' show heldUntil;
+import '../proposals/past_words.dart';
 import '../proposals/proposal_parts.dart';
 import '../proposals/proposal_status.dart';
 import '../proposals/proposal_timeline.dart';
@@ -54,8 +56,10 @@ class PaymentPageBody extends ConsumerWidget {
     this.send,
     this.onAlert,
     this.asks = false,
+    this.past,
   });
 
+  final rust.PastPayment? past;
   final PaymentPageInput input;
   final PaymentPageModel model;
   final SendState? send;
@@ -97,11 +101,19 @@ class PaymentPageBody extends ConsumerWidget {
               ? '${zec(checked.changeZat)}, back when the cancel is through'
               : '${zec(checked.changeZat)}, back after it\'s sent',
         ),
-      if (checked != null)
+      if ((p.stillHeld, input.clock) case (
+        final held?,
+        final clock?,
+      ) when !clock.reached(held.untilHeight))
+        DetailRow(
+          label: 'Held with it',
+          value: heldUntil(held, clock, hide: hide),
+        ),
+      if (checked?.feeZat ?? past?.feeZat case final fee?)
         DetailRow(
           label: 'Network fee',
           value: amountWithTicker(
-            ZecAmount.fromZatoshi(checked.feeZat).fee.amountText,
+            ZecAmount.fromZatoshi(fee).fee.amountText,
             hide: hide,
           ),
         ),
@@ -150,11 +162,15 @@ class PaymentPageBody extends ConsumerWidget {
           const SizedBox(height: AppSpacing.s),
         ],
         if (payment == null) ...[
-          const SweepCard(),
-          const SizedBox(height: AppSpacing.s),
+          if (past == null) ...[
+            const SweepCard(),
+            const SizedBox(height: AppSpacing.s),
+          ],
           InfoStrip(
             model.nextTitle,
-            body: model.nextBody,
+            body: past == null || stayedTitle(past!.kind) == null
+                ? model.nextBody
+                : [?model.nextBody, stayedBody(past!.kind)].join('\n'),
             ring: model.ring,
             icon: model.icon,
           ),
@@ -196,7 +212,8 @@ class PaymentPageBody extends ConsumerWidget {
           RecipientsCard.fromProposal(p.payments, inFull: asks),
         ],
         const SizedBox(height: AppSpacing.md),
-        ProposalTimeline(steps: historySteps(input)),
+        if (historySteps(input) case final steps when steps.isNotEmpty)
+          ProposalTimeline(steps: steps),
         if (details.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           MobileSurfaceCard(

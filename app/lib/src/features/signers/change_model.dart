@@ -418,7 +418,7 @@ BlockerLine blockerLine(
 const kStallNote =
     'If a signer who is leaving keeps holding this up, remove that signer alone first.';
 
-ChangePageModel changePage(ChangeInput input) {
+ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
   final c = input.change;
   final me = input.me;
   final iLeave = c.leaving.contains(me);
@@ -441,7 +441,7 @@ ChangePageModel changePage(ChangeInput input) {
     if (!iLeave)
       ChangeStep(
         'Save your new backup',
-        done: me != null && c.ready.contains(me),
+        done: me != null && (backedUp || c.ready.contains(me)),
       ),
     ChangeStep(
       'Approve',
@@ -558,10 +558,15 @@ ChangePageModel changePage(ChangeInput input) {
         'Compare safety words',
       );
     case rust.MemberChangeAction.saveAndBackUp:
-      title = 'Save your new backup';
-      body = 'The vault gets new keys. This backup holds them.';
-      icon = AppIcons.lock;
-      primary = const ChangeButton(ChangeAct.backUp, 'Back up now');
+      title = backedUp ? 'Backup saved' : 'Save your new backup';
+      body = backedUp
+          ? 'Telling the other signers.'
+          : 'The vault gets new keys. This backup holds them.';
+      icon = backedUp ? AppIcons.checkCircle : AppIcons.lock;
+      primary = ChangeButton(
+        ChangeAct.backUp,
+        backedUp ? 'Finish' : 'Back up now',
+      );
     case rust.MemberChangeAction.approve:
       title = blocked ? 'Can\'t be approved yet' : handoverTitle(c);
       body = blocked ? null : '${handover(input, isAsked: true)}$leaverNote';

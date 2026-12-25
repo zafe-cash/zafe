@@ -6,6 +6,7 @@ import '../core/privacy/privacy_mask.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/proposals/activity_feed.dart';
+import '../features/proposals/past_words.dart';
 import '../features/proposals/proposal_status.dart';
 import '../rust/api/vault_ops.dart' as rust;
 import 'desktop_kit.dart';
@@ -163,6 +164,23 @@ class DeskActivityRow extends StatelessWidget {
             : ZecAmount.fromZatoshi(p.totalZat).balance.amountText;
         tiles = p.approvals;
         open = () => openProposal(context, p.id);
+      case PastPaymentActivity(:final past):
+        final p = past.proposal;
+        faded = past.kind == rust.PastKind.cancelled;
+        icon = faded ? DeskIcons.cross : DeskIcons.sent;
+        title = stayedTitle(past.kind) ?? proposalTitle(p);
+        line = p.payments.isEmpty ? '' : proposalLine(p);
+        amount = p.payments.isEmpty
+            ? null
+            : ZecAmount.fromZatoshi(p.totalZat).balance.amountText;
+        tiles = p.approvals;
+        open = () => openProposal(context, p.id);
+      case UnloggedActivity(:final spend):
+        icon = spend.isUnapproved ? DeskIcons.warn : DeskIcons.sent;
+        title = spend.isUnapproved ? kLeftWithoutApproval : 'Sent';
+        line = spend.isUnapproved ? '' : kBeforeSignerChange;
+        amount = ZecAmount.fromZatoshi(spend.leftZat).balance.amountText;
+        open = () => openLeft(context, spend);
       case ReceivedActivity(:final received):
         icon = DeskIcons.received;
         title = 'Received';
@@ -237,12 +255,13 @@ class DeskActivityRow extends StatelessWidget {
                       color: faded ? d.muted : d.ink,
                     ),
                   ),
-                  Text(
-                    line,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.body.copyWith(color: d.muted),
-                  ),
+                  if (line.isNotEmpty)
+                    Text(
+                      line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.body.copyWith(color: d.muted),
+                    ),
                 ],
               ),
             ),

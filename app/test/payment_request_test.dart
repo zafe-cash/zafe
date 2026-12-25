@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/formatting/member_label.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/send/payment_link.dart';
 import 'package:zafe/src/features/send/payment_request_screen.dart';
@@ -286,5 +287,35 @@ void main() {
     expect(_text('can\'t be paid'), findsOneWidget);
     expect(_text('another network'), findsOneWidget);
     expect(find.text('Continue'), findsNothing);
+  });
+
+  testWidgets('the amount is gold only in its ticker, the address in eights', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _Harness(vaults: const [_treasury], onContinue: (_) {}),
+    );
+    final colors = AppThemeData.dark.colors;
+    final amount = tester.widget<RichText>(
+      find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().startsWith('1.25 '),
+      ),
+    );
+    final colorOf = <String, Color?>{};
+    amount.text.visitChildren((span) {
+      if (span is TextSpan && span.text != null) {
+        colorOf[span.text!.trim()] = span.style?.color;
+      }
+      return true;
+    });
+    expect(
+      amount.text.getSpanForPosition(const TextPosition(offset: 1))!.style,
+      isNot(
+        isA<TextStyle>().having((s) => s.color, 'color', colors.text.value),
+      ),
+    );
+    expect(colorOf, hasLength(2));
+    expect(_text(groupedAddress(_address)), findsOneWidget);
   });
 }

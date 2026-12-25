@@ -447,6 +447,7 @@ Future<bool> showCancelConfirm(
   required String body,
   String title = 'Cancel this payment?',
   String confirmLabel = 'Cancel payment',
+  String? keepLabel,
 }) async {
   final appTheme = context.appTheme;
   final ok = await showDialog<bool>(
@@ -457,6 +458,7 @@ Future<bool> showCancelConfirm(
       child: CancelConfirmCard(
         title: title,
         confirmLabel: confirmLabel,
+        keepLabel: keepLabel,
         body: body,
         onConfirm: () => Navigator.of(dialog).pop(true),
         onKeep: () => Navigator.of(dialog).pop(false),
@@ -472,12 +474,14 @@ class CancelConfirmCard extends StatelessWidget {
     required this.body,
     this.title = 'Cancel this payment?',
     this.confirmLabel = 'Cancel payment',
+    this.keepLabel,
     this.onConfirm,
     this.onKeep,
   });
 
   final String title;
   final String confirmLabel;
+  final String? keepLabel;
   final String body;
   final VoidCallback? onConfirm;
   final VoidCallback? onKeep;
@@ -542,7 +546,7 @@ class CancelConfirmCard extends StatelessWidget {
               expand: true,
               variant: AppButtonVariant.ghost,
               onPressed: onKeep,
-              child: const Text('Keep it'),
+              child: Text(keepLabel ?? 'Keep it'),
             ),
           ],
         ),

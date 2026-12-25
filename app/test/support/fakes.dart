@@ -17,6 +17,7 @@ import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/chain_clock_provider.dart';
 import 'package:zafe/src/providers/other_vaults_waiting_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/seen_cancels_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/device_lock_provider.dart';
@@ -353,7 +354,9 @@ List<Override> vaultOverrides({
   rust.ChainClockInfo? serverClock,
   rust.ContactInfo? contact,
   Set<String> backups = const {},
+  rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
 }) => [
+  sentBeforeProvider.overrideWith(() => FakeSentBefore(before)),
   vaultProvider.overrideWith(
     notifier ?? () => FakeVault(vault ?? FakeVaultState(), created: created),
   ),
@@ -625,6 +628,19 @@ rust.SpendingPolicy policyOf(num limit, {int period = 7, int delay = 1}) =>
 class FakeReceived extends ReceivedNotifier {
   @override
   ReceivedState build() => const ReceivedState(items: [], loaded: true);
+}
+
+class FakeSentBefore extends SentBeforeNotifier {
+  FakeSentBefore([
+    this.before = const rust.SentBefore(payments: [], unlogged: []),
+  ]);
+  final rust.SentBefore before;
+
+  @override
+  SentBeforeState build() => SentBeforeState.of(before);
+
+  @override
+  Future<void> refresh() async {}
 }
 
 class FakeSpends extends UnapprovedSpendsNotifier {

@@ -164,6 +164,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       for (final d in ref.watch(linkDraftsProvider))
         if (draftLive(d, now)) d,
     ];
+    final lateHere = lateWithoutMove(changes.lateHere, proposals.items);
     final waiting =
         (move == null ? 0 : 1) +
         drafts.length +
@@ -184,7 +185,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             .map((c) => changeCard(changeInputOf(ref, c)))
             .where((card) => card != null && asksNow(card, quiet))
             .length +
-        changes.lateHere
+        lateHere
             .where((l) => !l.isStuck && (l.canSign || l.movePayment != null))
             .length;
     final stacks = waiting >= NeedsYou.stackFrom;
@@ -308,7 +309,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onTap: tap(() => context.push('/signers/change/${card.id}')),
             onAction: () => context.push('/signers/change/${card.id}'),
           ),
-      for (final late in changes.lateHere)
+      for (final late in lateHere)
         if (!late.isStuck && (late.canSign || late.movePayment != null))
           _LateCard(key: ValueKey('late:${late.address}'), late: late),
       for (final ask in asks)

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../formatting/member_label.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
 import 'copy_button.dart';
@@ -15,7 +16,7 @@ class FullAddressText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(
-      fullAddressCopyText(address),
+      groupedAddress(fullAddressCopyText(address)),
       key: const ValueKey('full_address_text'),
       softWrap: true,
       style: AppTypography.codeMedium.copyWith(

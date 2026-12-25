@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +19,7 @@ import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
 import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
 
+import '../tool/screens/ui3_kit.dart' show loadFonts;
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
@@ -757,4 +761,228 @@ void main() {
     await settleTaps(tester);
     expect(calls, ['unlock', 'move late']);
   });
+
+  Future<(GatedChanges, Completer<void>)> openWords(
+    WidgetTester tester, {
+    bool confirmed = false,
+  }) async {
+    final waiting = change(
+      'c1',
+      proposer: maya,
+      action: rust.MemberChangeAction.compareWords,
+      joiners: [joiner(confirmed: confirmed)],
+    );
+    final changes = GatedChanges([waiting]);
+    final gate = Completer<void>();
+    await pumpRoute(
+      tester,
+      location: '/signers/change/c1',
+      size: const Size(600, 2800),
+      routes: _routes(),
+      overrides: [
+        ...vaultOverrides(items: const [], calls: [], changes: false),
+        ...homeOverrides(),
+        ...seatOverrides(),
+        memberChangesProvider.overrideWith(() => changes),
+        memberChangeActionsProvider.overrideWithValue(GatedWords(gate)),
+      ],
+    );
+    await settleTaps(tester);
+    unawaited(
+      GoRouter.of(
+        tester.element(find.byType(ChangeScreen)),
+      ).push('/signers/change/c1/words/$nina'),
+    );
+    await settleTaps(tester);
+    return (changes, gate);
+  }
+
+  testWidgets('words stay and the confirm ends when a refresh loses them', (
+    tester,
+  ) async {
+    final (changes, gate) = await openWords(tester);
+    await tester.tap(find.text(kReadOutAndMatch));
+    await settleTaps(tester);
+    changes.show([
+      change(
+        'c1',
+        proposer: maya,
+        action: rust.MemberChangeAction.waitForJoiners,
+        joiners: [
+          joiner(key: null, state: rust.JoinerState.values.first, words: null),
+        ],
+      ),
+    ]);
+    await settleTaps(tester);
+    expect(shownText(tester), contains('regular fancy about business'));
+    expect(shownText(tester), isNot(contains('Waiting for their phone')));
+    changes.show([
+      change(
+        'c1',
+        proposer: maya,
+        action: rust.MemberChangeAction.saveAndBackUp,
+        joiners: [joiner(confirmed: true)],
+      ),
+    ]);
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Confirmed'), findsOneWidget);
+    await settleTaps(tester);
+    expect(find.text('Who was that?'), findsOneWidget);
+  });
+
+  testWidgets('words confirmed before aren\'t asked again', (tester) async {
+    await openWords(tester, confirmed: true);
+    expect(shownText(tester), contains('You confirmed these words'));
+    expect(find.text(kReadOutAndMatch), findsNothing);
+    expect(find.text(kDontMatch), findsNothing);
+    await tester.tap(find.text('Done'));
+    await settleTaps(tester);
+    expect(find.byType(ChangeWordsScreen), findsNothing);
+    expect(find.byType(ChangeScreen), findsOneWidget);
+  });
+
+  testWidgets('a saved backup shows as done while the signers are told', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    await pumpRoute(
+      tester,
+      location: '/signers/change/c1',
+      size: const Size(600, 2800),
+      routes: {
+        ..._routes(),
+        '/export': (_) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => context.pop(),
+            child: const Text('SAVE BACKUP'),
+          ),
+        ),
+      },
+      overrides: [
+        ...vaultOverrides(items: const [], calls: [], changes: false),
+        ...homeOverrides(),
+        ...seatOverrides(),
+        memberChangesProvider.overrideWith(
+          () => GatedChanges([
+            change(
+              'c1',
+              proposer: maya,
+              action: rust.MemberChangeAction.saveAndBackUp,
+            ),
+          ]),
+        ),
+        memberChangeActionsProvider.overrideWithValue(GatedWords(gate)),
+      ],
+    );
+    await settleTaps(tester);
+    await tester.tap(find.text('Back up now'));
+    await settleTaps(tester);
+    await tester.tap(find.text('SAVE BACKUP'));
+    await settleTaps(tester);
+    expect(shownText(tester), contains('Backup saved'));
+    expect(find.text('Back up now'), findsNothing);
+    gate.complete();
+    await settleTaps(tester);
+  });
+
+  testWidgets('a short key in a title stays in one piece', (tester) async {
+    await tester.runAsync(loadFonts);
+    const stranger =
+        'f016908b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d301d';
+    for (var width = 320.0; width <= 560; width += 20) {
+      await pumpRoute(
+        tester,
+        location: '/signers/change/c1',
+        size: Size(width, 900),
+        routes: _routes(),
+        overrides: [
+          ...vaultOverrides(items: const [], calls: [], changes: false),
+          ...homeOverrides(),
+          ...seatOverrides(),
+          ...changeOverrides(
+            changes: [
+              change(
+                'c1',
+                leaving: [stranger],
+                joiners: [joiner(confirmed: true)],
+              ),
+            ],
+          ),
+        ],
+      );
+      await settleTaps(tester);
+      final title = find.textContaining('replaces f01690');
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: title, matching: find.byType(RichText)),
+      );
+      final text = paragraph.text.toPlainText();
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(
+          baseOffset: text.indexOf('f01690'),
+          extentOffset: text.indexOf('301d') + 4,
+        ),
+      );
+      expect({for (final b in boxes) b.top}, hasLength(1), reason: '$width');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('Home: old money and its move are one task', (tester) async {
+    for (final known in [true, false]) {
+      await _open(
+        tester,
+        '/home',
+        items: [
+          pay('p7', payments: const [], amount: 0, holds: 0.5, waits: false),
+        ],
+        late: [
+          rust.LateCoinsInfo(
+            address: 't3old',
+            amountZat: zat(0.5),
+            holders: 2,
+            required_: 2,
+            isStuck: false,
+            canSign: true,
+            movePayment: known ? 'p7' : null,
+          ),
+        ],
+      );
+      final shown = shownText(tester);
+      expect(shown, contains('Maya asks to move funds'));
+      expect(shown, isNot(contains('is at an old address')));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+}
+
+class GatedChanges extends MemberChangesNotifier {
+  GatedChanges(this.first);
+  final List<rust.MemberChangeInfo> first;
+
+  @override
+  MemberChangesState build() =>
+      MemberChangesState(changes: first, loaded: true);
+
+  void show(List<rust.MemberChangeInfo> now) =>
+      state = MemberChangesState(changes: now, loaded: true);
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  void refreshSoon() {}
+}
+
+class GatedWords extends RecordingChangeActions {
+  GatedWords(this.gate) : super([]);
+  final Completer<void> gate;
+
+  @override
+  Future<void> confirmWords(String id, String joiner, String words) =>
+      gate.future;
+
+  @override
+  Future<void> ready(String id) => gate.future;
 }

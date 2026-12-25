@@ -46,6 +46,7 @@ import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
 import 'package:zafe/src/features/proposals/activity_screen.dart';
+import 'package:zafe/src/features/proposals/left_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
@@ -118,7 +119,9 @@ class _Case {
     this.backups = const {},
     this.links,
     this.drafts = const [],
+    this.before = const rust.SentBefore(payments: [], unlogged: []),
   });
+  final rust.SentBefore before;
   final LinkedComputersState? links;
   final List<rust_link.LinkDraft> drafts;
   final Set<String> backups;
@@ -1749,6 +1752,60 @@ List<_Case> _cases() => [
     keyboard: true,
     after: (t) => _focusOn(t, 'The 12 words, or your passphrase'),
   ),
+  _Case(
+    'activity-before-change',
+    '/activity',
+    items: [_sent1],
+    before: sentBeforeTheChange,
+  ),
+  _Case(
+    'home-before-change',
+    '/home',
+    items: [_sent1],
+    before: sentBeforeTheChange,
+  ),
+  for (final id in ['paid', 'move', 'stopped', 'home'])
+    _Case('past-$id', '/proposal/$id', before: sentBeforeTheChange),
+  _Case('past-unlogged', '/left/gone', before: sentBeforeTheChange),
+  _Case(
+    'pay-cancelled-held',
+    '/proposal/a',
+    items: [
+      withHeld(
+        pay(
+          'a',
+          stage: rust.ProposalStage.cancelled,
+          canceller: me,
+          settled: now,
+        ),
+        rust.StillHeld(amountZat: zat(5), untilHeight: tipHeight + 30),
+      ),
+    ],
+  ),
+  _Case(
+    'receive-old',
+    '/receive-real',
+    changes: [
+      change('c1', stage: members.MemberChangeStage.done, canFollow: true),
+    ],
+  ),
+  _Case(
+    'receive-old-not-yet',
+    '/receive-real',
+    changes: [change('c1', stage: members.MemberChangeStage.done)],
+  ),
+  _Case(
+    'change-words-confirmed',
+    '/signers/change/c1/words/$nina',
+    changes: [
+      change(
+        'c1',
+        proposer: maya,
+        action: members.MemberChangeAction.saveAndBackUp,
+        joiners: [joiner(confirmed: true)],
+      ),
+    ],
+  ),
   const _Case('no-backup', '/no-backup'),
   const _Case('backup-prompt', '/backup-prompt'),
   const _Case('export', '/export'),
@@ -2192,6 +2249,7 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   '/export': (_) => const ExportScreen(),
   '/create-setup': (_) => const SetupScreen(),
   '/protection': (_) => const VaultProtectionScreen(),
+  '/left/:txid': (s) => LeftScreen(txid: s.pathParameters['txid']!),
   '/unapproved': (_) => const UnapprovedScreen(),
   '/status': (_) => const SyncStatusScreen(),
   '/primer': (_) => const Scaffold(
@@ -2293,6 +2351,7 @@ void main() {
             serverClock: c.serverClock,
             contact: c.contact,
             backups: c.backups,
+            before: c.before,
             clockNow: c.clockNow,
           ),
           ...homeOverrides(unapproved: c.unapproved),

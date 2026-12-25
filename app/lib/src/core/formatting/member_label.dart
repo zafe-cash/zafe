@@ -12,7 +12,7 @@ String memberLabel(String keyHex, {String? me, SignerNames? names}) {
 
 String shortKey(String keyHex) {
   if (keyHex.length < 14) return keyHex;
-  return '${keyHex.substring(0, 6)}…${keyHex.substring(keyHex.length - 4)}';
+  return '${keyHex.substring(0, 6)}…\u2060${keyHex.substring(keyHex.length - 4)}';
 }
 
 String compactAddress(String address) {

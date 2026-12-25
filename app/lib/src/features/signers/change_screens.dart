@@ -158,7 +158,7 @@ Future<bool> followChange(
   return ref.read(memberChangeActionsProvider).follow(summary: summary);
 }
 
-const _notYet = 'Not yet. Try again in a few minutes.';
+const kNotSwitchedYet = 'Not yet. Try again in a few minutes.';
 
 class MovedCard extends ConsumerStatefulWidget {
   const MovedCard({super.key, required this.change});
@@ -173,7 +173,7 @@ class _MovedCardState extends ConsumerState<MovedCard> {
 
   Future<void> _follow() async {
     if (!await followChange(context, ref, widget.change)) {
-      if (mounted) setState(() => _note = _notYet);
+      if (mounted) setState(() => _note = kNotSwitchedYet);
       throw const ActionCancelled();
     }
   }
@@ -774,20 +774,52 @@ class ChangeInviteScreen extends ConsumerWidget {
   }
 }
 
-class ChangeWordsScreen extends ConsumerWidget {
+class ChangeWordsScreen extends ConsumerStatefulWidget {
   const ChangeWordsScreen({super.key, required this.id, required this.joiner});
   final String id;
   final String joiner;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChangeWordsScreen> createState() => _ChangeWordsScreenState();
+}
+
+class _ChangeWordsScreenState extends ConsumerState<ChangeWordsScreen> {
+  String? _shown;
+  bool _confirming = false;
+
+  String get id => widget.id;
+  String get joiner => widget.joiner;
+
+  Future<void> _confirm(String words) async {
+    _confirming = true;
+    try {
+      if (!await confirmUnlock(
+        context,
+        ref,
+        reason: 'Confirm these safety words',
+        action: 'Confirm',
+      )) {
+        throw const ActionCancelled();
+      }
+      await ref
+          .read(memberChangeActionsProvider)
+          .confirmWords(id, joiner, words);
+    } catch (_) {
+      _confirming = false;
+      rethrow;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
     final change = ref.watch(memberChangesProvider).byId(id);
     rust.JoinerInfo? info;
     for (final j in change?.joiners ?? const <rust.JoinerInfo>[]) {
       if (j.member == joiner) info = j;
     }
-    final words = info?.words;
+    final words = _shown = info?.words ?? _shown;
+    final confirmed = !_confirming && (info?.confirmedByMe ?? false);
     final actions = ref.read(memberChangeActionsProvider);
     final me = ref.watch(vaultProvider).myKeyHex;
     final mine = change?.proposer == me;
@@ -801,72 +833,68 @@ class ChangeWordsScreen extends ConsumerWidget {
         children: [
           const ChangeWatch(),
           InfoStrip(
-            info?.confirmedByMe ?? false
-                ? 'You confirmed these words'
-                : 'Waiting for their phone',
-            icon: AppIcons.user,
+            confirmed ? kWordsConfirmed : 'Waiting for their phone',
+            icon: confirmed ? AppIcons.checkCircle : AppIcons.user,
           ),
         ],
       );
     }
     return ZafeScreen(
       title: 'Safety words',
-      commits: true,
-      bottom: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ActionButton(
-            label: kReadOutAndMatch,
-            icon: AppIcons.check,
-            doneLabel: 'Confirmed',
-            afterSeen: true,
-            onPressed: () async {
-              if (!await confirmUnlock(
-                context,
-                ref,
-                reason: 'Confirm these safety words',
-                action: 'Confirm',
-              )) {
-                throw const ActionCancelled();
-              }
-              await actions.confirmWords(id, joiner, words);
-            },
-            onDone: () async {
-              if (ref.read(signerNamesProvider).nameOf(joiner) == null) {
-                await showRenameSignerSheet(
-                  context,
-                  ref,
-                  joiner,
-                  title: 'Who was that?',
-                );
-              }
-              if (context.mounted) leave();
-            },
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          AskThenActButton(
-            label: kDontMatch,
-            variant: AppButtonVariant.ghost,
-            ask: () => showCancelConfirm(
-              context,
-              title: canDismiss ? 'The words don\'t match?' : 'Don\'t approve',
-              body: canDismiss
-                  ? 'Someone else may hold the invite. This removes them, and the new signer can join again.'
-                  : mine
-                  ? 'Someone else may hold the invite. Take this change back and propose it again.'
-                  : 'Someone else may hold the invite. Tell ${memberLabel(change?.proposer ?? '', me: me, names: ref.read(signerNamesProvider))}: only they can take this change back.',
-              confirmLabel: canDismiss ? kDontMatch : 'OK',
+      commits: !confirmed,
+      bottom: confirmed
+          ? AppButton(expand: true, onPressed: leave, child: const Text('Done'))
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ActionButton(
+                  label: kReadOutAndMatch,
+                  icon: AppIcons.check,
+                  doneLabel: 'Confirmed',
+                  afterSeen: true,
+                  onPressed: () => _confirm(words),
+                  onDone: () async {
+                    if (ref.read(signerNamesProvider).nameOf(joiner) == null) {
+                      await showRenameSignerSheet(
+                        context,
+                        ref,
+                        joiner,
+                        title: 'Who was that?',
+                      );
+                    }
+                    if (context.mounted) leave();
+                  },
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                AskThenActButton(
+                  label: kDontMatch,
+                  variant: AppButtonVariant.ghost,
+                  ask: () => showCancelConfirm(
+                    context,
+                    title: canDismiss
+                        ? 'The words don\'t match?'
+                        : 'Don\'t approve',
+                    body: canDismiss
+                        ? 'Someone else may hold the invite. This removes them, and the new signer can join again.'
+                        : mine
+                        ? 'Someone else may hold the invite. Take this change back and propose it again.'
+                        : 'Someone else may hold the invite. Tell ${memberLabel(change?.proposer ?? '', me: me, names: ref.read(signerNamesProvider))}: only they can take this change back.',
+                    confirmLabel: canDismiss ? kDontMatch : 'OK',
+                  ),
+                  act: () async {
+                    if (canDismiss) await actions.dismiss(id, joiner);
+                    leave();
+                    return true;
+                  },
+                ),
+              ],
             ),
-            act: () async {
-              if (canDismiss) await actions.dismiss(id, joiner);
-              leave();
-              return true;
-            },
-          ),
-        ],
-      ),
       children: [
+        if (confirmed) ...[
+          const InfoStrip(kWordsConfirmed, icon: AppIcons.checkCircle),
+          const SizedBox(height: AppSpacing.md),
+        ],
         MustSee(
           what: words,
           child: MobileSurfaceCard(
@@ -906,14 +934,16 @@ class ChangeWordsScreen extends ConsumerWidget {
                     color: colors.text.accent,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.s),
-                Text(
-                  'Ask the new signer to read the words beside ${shortKey(me ?? '')} on their phone, on a call or in person. $kNotInThatChat',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: colors.text.secondary,
+                if (!confirmed) ...[
+                  const SizedBox(height: AppSpacing.s),
+                  Text(
+                    'Ask the new signer to read the words beside ${shortKey(me ?? '')} on their phone, on a call or in person. $kNotInThatChat',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: colors.text.secondary,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -1011,6 +1041,7 @@ class ChangeScreen extends ConsumerStatefulWidget {
 
 class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   String? _note;
+  bool _backedUp = false;
 
   @override
   void initState() {
@@ -1025,15 +1056,13 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   Future<bool> _unlock(String reason, String action) =>
       confirmUnlock(context, ref, reason: reason, action: action);
 
-  bool _backedUp = false;
-
   Future<void> _backUp() async {
     if (!_backedUp) {
       await _actions.saveNext(widget.id);
       if (!mounted) return;
       await context.push('/export');
       if (!await _actions.backedUp()) throw const ActionCancelled();
-      _backedUp = true;
+      if (mounted) setState(() => _backedUp = true);
     }
     await _actions.ready(widget.id);
   }
@@ -1060,7 +1089,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
 
   Future<void> _follow(rust.MemberChangeInfo c) async {
     if (!await followChange(context, ref, c)) {
-      if (mounted) setState(() => _note = _notYet);
+      if (mounted) setState(() => _note = kNotSwitchedYet);
       throw const ActionCancelled();
     }
     if (mounted) context.go('/home');
@@ -1222,7 +1251,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       );
     }
     final input = changeInputOf(ref, c);
-    final model = changePage(input);
+    final model = changePage(input, backedUp: _backedUp);
     final names = ref.watch(signerNamesProvider);
     final vault = ref.watch(vaultProvider);
     final me = vault.myKeyHex;

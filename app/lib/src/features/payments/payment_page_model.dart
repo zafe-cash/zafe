@@ -107,13 +107,14 @@ class PaymentPageModel {
   final List<PageButton> buttons;
 
   PaymentPageModel copyWith({
+    String? title,
     String? nextTitle,
     String? nextBody,
     PageAlert? alert,
     String? note,
     List<PageButton>? buttons,
   }) => PaymentPageModel(
-    title: title,
+    title: title ?? this.title,
     nextTitle: nextTitle ?? this.nextTitle,
     nextBody: nextBody ?? this.nextBody,
     icon: icon,
@@ -719,10 +720,11 @@ class HistoryLine {
 List<HistoryLine> paymentHistory(PaymentPageInput input) {
   final p = input.proposal;
   final lines = <HistoryLine>[
-    HistoryLine(
-      input.did(p.author, 'You proposed', 'Proposed'),
-      p.createdAt > BigInt.zero ? p.createdAt : null,
-    ),
+    if (p.author.isNotEmpty)
+      HistoryLine(
+        input.did(p.author, 'You proposed', 'Proposed'),
+        p.createdAt > BigInt.zero ? p.createdAt : null,
+      ),
   ];
   final seen = <String>{};
   for (final s in p.steps) {
@@ -765,7 +767,7 @@ List<HistoryLine> paymentHistory(PaymentPageInput input) {
   for (final a in p.approvals) {
     if (seen.add(a)) {
       lines.insert(
-        1,
+        lines.isEmpty ? 0 : 1,
         HistoryLine(input.did(a, 'You approved', 'Approved'), null),
       );
     }

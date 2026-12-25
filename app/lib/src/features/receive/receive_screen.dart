@@ -21,7 +21,9 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
 import '../payments/payment_widgets.dart' show AlertCard;
-import '../signers/change_model.dart' show changeHoldsPayments;
+import '../../core/widgets/action_button.dart';
+import '../signers/change_model.dart' show changeHoldsPayments, kSwitchLabel;
+import '../signers/change_screens.dart' show followChange, kNotSwitchedYet;
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
 
 class ReceiveScreen extends ConsumerWidget {
@@ -77,26 +79,43 @@ class ReceiveScreen extends ConsumerWidget {
     }
 
     final warned = held != null;
+    final moved = held?.stage == MemberChangeStage.done;
 
     return ZafeScreen(
       title: 'Receive',
       children: [
-        if (held case final change?)
+        if (held case final change?) ...[
           AlertCard(
-            change.stage == MemberChangeStage.done
+            moved
                 ? 'This is the old address'
                 : 'This address is being replaced',
-            body: change.lateCoinsCanFollow
+            body: moved
+                ? change.canFollow
+                      ? 'The vault has moved. Switch to see the new address.'
+                      : 'The vault has moved. The new address shows here in a few minutes.'
+                : change.lateCoinsCanFollow
                 ? 'Signers are changing. Money sent here after the move stays behind until signers move it.'
                 : 'Signers are changing. Money sent here after the move can\'t be moved.',
             onTap: () => context.push('/signers/change/${change.id}'),
           ),
+          if (change.canFollow) ...[
+            const SizedBox(height: AppSpacing.s),
+            ActionButton(
+              label: kSwitchLabel,
+              onPressed: () async {
+                if (!await followChange(context, ref, change)) {
+                  throw const UserFacingError(kNotSwitchedYet);
+                }
+              },
+            ),
+          ],
+        ],
         const SizedBox(height: AppSpacing.md),
         Center(
           child: Opacity(
             opacity: warned ? 0.35 : 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 292),
+              constraints: BoxConstraints(maxWidth: warned ? 200 : 292),
               child: AspectRatio(
                 aspectRatio: 292 / 308,
                 child: Container(

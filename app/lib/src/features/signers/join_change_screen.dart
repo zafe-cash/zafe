@@ -655,11 +655,30 @@ class _SeatCard extends StatelessWidget {
   }
 }
 
-class JoinBackupCard extends ConsumerWidget {
+class JoinBackupCard extends ConsumerStatefulWidget {
   const JoinBackupCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<JoinBackupCard> createState() => _JoinBackupCardState();
+}
+
+class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
+  bool _backedUp = false;
+
+  Future<void> _backUp() async {
+    if (!_backedUp) {
+      await context.push('/export');
+      final id = ref.read(vaultProvider).activeId;
+      if (id == null || !(await VaultSummaries.read(id)).backedUp) {
+        throw const ActionCancelled();
+      }
+      if (mounted) setState(() => _backedUp = true);
+    }
+    await ref.read(joinActionsProvider).ready();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     if (!(ref.watch(joinPendingProvider).value ?? false)) {
       return const SizedBox.shrink();
     }
@@ -670,24 +689,19 @@ class JoinBackupCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const InfoStrip(
-              'Save your backup to finish joining',
-              body: 'The signers can\'t approve before you have.',
-              icon: AppIcons.lock,
+            InfoStrip(
+              _backedUp ? 'Backup saved' : 'Save your backup to finish joining',
+              body: _backedUp
+                  ? 'Telling the signers.'
+                  : 'The signers can\'t approve before you have.',
+              icon: _backedUp ? AppIcons.checkCircle : AppIcons.lock,
             ),
             const SizedBox(height: AppSpacing.s),
             ActionButton(
-              label: 'Back up now',
+              label: _backedUp ? 'Finish' : 'Back up now',
               icon: AppIcons.lock,
               doneLabel: 'Saved',
-              onPressed: () async {
-                await context.push('/export');
-                final id = ref.read(vaultProvider).activeId;
-                if (id == null || !(await VaultSummaries.read(id)).backedUp) {
-                  throw const ActionCancelled();
-                }
-                await ref.read(joinActionsProvider).ready();
-              },
+              onPressed: _backUp,
               onDone: () {
                 if (context.mounted) context.push('/joined');
               },

@@ -26,7 +26,9 @@ import '../providers/app_notices_provider.dart';
 import '../providers/member_names_provider.dart';
 import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
+import '../providers/chain_clock_provider.dart';
 import '../providers/received_provider.dart';
+import '../providers/sent_before_provider.dart';
 import '../providers/relay_move_provider.dart';
 import '../providers/unapproved_spends_provider.dart';
 import '../providers/vault_names_provider.dart';
@@ -56,13 +58,21 @@ class DeskHome extends ConsumerWidget {
     final height = vault.balance?.height;
     final funded = (vault.balance?.totalZat ?? BigInt.zero) > BigInt.zero;
     final canSign = vault.canSign;
-    final recent = mergeActivity([
-      for (final p in proposals.items)
-        if (canSign
-            ? p.isAtTheOldAddress || !needsMyAction(p, height: height)
-            : !linkedWaiting(p, height: height))
-          p,
-    ], received.items).take(5).toList();
+    final recent = mergeActivity(
+      [
+        for (final p in proposals.items)
+          if (canSign
+              ? p.isAtTheOldAddress || !needsMyAction(p, height: height)
+              : !linkedWaiting(p, height: height))
+            p,
+      ],
+      received.items,
+      before: activityBefore(
+        ref.watch(sentBeforeProvider),
+        proposals.items,
+        clock: ref.watch(chainClockProvider),
+      ),
+    ).take(5).toList();
     return DeskPage(
       padding: const EdgeInsets.fromLTRB(40, 54, 40, 120),
       child: Column(

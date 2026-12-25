@@ -80,6 +80,12 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       the periodic background check (`vault_watch.dart`). The background send was not tried on a device.
 - [x] The app opens with what the phone last saw while it syncs, and keeps it offline with its time
       (2026-12-24, `payments::last_seen`, `last_seen_provider.dart`).
+- [x] Emulator run 2 (2026-12-25), its 11 findings: Activity and Home keep what was sent, cancelled and moved
+      before a change of signers (`sent_before_member_changes`, `sent_before_provider.dart`), safety words stay
+      while they are confirmed, and a copied backup ends with **Done**.
+- [ ] After a change of signers, earlier payments that never reached the chain (declined, expired) have no row,
+      and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
+- [ ] Receive on a computer doesn't warn that the address was replaced; the phone does.
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
       phone, approve, a payment over the limit waits, cancel it (the old way, with two
       approvals). Not run: the send at the end of the delay on a

@@ -14,7 +14,7 @@ extension _DeskExport on _ExportScreenState {
     }
     if (where == null) throw const ActionCancelled();
     await _saved();
-    if (mounted) context.go('/home');
+    if (mounted) _leave();
   }
 
   Widget _desk() {
@@ -35,6 +35,7 @@ extension _DeskExport on _ExportScreenState {
             DeskActionButton(
               alignStart: true,
               label: 'Save backup file',
+              kind: _isKept ? DeskButtonKind.secondary : DeskButtonKind.primary,
               large: true,
               onPressed: _deskSave,
             ),
@@ -49,6 +50,13 @@ extension _DeskExport on _ExportScreenState {
           ],
         ),
         if (_textCopiedAt != null) ClipboardCountdown(copiedAt: _textCopiedAt!),
+        if (_isKept) ...[
+          const SizedBox(height: 18),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: DeskButton(label: 'Done', large: true, onPressed: _leave),
+          ),
+        ],
       ];
     } else if (_showWords) {
       step = 0;
@@ -134,7 +142,7 @@ extension _DeskExport on _ExportScreenState {
     return DeskSplit(
       art: 'backup_seal',
       artAlignment: const Alignment(-0.5, 0),
-      onBack: () => context.pop(),
+      onBack: _back,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

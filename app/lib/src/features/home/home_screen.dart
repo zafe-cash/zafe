@@ -39,6 +39,7 @@ import 'unapproved_spend.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/quiet_changes_provider.dart';
 import '../../providers/received_provider.dart';
+import '../../providers/sent_before_provider.dart';
 import '../../providers/tor_provider.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../core/formatting/chain_day.dart';
@@ -462,7 +463,10 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      for (final late in changes.lateHere)
+                      for (final late in lateWithoutMove(
+                        changes.lateHere,
+                        proposals.items,
+                      ))
                         if (late.isStuck) ...[
                           AlertCard(lateTitle(late), body: lateBody(late)),
                           const SizedBox(height: AppSpacing.md),
@@ -580,6 +584,7 @@ class HomeView extends ConsumerWidget {
                         _Payments(
                           proposals: proposals,
                           received: ref.watch(receivedProvider),
+                          before: ref.watch(sentBeforeProvider),
                           hideAmounts: hide,
                           clock: clock,
                           policy: policy,
@@ -657,6 +662,7 @@ class _Payments extends StatelessWidget {
   const _Payments({
     required this.proposals,
     required this.received,
+    required this.before,
     required this.hideAmounts,
     this.clock,
     this.policy,
@@ -671,6 +677,7 @@ class _Payments extends StatelessWidget {
   final PolicyInfo? policy;
   final ProposalsState proposals;
   final ReceivedState received;
+  final SentBeforeState before;
   final bool hideAmounts;
   final ChainClock? clock;
 
@@ -682,10 +689,14 @@ class _Payments extends StatelessWidget {
     final items = withChanges(
       past: past,
       withLapsed(
-        mergeActivity([
-          for (final p in proposals.items)
-            if (inRecent(p, clock)) p,
-        ], received.items),
+        mergeActivity(
+          [
+            for (final p in proposals.items)
+              if (inRecent(p, clock)) p,
+          ],
+          received.items,
+          before: activityBefore(before, proposals.items, clock: clock),
+        ),
         policy,
       ),
       changes,

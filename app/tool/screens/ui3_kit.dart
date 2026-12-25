@@ -22,6 +22,7 @@ import 'package:zafe/src/providers/other_vaults_waiting_provider.dart';
 import 'package:zafe/src/providers/privacy_mode_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
@@ -190,6 +191,17 @@ class FakeReceived extends ReceivedNotifier {
   ReceivedState build() => ReceivedState(items: items, loaded: true);
 }
 
+class FakeSentBefore extends SentBeforeNotifier {
+  FakeSentBefore(this.before);
+  final rust.SentBefore before;
+
+  @override
+  SentBeforeState build() => SentBeforeState.of(before);
+
+  @override
+  Future<void> refresh() async {}
+}
+
 class FakePrivacy extends PrivacyModeNotifier {
   @override
   bool build() => false;
@@ -265,12 +277,14 @@ List<Override> baseOverrides({
   List<rust.ProposalInfo> items = const [],
   Set<String> backedUp = const {me, maya, ravi},
   bool waits = false,
+  rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
 }) => [
   vaultProvider.overrideWith(() => FakeVault(vault)),
   proposalsProvider.overrideWith(
     () => FakeProposals(items, backedUp: backedUp),
   ),
   receivedProvider.overrideWith(() => FakeReceived(received)),
+  sentBeforeProvider.overrideWith(() => FakeSentBefore(before)),
   privacyModeProvider.overrideWith(FakePrivacy.new),
   signerNamesProvider.overrideWithValue(names),
   endpointsProvider.overrideWith(FakeEndpoints.new),

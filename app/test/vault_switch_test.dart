@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/my_name.dart';
 import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/providers/chain_clock_provider.dart';
 import 'package:zafe/src/providers/vault_reads.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -20,6 +21,8 @@ import 'package:zafe/src/features/backup/backup_prompt_screen.dart'
     show backupStatusProvider;
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/link/link_records.dart';
+import 'package:zafe/src/features/proposals/activity_screen.dart';
+import 'package:zafe/src/features/proposals/past_words.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/device_lock_provider.dart';
@@ -31,6 +34,7 @@ import 'package:zafe/src/providers/policy_provider.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/received_provider.dart';
 import 'package:zafe/src/providers/relay_move_provider.dart';
+import 'package:zafe/src/providers/sent_before_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
@@ -47,6 +51,57 @@ import 'package:zafe/src/rust/frb_generated.dart';
 
 import 'support/fakes.dart';
 import 'support/payments.dart';
+
+rust.SentBefore sentBefore(int n) => n == 1
+    ? const rust.SentBefore(payments: [], unlogged: [])
+    : rust.SentBefore(
+        payments: [
+          for (final (kind, p) in [
+            (rust.PastKind.paid, pay('p$n', stage: rust.ProposalStage.sent)),
+            (
+              rust.PastKind.movedToNewSigners,
+              pay(
+                'move',
+                stage: rust.ProposalStage.sent,
+                payments: const [],
+                settled: DateTime(2026, 12, 21, 9),
+              ),
+            ),
+            (
+              rust.PastKind.cancelled,
+              pay(
+                'stopped',
+                amount: 7,
+                memo: 'Venue deposit',
+                stage: rust.ProposalStage.cancelled,
+                canceller: maya,
+                settled: DateTime(2026, 12, 20, 9),
+              ),
+            ),
+            (
+              rust.PastKind.paid,
+              pay(
+                'paid',
+                amount: 11,
+                memo: 'Audit',
+                stage: rust.ProposalStage.sent,
+                settled: DateTime(2026, 12, 18, 9),
+              ),
+            ),
+          ])
+            rust.PastPayment(kind: kind, proposal: p, feeZat: zat(0.0001)),
+        ],
+        unlogged: [
+          rust.UnloggedSpend(
+            txid: 'gone',
+            leftZat: zat(3),
+            minedHeight: heightAt(DateTime(2026, 12, 19, 9)),
+            blockTimeSecs: 0,
+            confirmations: 9,
+            isUnapproved: false,
+          ),
+        ],
+      );
 
 class _Api extends FakeApi {
   final held = <int, Completer<void>>{};
@@ -214,6 +269,12 @@ class _Api extends FakeApi {
   }) => _of(source.bytes, (_) => const []);
 
   @override
+  Future<rust.SentBefore> crateApiVaultOpsSentBeforeMemberChanges({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(source.bytes, sentBefore);
+
+  @override
   Future<int> crateApiVaultChainTip({required String lightwalletdUrl}) async =>
       tipHeight;
 
@@ -234,6 +295,7 @@ class _Api extends FakeApi {
             pay('p1', stage: rust.ProposalStage.cancelling, canceller: me),
           ],
           received: const [],
+          sentBefore: sentBefore(2),
           policy: rust.PolicyInfo(
             height: tipHeight,
             countedZat: BigInt.zero,
@@ -475,7 +537,7 @@ void main() {
         mapEquals(shown(c), wanted) &&
         (api.held.isNotEmpty ||
             following == 0 && !c.read(vaultProvider).syncing);
-    for (var i = 0; i < 200 && !isThere(); i++) {
+    for (var i = 0; i < 1000 && !isThere(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     await pumpEventQueue(times: 50);
@@ -483,7 +545,7 @@ void main() {
   }
 
   Future<void> settled(bool Function() isDone) async {
-    for (var i = 0; i < 200 && !isDone(); i++) {
+    for (var i = 0; i < 1000 && !isDone(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     await pumpEventQueue(times: 50);
@@ -525,6 +587,7 @@ void main() {
       policyProvider,
       backupStatusProvider,
       vaultAddressProvider,
+      sentBeforeProvider,
     ]) {
       container.listen<Object?>(watched, (_, _) {});
     }
@@ -533,6 +596,10 @@ void main() {
     await until(container, about(1));
     return container;
   }
+
+  List<String?> before(ProviderContainer c) => [
+    for (final p in c.read(sentBeforeProvider).payments) p.proposal.id,
+  ];
 
   final nothing = {for (final k in about(1).keys) k: null};
 
@@ -785,6 +852,76 @@ void main() {
     expect(shownText(tester), isNot(contains('Waits until')));
     expect(propose().onPressed, isNotNull);
     await tester.runAsync(() => until(c, about(2)));
+  });
+
+  for (final (name, screen, day) in [
+    ('Activity', const ActivityScreen(), DateTime(2026, 12, 18)),
+    ('Home', const HomeScreen(), DateTime(2026, 12, 21)),
+  ]) {
+    testWidgets('$name keeps what was sent before a change of signers', (
+      tester,
+    ) async {
+      final c = (await tester.runAsync(
+        () => open(
+          overrides: [
+            zecPriceProvider.overrideWith(FakePrice.new),
+            appUpdateProvider.overrideWith(FakeUpdate.new),
+            notificationsEnabledProvider.overrideWith((ref) async => true),
+            hasScreenLockProvider.overrideWith((ref) async => true),
+          ],
+        ),
+      ))!;
+      await show(tester, c, screen);
+      await settle(tester);
+      expect(shownText(tester), isNot(contains('Moved to a new address')));
+      await tester.runAsync(() {
+        unawaited(follow(c));
+        return pumpEventQueue(times: 100);
+      });
+      for (
+        var i = 0;
+        i < 100 &&
+            (following > 0 ||
+                before(c).isEmpty ||
+                c.read(chainClockProvider) == null);
+        i++
+      ) {
+        await settle(tester);
+      }
+      await settle(tester);
+      final text = shownText(tester);
+      final rows = [
+        'Q1 grants',
+        'Moved to a new address',
+        if (day.day < 21) ...['Venue deposit', kBeforeSignerChange, 'Audit'],
+      ];
+      for (final row in rows) {
+        expect(row.allMatches(text), hasLength(1), reason: row);
+      }
+      expect(
+        rows.map(text.indexOf).toList(),
+        orderedEquals(rows.map(text.indexOf).toList()..sort()),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 1));
+    });
+  }
+
+  test('late answers and lost lines keep the earlier payments right', () async {
+    final c = await open();
+    final gate = api.held[1] = Completer();
+    unawaited(c.read(sentBeforeProvider.notifier).refresh());
+    await pumpEventQueue(times: 50);
+    unawaited(follow(c));
+    await pumpEventQueue(times: 50);
+    api.held.clear();
+    gate.complete();
+    await until(c, about(2));
+    await settled(() => before(c).isNotEmpty);
+    expect(before(c), ['p2', 'move', 'stopped', 'paid']);
+    api.offline.add(2);
+    await c.read(sentBeforeProvider.notifier).refresh();
+    expect(before(c), hasLength(4));
   });
 
   testWidgets('Home watches the new vault by itself', (tester) async {

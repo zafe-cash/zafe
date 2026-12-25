@@ -20,6 +20,7 @@ import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/payment_sounds_provider.dart';
 import '../../providers/proposals_provider.dart';
+import '../../providers/sent_before_provider.dart';
 import '../../providers/tx_chain_facts_provider.dart';
 import '../receipt/receipt.dart';
 import '../../core/security/unlock_gate.dart';
@@ -38,6 +39,7 @@ import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
 import 'package:flutter/services.dart';
 import '../signers/change_model.dart' show changeHoldsPayments;
+import 'past_words.dart';
 import 'proposal_status.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desk_home.dart' show linkedAside;
@@ -231,14 +233,17 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final proposals = ref.watch(proposalsProvider);
-    final p = proposals.byId(widget.id);
+    final now = proposals.byId(widget.id);
+    final before = ref.watch(sentBeforeProvider);
+    final past = now == null ? before.byId(widget.id) : null;
+    final p = now ?? past?.proposal;
     final me = vault.myKeyHex;
     final height = vault.balance?.height;
 
-    if (isDesktopPlatform) return _desk(p, proposals, vault, me, height);
+    if (isDesktopPlatform) return _desk(p, past, proposals, vault, me, height);
 
     if (p == null) {
-      if (proposals.loaded) return const _NotHere();
+      if (proposals.loaded && before.loaded) return const _NotHere();
       return ZafeScreen(
         title: 'Payment',
         children: [
@@ -380,9 +385,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       );
     }
 
-    final first = paymentPage(input());
+    final first = pastPage(paymentPage(input()), past?.kind);
     final again = first.buttons.any((b) => b.act == PageAct.proposeAgain);
-    final model = again && p.stage != rust.ProposalStage.cancelling
+    final model =
+        again && past == null && p.stage != rust.ProposalStage.cancelling
         ? paymentPage(input(quote: ref.watch(proposeAgainProvider(p.id)).value))
         : first;
     final actions = _actions(p, model, send: send);
@@ -407,6 +413,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           PaymentPageBody(
             input: input(),
             model: model,
+            past: past,
             send: send,
             asks: asks,
             onAlert: model.alert?.opens == null
@@ -713,6 +720,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
 extension on _ProposalScreenState {
   Widget _desk(
     rust.ProposalInfo? p,
+    rust.PastPayment? past,
     ProposalsState proposals,
     VaultState vault,
     String? me,
@@ -756,7 +764,9 @@ extension on _ProposalScreenState {
             !proposalExpired(p, height);
     final linked = !vault.canSign;
     final aside = linked ? linkedAside(p) : null;
-    final (note, actions, warn) = linked
+    final (note, actions, warn) = past != null
+        ? (pastNote(past), const <Widget>[], false)
+        : linked
         ? (
             proposalExpired(p, height)
                 ? 'This payment expired before it was sent. Nothing left the vault.'
@@ -799,7 +809,8 @@ extension on _ProposalScreenState {
                 me: me,
                 names: ref.watch(signerNamesProvider),
                 height: height,
-                checkLive: !linked,
+                checkLive: !linked && past == null,
+                past: past,
               ),
             ),
           ),

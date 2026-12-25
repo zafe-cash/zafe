@@ -22,6 +22,7 @@ import '../../providers/privacy_mode_provider.dart';
 import '../../providers/endpoints_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/received_provider.dart';
+import '../../providers/sent_before_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../onboarding/onboarding_art.dart';
@@ -141,6 +142,11 @@ class ActivityScreen extends ConsumerWidget {
                 if (inRecent(p, clock)) p,
             ],
             received.items,
+            before: activityBefore(
+              ref.watch(sentBeforeProvider),
+              proposals.items,
+              clock: clock,
+            ),
             moves: [
               for (final m in proposals.relayMoves)
                 RelayMovedActivity(vaultName: vaultName, record: m),

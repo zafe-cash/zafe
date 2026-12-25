@@ -2,11 +2,14 @@ import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
+import '../../core/privacy/amount_display.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
+import '../../rust/api/members.dart' show LateCoinsInfo;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_page_model.dart';
 import '../policy/policy_words.dart';
+import '../proposals/proposal_status.dart' show blocksIn;
 
 class ProgressItem {
   const ProgressItem({
@@ -337,6 +340,32 @@ String recentDetail(rust.ProposalInfo p) {
     if (at != null) momentOfSeconds(at),
   ].join(hasMessage ? ' · ' : '\n');
 }
+
+String heldUntil(rust.StillHeld held, ChainClock clock, {required bool hide}) =>
+    '${amountWithTicker(ZecAmount.fromZatoshi(held.amountZat).receipt.amountText, hide: hide)}, '
+    'back in ${blocksIn(clock.height, held.untilHeight)}';
+
+bool _bringsHome(rust.ProposalInfo p, LateCoinsInfo late) =>
+    p.id == late.movePayment ||
+    late.movePayment == null &&
+        p.payments.isEmpty &&
+        !p.isAtTheOldAddress &&
+        p.holdsZat == late.amountZat &&
+        switch (p.stage) {
+          rust.ProposalStage.open ||
+          rust.ProposalStage.waiting ||
+          rust.ProposalStage.approved ||
+          rust.ProposalStage.sending => true,
+          _ => false,
+        };
+
+List<LateCoinsInfo> lateWithoutMove(
+  List<LateCoinsInfo> late,
+  List<rust.ProposalInfo> proposals,
+) => [
+  for (final l in late)
+    if (!proposals.any((p) => _bringsHome(p, l))) l,
+];
 
 bool inRecent(rust.ProposalInfo p, ChainClock? clock) {
   if (p.isAtTheOldAddress && p.stage == rust.ProposalStage.open) return true;

@@ -21,6 +21,7 @@ import '../../core/widgets/clipboard_countdown.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile_text_field.dart';
 import '../../providers/proposals_provider.dart';
+import '../payments/payment_widgets.dart' show showCancelConfirm;
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../core/widgets/line_icon.dart';
@@ -45,7 +46,8 @@ const kKeepApart =
     'Keep the file and the words in different places. Anyone with both can sign for you.';
 
 class ExportScreen extends ConsumerStatefulWidget {
-  const ExportScreen({super.key});
+  const ExportScreen({super.key, this.thenHome = false});
+  final bool thenHome;
 
   @override
   ConsumerState<ExportScreen> createState() => _ExportScreenState();
@@ -71,6 +73,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   bool _showWords = true;
   rust.ExportedBackup? _done;
+  bool _isKept = false;
   DateTime? _wordsCopiedAt;
   DateTime? _textCopiedAt;
 
@@ -138,8 +141,39 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       backedUp: true,
     );
     ref.invalidate(backupStatusProvider);
+    if (mounted) setState(() => _isKept = true);
     unawaited(ref.read(proposalsProvider.notifier).refreshFresh());
   }
+
+  void _leave() {
+    if (!widget.thenHome && context.canPop()) return context.pop();
+    context.go('/home');
+  }
+
+  Future<void> _back() async {
+    if (_done != null && !_isKept) {
+      final leaves = await showCancelConfirm(
+        context,
+        title: 'Leave without the file?',
+        body:
+            'The 12 words open nothing without it. You\'d start again with new words.',
+        confirmLabel: 'Leave',
+        keepLabel: 'Stay',
+      );
+      if (!leaves || !mounted) return;
+      return context.pop();
+    }
+    if (_isKept) return _leave();
+    context.pop();
+  }
+
+  Widget _guarded(Widget child) => PopScope(
+    canPop: _done == null || (_isKept && !widget.thenHome),
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) unawaited(_back());
+    },
+    child: child,
+  );
 
   Future<void> _shareFile() async {
     final backup = _done!;
@@ -151,7 +185,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     );
     if (result.status != ShareResultStatus.dismissed) {
       await _saved();
-      if (mounted) context.go('/home');
+      if (mounted) _leave();
     }
     try {
       await file.delete();
@@ -168,12 +202,23 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (isDesktopPlatform) return _desk();
+    return _guarded(isDesktopPlatform ? _desk() : _phone(context));
+  }
+
+  Widget _phone(BuildContext context) {
     final colors = context.colors;
     final name = ref.watch(activeVaultNameProvider) ?? 'this vault';
     if (_done != null) {
       return ZafeScreen(
         title: 'Backup ready',
+        onBack: _back,
+        bottom: _isKept
+            ? AppButton(
+                expand: true,
+                onPressed: _leave,
+                child: const Text('Done'),
+              )
+            : null,
         children: [
           _Note(
             icon: AppIcons.checkCircle,
@@ -186,6 +231,9 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           const SizedBox(height: AppSpacing.md),
           AppButton(
             expand: true,
+            variant: _isKept
+                ? AppButtonVariant.secondary
+                : AppButtonVariant.primary,
             leading: const AppIcon(AppIcons.share, size: 20),
             onPressed: _shareFile,
             child: const Text('Save or share the file'),

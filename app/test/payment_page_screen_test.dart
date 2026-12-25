@@ -1,10 +1,13 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/proposals/left_screen.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
+import '../tool/screens/ui3_kit.dart' show loadFonts;
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
@@ -527,4 +530,138 @@ void main() {
     expect(field.controller!.text, isNot(contains('80')));
     expect(find.text('Share'), findsOneWidget);
   });
+
+  testWidgets('a long fact on a payment is shown whole on a phone', (
+    tester,
+  ) async {
+    await tester.runAsync(loadFonts);
+    await _open(
+      tester,
+      pay(
+        'a1',
+        approvals: [maya, me],
+        stage: rust.ProposalStage.cancelling,
+        canceller: me,
+        holds: 80.99958,
+      ),
+      review: reviewOk(),
+      size: const Size(360, 2400),
+    );
+    await settleTaps(tester);
+    final value = find.textContaining('back when the cancel is through');
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: value, matching: find.byType(RichText)),
+    );
+    expect(paragraph.didExceedMaxLines, isFalse);
+  });
+
+  Future<void> openPast(WidgetTester tester, String at) => pumpRoute(
+    tester,
+    location: at,
+    size: const Size(600, 2400),
+    routes: {
+      ..._routes(),
+      '/left/:txid': (s) => LeftScreen(txid: s.pathParameters['txid']!),
+    },
+    overrides: vaultOverrides(
+      items: const [],
+      calls: [],
+      before: rust.SentBefore(
+        payments: [
+          for (final (kind, p) in [
+            (
+              rust.PastKind.paid,
+              pay(
+                'paid',
+                stage: rust.ProposalStage.sent,
+                approvals: [maya, ravi],
+                settled: proposedAt,
+                txid: 'paid',
+              ),
+            ),
+            (
+              rust.PastKind.movedToNewSigners,
+              pay(
+                'move',
+                stage: rust.ProposalStage.sent,
+                payments: const [],
+                settled: proposedAt,
+                txid: 'move',
+              ),
+            ),
+          ])
+            rust.PastPayment(kind: kind, proposal: p, feeZat: zat(0.0002)),
+        ],
+        unlogged: [
+          rust.UnloggedSpend(
+            txid: 'gone',
+            leftZat: zat(3),
+            minedHeight: tipHeight - 8,
+            blockTimeSecs: 0,
+            confirmations: 9,
+            isUnapproved: false,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  testWidgets('a payment from before a change of signers opens whole', (
+    tester,
+  ) async {
+    await openPast(tester, '/proposal/paid');
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('80'));
+    expect(shown, contains('Q1 grants'));
+    expect(shown, contains('Maya'));
+    expect(shown, contains('Ravi'));
+    expect(shown, contains('0.0002'));
+    expect(shown, contains('Tx ID'));
+    expect(find.text('Share receipt'), findsOneWidget);
+    expect(find.text('Cancel payment'), findsNothing);
+  });
+
+  testWidgets('the vault\'s own move says the money stayed', (tester) async {
+    await openPast(tester, '/proposal/move');
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('Moved to a new address'));
+    expect(shown, contains('Only the network fee left.'));
+    expect(shown, contains('0.0002'));
+    expect(shown, isNot(contains('cancelled payment')));
+    expect(find.text('Share receipt'), findsNothing);
+  });
+
+  testWidgets('money that left without a record says what is known', (
+    tester,
+  ) async {
+    await openPast(tester, '/left/gone');
+    await settleTaps(tester);
+    final shown = shownText(tester);
+    expect(shown, contains('Before a signer change'));
+    expect(shown, contains('aren\'t on this phone'));
+    expect(shown, contains('${tipHeight - 8}'));
+  });
+
+  for (final (left, text) in [(31, '13 minutes'), (1, '1 minute'), (0, null)]) {
+    testWidgets('after a cancel, held money says when it is back: $left', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        withHeld(
+          pay('a1', stage: rust.ProposalStage.cancelled, canceller: me),
+          rust.StillHeld(amountZat: zat(5), untilHeight: tipHeight + left),
+        ),
+      );
+      final shown = shownText(tester);
+      if (text == null) {
+        expect(shown, isNot(contains('Held with it')));
+      } else {
+        expect(shown, contains('Held with it'));
+        expect(shown, matches(RegExp('5(\\.00)? \\w+, back in about $text')));
+      }
+    });
+  }
 }
