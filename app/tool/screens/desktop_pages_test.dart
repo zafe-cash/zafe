@@ -107,6 +107,7 @@ class _Privacy extends PrivacyModeNotifier {
 void main() {
   testWidgets('render desktop onboarding and detail pages', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    debugDisableShadows = false;
     RustLib.initMock(api: _Api());
     await tester.runAsync(loadDesktopFonts);
     final out = Directory(
@@ -199,6 +200,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     FlutterError.onError = previous;
     debugDefaultTargetPlatformOverride = null;
+    debugDisableShadows = true;
     expect(problems, isEmpty, reason: problems.join('\n'));
   });
 }

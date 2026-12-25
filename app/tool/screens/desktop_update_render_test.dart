@@ -30,6 +30,8 @@ import 'package:zafe/src/rust/frb_generated.dart';
 import 'package:zafe/src/services/desktop_update.dart';
 import 'package:zafe/src/services/relaunch_guard.dart';
 
+import '../../test/support/fakes.dart' show emptyPreferences;
+import '../../test/support/payments.dart' show maya, ravi;
 import '../../test/support/update_ops.dart';
 import 'desktop_render_test.dart' show loadDesktopFonts;
 import 'desktop_cases.dart' show previewSizes;
@@ -54,7 +56,7 @@ class _State extends VaultState {
     name: 'Ops fund',
     network: 'test',
     threshold: 2,
-    members: [_me],
+    members: [_me, maya, ravi],
     birthdayHeight: 2,
   );
 
@@ -189,6 +191,8 @@ final _cases = <String, _Case>{
 void main() {
   testWidgets('render the update line and the Settings row', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    debugDisableShadows = false;
+    emptyPreferences();
     RustLib.initMock(api: _Api());
     await tester.runAsync(loadDesktopFonts);
     final out = Directory(
@@ -309,6 +313,7 @@ void main() {
     } finally {
       FlutterError.onError = previous;
       debugDefaultTargetPlatformOverride = null;
+      debugDisableShadows = true;
     }
     expect(problems, isEmpty, reason: problems.join('\n'));
   });

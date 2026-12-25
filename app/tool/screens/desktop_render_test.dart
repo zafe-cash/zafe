@@ -148,6 +148,7 @@ Future<void> shoot(
 void main() {
   testWidgets('render desktop screens', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    debugDisableShadows = false;
     await tester.runAsync(loadDesktopFonts);
     final out = Directory(
       Platform.environment['DESKTOP_PREVIEW_OUT'] ?? 'build/desktop_preview',
@@ -246,5 +247,6 @@ void main() {
     }
     await renderDesktopCases(tester, out, want);
     debugDefaultTargetPlatformOverride = null;
+    debugDisableShadows = true;
   });
 }

@@ -429,6 +429,7 @@ class _Changes extends MemberChangesNotifier {
 void main() {
   testWidgets('linked computer: frames 30 to 34 and view mode', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    debugDisableShadows = false;
     mockBridge();
     emptyPreferences();
     await tester.runAsync(loadDesktopFonts);
@@ -792,6 +793,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     FlutterError.onError = previous;
     debugDefaultTargetPlatformOverride = null;
+    debugDisableShadows = true;
     expect(problems, isEmpty, reason: problems.join('\n'));
   });
 }
