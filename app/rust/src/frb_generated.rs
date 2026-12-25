@@ -37,7 +37,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1408517415;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 435387762;
 
 // Section: executor
 
@@ -4442,6 +4442,43 @@ fn wire__crate__api__vault_ops__sent_before_member_changes_impl(
         },
     )
 }
+fn wire__crate__api__vault_ops__set_aside_transactions_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_aside_transactions",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_source = <crate::api::vault_ops::VaultSource>::sse_decode(&mut deserializer);
+            let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::error::ZafeError>((move || {
+                    let output_ok = crate::api::vault_ops::set_aside_transactions(
+                        api_source,
+                        api_lightwalletd_url,
+                    )?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__vault_log__set_my_name_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -6311,6 +6348,20 @@ impl SseDecode for Vec<crate::api::payments::ScannedPayment> {
     }
 }
 
+impl SseDecode for Vec<crate::api::vault_ops::SetAsideInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = vec![];
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::vault_ops::SetAsideInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::names::SignerName> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7375,6 +7426,33 @@ impl SseDecode for crate::api::vault_ops::SentBefore {
     }
 }
 
+impl SseDecode for crate::api::vault_ops::SetAsideInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_height = <u32>::sse_decode(deserializer);
+        let mut var_txId = <Option<String>>::sse_decode(deserializer);
+        let mut var_reason = <crate::api::vault_ops::SetAsideReason>::sse_decode(deserializer);
+        return crate::api::vault_ops::SetAsideInfo {
+            height: var_height,
+            tx_id: var_txId,
+            reason: var_reason,
+        };
+    }
+}
+
+impl SseDecode for crate::api::vault_ops::SetAsideReason {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::vault_ops::SetAsideReason::Unreadable,
+            1 => crate::api::vault_ops::SetAsideReason::NotForThisVault,
+            2 => crate::api::vault_ops::SetAsideReason::ShownTooEarly,
+            _ => unreachable!("Invalid variant for SetAsideReason: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::vault::SetupProgress {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8116,43 +8194,49 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        123 => wire__crate__api__vault_log__set_my_name_impl(port, ptr, rust_vec_len, data_len),
-        125 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__update__start_installer_impl(port, ptr, rust_vec_len, data_len),
-        127 => {
+        123 => wire__crate__api__vault_ops__set_aside_transactions_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        124 => wire__crate__api__vault_log__set_my_name_impl(port, ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__vault__setup_step_impl(port, ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__update__start_installer_impl(port, ptr, rust_vec_len, data_len),
+        128 => {
             wire__crate__api__relay_move__start_relay_move_impl(port, ptr, rust_vec_len, data_len)
         }
-        130 => wire__crate__api__members__take_back_member_change_impl(
+        131 => wire__crate__api__members__take_back_member_change_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        132 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
-        136 => wire__crate__api__vault_ops__tx_chain_facts_impl(port, ptr, rust_vec_len, data_len),
-        137 => wire__crate__api__vault_ops__unapproved_spend_details_impl(
+        133 => wire__crate__api__tor__tor_enable_impl(port, ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__vault_ops__tx_chain_facts_impl(port, ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__vault_ops__unapproved_spend_details_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        138 => {
+        139 => {
             wire__crate__api__vault_ops__unapproved_spends_impl(port, ptr, rust_vec_len, data_len)
         }
-        139 => wire__crate__api__link__unlink_computer_impl(port, ptr, rust_vec_len, data_len),
-        140 => {
+        140 => wire__crate__api__link__unlink_computer_impl(port, ptr, rust_vec_len, data_len),
+        141 => {
             wire__crate__api__linked__unlink_this_computer_impl(port, ptr, rust_vec_len, data_len)
         }
-        141 => {
+        142 => {
             wire__crate__api__update__update_checks_enabled_impl(port, ptr, rust_vec_len, data_len)
         }
-        142 => wire__crate__api__vault_ops__vault_address_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__vault_ops__vault_balance_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__vault_ops__vault_contact_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__vault_ops__vault_policy_impl(port, ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__linked__watch_linked_vault_impl(port, ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__api__vault_ops__vault_address_impl(port, ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__vault_ops__vault_balance_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__vault_ops__vault_contact_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__vault_ops__vault_policy_impl(port, ptr, rust_vec_len, data_len),
+        151 => wire__crate__api__linked__watch_linked_vault_impl(port, ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__watch__watch_vault_impl(port, ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__price__zec_usd_price_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -8201,19 +8285,19 @@ fn pde_ffi_dispatcher_sync_impl(
         93 => wire__crate__api__payments__parse_zec_impl(ptr, rust_vec_len, data_len),
         94 => wire__crate__api__payments__payment_request_uri_impl(ptr, rust_vec_len, data_len),
         105 => wire__crate__api__members__read_join_invite_impl(ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
-        128 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
-        129 => {
+        125 => wire__crate__api__vault__set_vault_create_token_impl(ptr, rust_vec_len, data_len),
+        129 => wire__crate__api__watch__stop_vault_watch_impl(ptr, rust_vec_len, data_len),
+        130 => {
             wire__crate__api__backup__suggest_backup_passphrase_impl(ptr, rust_vec_len, data_len)
         }
-        131 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
-        133 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
-        134 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
-        135 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__vault__vault_sizes_impl(ptr, rust_vec_len, data_len),
-        149 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
+        132 => wire__crate__api__tor__tor_disable_impl(ptr, rust_vec_len, data_len),
+        134 => wire__crate__api__tor__tor_request_impl(ptr, rust_vec_len, data_len),
+        135 => wire__crate__api__tor__tor_set_dormant_impl(ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__tor__tor_state_impl(ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__vault__vault_relay_settings_impl(ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__vault__vault_relay_status_impl(ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__vault__vault_sizes_impl(ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__vault__vault_summary_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -9900,6 +9984,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::SentBefore>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::SetAsideInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.height.into_into_dart().into_dart(),
+            self.tx_id.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::SetAsideInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::SetAsideInfo>
+    for crate::api::vault_ops::SetAsideInfo
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::SetAsideInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::SetAsideReason {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Unreadable => 0.into_dart(),
+            Self::NotForThisVault => 1.into_dart(),
+            Self::ShownTooEarly => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::SetAsideReason
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::SetAsideReason>
+    for crate::api::vault_ops::SetAsideReason
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::SetAsideReason {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::vault::SetupProgress {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -11165,6 +11293,16 @@ impl SseEncode for Vec<crate::api::payments::ScannedPayment> {
     }
 }
 
+impl SseEncode for Vec<crate::api::vault_ops::SetAsideInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::vault_ops::SetAsideInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::names::SignerName> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -11955,6 +12093,32 @@ impl SseEncode for crate::api::vault_ops::SentBefore {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::vault_ops::PastPayment>>::sse_encode(self.payments, serializer);
         <Vec<crate::api::vault_ops::UnloggedSpend>>::sse_encode(self.unlogged, serializer);
+    }
+}
+
+impl SseEncode for crate::api::vault_ops::SetAsideInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.height, serializer);
+        <Option<String>>::sse_encode(self.tx_id, serializer);
+        <crate::api::vault_ops::SetAsideReason>::sse_encode(self.reason, serializer);
+    }
+}
+
+impl SseEncode for crate::api::vault_ops::SetAsideReason {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::vault_ops::SetAsideReason::Unreadable => 0,
+                crate::api::vault_ops::SetAsideReason::NotForThisVault => 1,
+                crate::api::vault_ops::SetAsideReason::ShownTooEarly => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

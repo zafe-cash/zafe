@@ -1530,13 +1530,15 @@ impl VaultState {
         let slices: Vec<&[u8]> = pczts.iter().map(Vec::as_slice).collect();
         let approvals = self.read_signed(index, own_key, &formed.vault_hash, &slices, signed)?;
         let ids: Vec<TxId> = approvals.iter().map(|approval| approval.payment).collect();
+        let is_a_move = |known: &LoggedPayment| matches!(known.purpose, Purpose::Move { .. });
         let repeats = ids
             .iter()
             .enumerate()
             .any(|(position, id)| ids[..position].contains(id))
             || ids.iter().any(|id| {
                 self.payments.get(id.as_ref()).is_some_and(|known| {
-                    known.purpose != Purpose::Move { change } || known.vault != self.vault
+                    let is_another = known.purpose != Purpose::Move { change };
+                    known.vault != self.vault || (is_a_move(known) && is_another)
                 })
             });
         let set = moves_id(&change, &ids);
@@ -1583,7 +1585,8 @@ impl VaultState {
         let mut payments = Vec::new();
         let mut shared = Vec::new();
         for (pczt, approval) in pczts.into_iter().zip(approvals) {
-            if self.payments.contains_key(approval.payment.as_ref()) {
+            let known = self.payments.get(approval.payment.as_ref());
+            if known.is_some_and(|known| is_a_move(known)) {
                 shared.push(approval);
                 continue;
             }
@@ -1804,7 +1807,12 @@ impl VaultState {
         };
 
         let id = *live.id.as_ref();
-        if self.payments.contains_key(&id) {
+        let goes_home = !matches!(purpose, Purpose::Pay(_)) && live.outflow == 0 && !live.waits;
+        let is_in_use = self.payments.get(&id).is_some_and(|known| {
+            let is_free_again = known.taken_back || matches!(known.purpose, Purpose::Pay(_));
+            !(goes_home && is_free_again)
+        });
+        if is_in_use {
             return Err(VaultError::RepeatedPayment(index));
         }
         self.payments.insert(

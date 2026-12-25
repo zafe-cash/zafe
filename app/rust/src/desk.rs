@@ -42,6 +42,12 @@ pub(crate) fn configure(vaults_dir: PathBuf) {
     *locked(&VAULTS_DIR) = Some(vaults_dir);
 }
 
+fn system_time() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
 pub(crate) fn turn(key: Key) -> Arc<tokio::sync::Mutex<()>> {
     locked(&TURNS)
         .get_or_insert_with(HashMap::new)
@@ -101,9 +107,7 @@ pub(crate) async fn now_on(network: &str, server: &mut Lightwalletd) -> Result<u
     if network == "regtest" {
         return Ok(server.tip().await?.tip.time_secs);
     }
-    Ok(SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs()))
+    Ok(system_time())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,8 +181,16 @@ impl Seat {
             let _turn = turn.lock().await;
             forget(&self.key);
             let network = &self.material.descriptor.network;
-            let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
-            let now = now_on(network, &mut server).await?;
+            let mut server = match needs {
+                Needs::ItsCopies => {
+                    Lightwalletd::connect_if_it_answers(lightwalletd_url, network).await
+                }
+                _ => Lightwalletd::connect_pooled(lightwalletd_url, network).await?,
+            };
+            let now = match now_on(network, &mut server).await {
+                Err(_) if needs == Needs::ItsCopies => system_time(),
+                now => now?,
+            };
             let relay = vault_relay(&self.material);
             if let Some(earlier) = &self.earlier {
                 self.files.take_clock_of(earlier)?;

@@ -495,7 +495,11 @@ pub fn payments_at_the_old_address(
     if let Viewing::Linked(seat) = source.viewing()? {
         return seat.read(&lightwalletd_url, |seen| Ok(ids(seen)));
     }
-    seat(&source)?.at_desk(&lightwalletd_url, async |desk| Ok(ids(desk)))
+    let seat = seat(&source)?;
+    if seat.material.before.is_none() {
+        return Ok(Vec::new());
+    }
+    seat.at_desk(&lightwalletd_url, async |desk| Ok(ids(desk)))
 }
 
 pub fn take_back_member_change(

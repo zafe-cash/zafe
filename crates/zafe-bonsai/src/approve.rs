@@ -135,8 +135,15 @@ pub fn approve_with_cancel<P: Parameters + Clone>(
     seed: &MemberSeed,
 ) -> Result<WithCancel, ApprovalError> {
     let payment = check(view, pczt, intent, replaces).map_err(ApprovalError::Refused)?;
+    let values: Vec<u64> = payment
+        .coins
+        .iter()
+        .filter_map(|id| view.coins.iter().find(|coin| coin.id == *id))
+        .map(|coin| coin.value)
+        .collect();
     let cancels = Cancels {
         coins: &payment.coins,
+        values: &values,
         expiry: payment.expiry,
     };
     let cancel = check_cancel(view, cancel, cancels).map_err(ApprovalError::Refused)?;

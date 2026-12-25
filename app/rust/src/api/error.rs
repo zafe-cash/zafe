@@ -249,6 +249,9 @@ impl From<NodeError> for ZafeError {
             NodeError::VaultMoved { url } | NodeError::MoveUnconfirmed { url } => url.clone(),
             NodeError::Link(LinkError::OtherServer { vault, .. }) => vault.clone(),
             NodeError::Link(LinkError::Moved { to }) => to.clone(),
+            NodeError::Relay(RelayClientError::RateLimited { retry_after_secs }) => {
+                format!("the server is busy. Try again in {retry_after_secs} s")
+            }
             e => e.to_string(),
         };
         Self::new(kind, message).at(endpoint)

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use transparent::{address::TransparentAddress, bundle::pq::Scheme};
 use zcash_address::{
@@ -8,8 +8,10 @@ use zcash_address::{
 use zcash_keys::address::UnifiedAddress;
 use zcash_primitives::transaction::Transaction;
 use zcash_protocol::{consensus::NetworkType, TxId};
+use zcash_script::pq::SpendingInput;
 
 use crate::{
+    chain::TIP_LEAD_BLOCKS,
     payment::Coin,
     spending::{is_waiting, outflow, CoinId, Left},
     vault::Vault,
@@ -31,6 +33,8 @@ pub struct PaidOut {
 pub struct Movement {
     pub id: TxId,
     pub height: u32,
+    pub expiry: u32,
+    pub youngest_coin: u32,
     pub received: u64,
     pub spent: u64,
     pub outflow: u64,
@@ -40,6 +44,32 @@ pub struct Movement {
     pub nullifiers: Vec<[u8; 32]>,
 }
 
+impl Movement {
+    fn at_least_at(&self, window: u32) -> u32 {
+        let proposed_at = self
+            .expiry
+            .saturating_sub(window)
+            .saturating_sub(TIP_LEAD_BLOCKS);
+        self.height.max(self.youngest_coin).max(proposed_at)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetAside {
+    pub height: u32,
+    pub why: NotOurs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum NotOurs {
+    #[error("this app can't read it: {0}")]
+    Unreadable(String),
+    #[error("{0} has nothing to do with the vault")]
+    Unrelated(TxId),
+    #[error("{0} is shown before the network could have taken it")]
+    TooEarly(TxId),
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct History {
     pub movements: Vec<Movement>,
@@ -47,16 +77,13 @@ pub struct History {
     pub mining_rewards: Vec<(usize, Coin)>,
     pub received: Vec<Coin>,
     pub first_received: Vec<(usize, u32)>,
+    pub set_aside: Vec<SetAside>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum HistoryError {
-    #[error("a transaction can't be read: {0}")]
-    Unreadable(String),
     #[error("transaction {0} appears twice")]
     Repeated(TxId),
-    #[error("transaction {0} has nothing to do with the vault")]
-    Unrelated(TxId),
     #[error("two transactions spend the same coin")]
     SpentTwice,
     #[error("transaction {0} spends a coin of the vault that the server doesn't show")]
@@ -66,6 +93,7 @@ pub enum HistoryError {
 struct Read {
     id: TxId,
     height: u32,
+    expiry: u32,
     spends: Vec<CoinId>,
     spends_ours: Vec<CoinId>,
     outputs: Vec<(usize, Coin)>,
@@ -79,8 +107,18 @@ struct Read {
 pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, HistoryError> {
     let mut seen = BTreeSet::new();
     let mut transactions = Vec::new();
+    let mut set_aside = Vec::new();
     for entry in mined {
-        let read = read_transaction(vaults, entry)?;
+        let read = match read_transaction(vaults, entry) {
+            Ok(read) => read,
+            Err(why) => {
+                set_aside.push(SetAside {
+                    height: entry.height,
+                    why,
+                });
+                continue;
+            }
+        };
         if !seen.insert(*read.id.as_ref()) {
             return Err(HistoryError::Repeated(read.id));
         }
@@ -95,23 +133,24 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
         .filter(|read| read.is_mining_reward)
         .map(|read| *read.id.as_ref())
         .collect();
+    let known: BTreeMap<CoinId, Coin> = received.iter().map(|(_, coin)| (coin.id, *coin)).collect();
     let mut spent = BTreeSet::new();
     let mut movements = Vec::new();
     for read in transactions {
-        let ours: Vec<Coin> = received
+        let ours: Vec<Coin> = read
+            .spends
             .iter()
-            .map(|(_, coin)| *coin)
-            .filter(|coin| read.spends.contains(&coin.id))
+            .filter_map(|id| known.get(id).copied())
             .collect();
-        if read
-            .spends_ours
-            .iter()
-            .any(|id| ours.iter().all(|coin| coin.id != *id))
-        {
+        if read.spends_ours.iter().any(|id| !known.contains_key(id)) {
             return Err(HistoryError::HiddenCoin(read.id));
         }
         if ours.is_empty() && read.outputs.is_empty() {
-            return Err(HistoryError::Unrelated(read.id));
+            set_aside.push(SetAside {
+                height: read.height,
+                why: NotOurs::Unrelated(read.id),
+            });
+            continue;
         }
         for coin in &ours {
             if !spent.insert(coin.id) {
@@ -124,6 +163,8 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
         movements.push(Movement {
             id: read.id,
             height: read.height,
+            expiry: read.expiry,
+            youngest_coin: ours.iter().map(|coin| coin.height).max().unwrap_or(0),
             received: returned,
             spent: spends,
             outflow: outflow(spends, returned, read.pays_others),
@@ -156,6 +197,7 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
         mining_rewards,
         received: all,
         first_received,
+        set_aside,
     })
 }
 
@@ -176,17 +218,23 @@ fn new_style(network: NetworkType, commitment: [u8; 32]) -> String {
         .encode()
 }
 
-fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryError> {
+fn body_of(script: &[u8]) -> Option<Vec<u8>> {
+    SpendingInput::scan(script)
+        .ok()
+        .map(|input| input.body().to_vec())
+}
+
+fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, NotOurs> {
     let mut unread = &entry.bytes[..];
     let transaction = Transaction::read_and_validate_v7(&mut unread)
-        .map_err(|error| HistoryError::Unreadable(format!("{error:?}")))?;
+        .map_err(|error| NotOurs::Unreadable(format!("{error:?}")))?;
     if !unread.is_empty() {
-        return Err(HistoryError::Unreadable("trailing bytes".into()));
+        return Err(NotOurs::Unreadable("trailing bytes".into()));
     }
     let id = transaction.txid();
     let bundle = transaction
         .transparent_bundle()
-        .ok_or(HistoryError::Unrelated(id))?;
+        .ok_or(NotOurs::Unrelated(id))?;
     let mut outputs = Vec::new();
     let is_partly_shielded = transaction.sapling_bundle().is_some()
         || transaction.orchard_bundle().is_some()
@@ -220,7 +268,7 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryErr
             continue;
         };
         let index = u32::try_from(bundle.vout().len() + index)
-            .map_err(|_| HistoryError::Unreadable("too many outputs".into()))?;
+            .map_err(|_| NotOurs::Unreadable("too many outputs".into()))?;
         outputs.push((
             owner,
             Coin {
@@ -244,15 +292,23 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryErr
             txid: *input.prevout().hash(),
             index: input.prevout().n(),
         };
-        let script = &input.script_sig().0 .0;
-        if bodies.iter().any(|body| script.ends_with(body)) {
+        if body_of(&input.script_sig().0 .0).is_some_and(|body| bodies.contains(&body)) {
             spends_ours.push(coin);
         }
         spends.push(coin);
     }
+    let waited = is_waiting(
+        transaction.lock_time(),
+        u32::from(transaction.expiry_height()),
+        bundle.pq_inputs().iter().map(|input| input.sequence()),
+    );
+    if waited && !spends_ours.is_empty() && entry.height <= transaction.lock_time() {
+        return Err(NotOurs::TooEarly(id));
+    }
     Ok(Read {
         id,
         height: entry.height,
+        expiry: u32::from(transaction.expiry_height()),
         spends,
         spends_ours,
         outputs,
@@ -272,21 +328,17 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, HistoryErr
                     .collect()
             })
             .unwrap_or_default(),
-        waited: is_waiting(
-            transaction.lock_time(),
-            u32::from(transaction.expiry_height()),
-            bundle.pq_inputs().iter().map(|input| input.sequence()),
-        ),
+        waited,
     })
 }
 
 impl History {
-    pub fn left(&self) -> Vec<Left> {
+    pub fn left(&self, window: u32) -> Vec<Left> {
         self.movements
             .iter()
             .filter(|movement| movement.outflow > 0)
             .map(|movement| Left {
-                height: movement.height,
+                height: movement.at_least_at(window),
                 amount: movement.outflow,
                 waited: movement.waited,
             })

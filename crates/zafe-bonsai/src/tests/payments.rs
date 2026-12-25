@@ -208,6 +208,77 @@ fn coins_are_chosen_largest_first_unless_the_payment_waits() {
 }
 
 #[test]
+fn a_flood_of_dust_never_enters_a_payment_or_raises_what_it_needs() {
+    let world = World::new();
+    let real = [coin(1, 5 * ZEC), coin(2, 3 * ZEC)];
+    let mut flooded = real.to_vec();
+    flooded.extend((0..20_000).map(|index| {
+        let mut dust = coin(3, 5_000);
+        dust.id.index = index;
+        dust
+    }));
+    let holds = Holds {
+        live: &[],
+        me: &world.me.public_key,
+        tip: TIP,
+    };
+    for delay in [None, Some(Delay::OneDay)] {
+        let choose = |coins: &[Coin], amount| {
+            coins_for_payment(
+                &world.chain,
+                &world.vault,
+                coins,
+                &holds,
+                &[],
+                &[],
+                &[legacy_payee(amount)],
+                &timing(delay),
+            )
+        };
+        for amount in [ZEC, 7 * ZEC, 8 * ZEC - 100_000, 8 * ZEC, 9 * ZEC] {
+            assert_eq!(choose(&flooded, amount), choose(&real, amount));
+        }
+    }
+}
+
+#[test]
+fn a_flood_of_coins_just_worth_moving_keeps_choosing_quick() {
+    let world = World::new();
+    let cost = cost_of_spending_a_coin(&world.chain, &world.vault, TIP).unwrap();
+    let mut coins = vec![coin(1, 5 * ZEC), coin(2, 3 * ZEC)];
+    coins.extend((0..20_000).map(|index| {
+        let mut small = coin(3, cost + 1_000);
+        small.id.index = index;
+        small
+    }));
+    let holds = Holds {
+        live: &[],
+        me: &world.me.public_key,
+        tip: TIP,
+    };
+    for delay in [None, Some(Delay::OneDay)] {
+        for (amount, inputs) in [(ZEC, Some(1)), (7 * ZEC, Some(2)), (9 * ZEC, None)] {
+            let started = std::time::Instant::now();
+            let chosen = coins_for_payment(
+                &world.chain,
+                &world.vault,
+                &coins,
+                &holds,
+                &[],
+                &[],
+                &[legacy_payee(amount)],
+                &timing(delay),
+            );
+            println!("{amount} {delay:?}: {:?}", started.elapsed());
+            match inputs {
+                Some(inputs) => assert_eq!(chosen.unwrap().len(), inputs),
+                None => assert!(matches!(chosen, Err(PaymentError::TooLarge { .. }))),
+            }
+        }
+    }
+}
+
+#[test]
 fn coins_worth_less_than_their_fee_stay_behind() {
     let world = World::new();
     let coins = [coin(1, 20_056), coin(2, 20_057), coin(3, 5)];

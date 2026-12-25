@@ -96,7 +96,7 @@ key for N and said their material is saved**, as judged by every honest signer.
 | `ChangeProposed` | a stayer | leavers, number of joiners, k', `s'`, N's server, room, policy | `s'` is higher than any set proposed before; the result is a valid vault size |
 | `ChangeJoined` | the proposer | joiners (identity, ML-KEM key, keys), log key hash, sealed log key per stayer, the proposer's signature over the change, N's description hash and the log key hash | number of joiners matches; `NextSet::review` passes; the signature checks; once per change |
 | `ChangeReady` | any member | member key, signature | signature verifies under that member's `s'` key over the hash of N's description and the log key hash |
-| `ChangeMove` | any member | payments, the payments they replace, the author's approval | change formed and not taken back; every output of every payment pays N; each payment named as replaced shares a coin with them; the approval is valid; a payment another set of this change already holds is shared, not repeated |
+| `ChangeMove` | any member | payments, the payments they replace, the author's approval | change formed and not taken back; every output of every payment pays N; each payment named as replaced shares a coin with them; the approval is valid; a payment another set of this change already holds is shared, not repeated; one logged before as a payment is logged again as a move |
 | `ChangeApproval` | any member | which payments, statement signature, payment signatures | statement and every payment signature verify; one per member per set of payments |
 | `ChangeTakeBack` | the proposer | change | nobody else has signed a move |
 | `ChangeKey` | a staying member | N's log key sealed to other staying members | author and receivers stay; the change is formed; one sealed key per sender and receiver (the first counts, an entry that adds none is ignored) |
@@ -371,7 +371,10 @@ every member can refuse any change anyway, so there is nothing to protect.
 
 ## Crashes and phones that are off
 
-Every step reads the log, the room and files on the phone, and can be repeated.
+Every step reads the log, the room and files on the phone, and can be repeated. A refresh costs three
+requests while a joiner is still wanted (log, who is in the room, its messages) and one once every joiner
+is ready; the joiner's own step costs two. If the server is too busy to answer, the app says so and keeps
+what it showed before.
 
 | Step | If the phone stops | If a member is away |
 |---|---|---|

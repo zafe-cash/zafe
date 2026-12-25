@@ -26,6 +26,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 5 (2026-12-25): the height line, false cancels, cancelling without the relay, a lying
       chain server's leftovers, notes from the other members, a payment only as quoted. Rules in
       `spec.md` "The height" and "Cancelling"; tests in `tests/pay.rs`.
+- [x] Review round 7 (2026-12-25): a stranger's coin that carries our script, cancels under a wrong clock or
+      height, false ways out, the limit under old heights, paying again after "Expired". Rules in `spec.md`
+      "What strangers can put on the chain" and "Cancelling"; `tests/pay.rs` has seeded runs aimed at each.
+- [ ] Screens for round 7: transactions set aside (`set_aside_transactions`), and why a cancel hasn't gone
+      out (`refused` is now filled whenever no server took it).
 - [x] Built 2026-12-25 (phone; the desktop has the facts but no screens for the height check and contact yet). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
       a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted` (the app still
       calls `propose_payment`, which isn't tied to the quote).
@@ -515,6 +520,14 @@ Never checked on a real phone:
 - [ ] Payment disclosures (ZIP 311-style proofs for auditors).
 
 ## Tech debt and gotchas
+
+- [ ] The e2e scripts' ports (relay 48797-48801, regtest 48xxx) are inside Linux's outgoing range
+      (32768-60999), so another program's connection sometimes holds one and the script can't start
+      (2026-12-25). Run it again, or move the ports below 32768. `ths faucet` also gives up after 29 s
+      on a busy machine ("pending; run the same command").
+- [ ] An open change of members watched from a payment's screen costs about 10 requests every 5 s
+      (each bridge call opens its own desk and reads the log): 120 a minute of the 300. Sharing one
+      desk between the calls of a refresh would halve it.
 
 - [ ] Messaging crypto upgrade (`ed25519-dalek` 2, `hpke` 0.12, `chacha20poly1305` 0.10): the
       `bip32` clash on `sha2` 0.11 is gone (bip32 0.6). Check each crate's wire output with

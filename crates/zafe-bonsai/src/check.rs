@@ -278,7 +278,22 @@ enum Goal<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct Cancels<'a> {
     pub coins: &'a [CoinId],
+    pub values: &'a [u64],
     pub expiry: u32,
+}
+
+impl Cancels<'_> {
+    fn coins_as_signed(&self) -> Vec<Coin> {
+        self.coins
+            .iter()
+            .zip(self.values)
+            .map(|(id, value)| Coin {
+                id: *id,
+                value: *value,
+                height: 0,
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -368,7 +383,18 @@ pub fn check_cancel<P: Parameters + Clone>(
     pczt: &[u8],
     cancels: Cancels<'_>,
 ) -> Result<Checked, Vec<Refusal>> {
-    let checked = check_goal(view, pczt, Goal::Cancel(cancels), &[])?;
+    let chain = view.chain.without_announcements();
+    let coins = cancels.coins_as_signed();
+    let whatever_the_height = View {
+        chain: &chain,
+        tip: Tip {
+            height: cancels.expiry.saturating_sub(1),
+            time_secs: view.now_secs,
+        },
+        coins: &coins,
+        ..view.clone()
+    };
+    let checked = check_goal(&whatever_the_height, pczt, Goal::Cancel(cancels), &[])?;
     match checked.coins[..] {
         [coin] if cancels.coins.contains(&coin) => Ok(checked),
         _ => Err(vec![Refusal::CancelsNothing]),

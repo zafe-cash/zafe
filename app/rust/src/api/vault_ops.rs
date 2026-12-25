@@ -4,6 +4,7 @@ use flutter_rust_bridge::frb;
 use rand::rngs::OsRng;
 use zafe_bonsai::{
     check::{Checked, Refusal, RefusalKind},
+    history::NotOurs,
     payment::PaidAs,
     rules::{last_approval_height, Rules, Starts},
     TxId,
@@ -1054,6 +1055,41 @@ pub fn confirm_height(
     source
         .viewing()?
         .confirm_height(&lightwalletd_url, &second_url)
+}
+
+pub enum SetAsideReason {
+    Unreadable,
+    NotForThisVault,
+    ShownTooEarly,
+}
+
+pub struct SetAsideInfo {
+    pub height: u32,
+    pub tx_id: Option<String>,
+    pub reason: SetAsideReason,
+}
+
+pub fn set_aside_transactions(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<SetAsideInfo>, ZafeError> {
+    let seen = source.viewing()?.recent_overview(&lightwalletd_url)?;
+    Ok(seen
+        .set_aside
+        .iter()
+        .map(|aside| {
+            let (tx_id, reason) = match &aside.why {
+                NotOurs::Unreadable(_) => (None, SetAsideReason::Unreadable),
+                NotOurs::Unrelated(id) => (Some(id.to_string()), SetAsideReason::NotForThisVault),
+                NotOurs::TooEarly(id) => (Some(id.to_string()), SetAsideReason::ShownTooEarly),
+            };
+            SetAsideInfo {
+                height: aside.height,
+                tx_id,
+                reason,
+            }
+        })
+        .collect())
 }
 
 pub struct HeardFrom {

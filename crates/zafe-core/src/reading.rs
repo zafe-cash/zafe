@@ -9,7 +9,8 @@ use crate::{
     changes::ChangeStatus,
     member_keys::member_seed,
     payments::{
-        facts_from_copy, next_vaults, note_changes, own_key, read_facts, Facts, PayError, VaultKeys,
+        facts_from_copy, facts_from_the_log_alone, next_vaults, note_changes, own_key, read_facts,
+        Facts, PayError, VaultKeys,
     },
     state_dir,
     vault::{MemberInfo, VaultState},
@@ -104,7 +105,11 @@ impl Reading {
             Err(PayError::Chain(error))
                 if asked.chain_copy_will_do && !matches!(error, ChainError::Files(_)) =>
             {
-                facts_from_copy(keys, next, files, Some(now_secs))?.ok_or(error)?
+                tracing::warn!("cancelling without the Zcash server's word: {error}");
+                match facts_from_copy(keys, next.clone(), files, Some(now_secs)) {
+                    Ok(Some(facts)) => facts,
+                    _ => facts_from_the_log_alone(keys, next, now_secs)?,
+                }
             }
             read => read?,
         };
@@ -119,12 +124,13 @@ impl Reading {
             })
             .map(|change| change.id)
             .collect();
-        if done != known {
+        if done != known && !facts.view.is_a_copy {
             files.keep_record(state_dir::MOVED_TO, &done)?;
             let next = next_vaults(&state, &done);
             facts = read_facts(server, keys, next, files, now_secs).await?;
         }
         note_changes(&mut facts, &state, files)?;
+        facts.count_what_was_approved_before(&past.states);
         Ok(Self {
             viewer,
             files: files.clone(),

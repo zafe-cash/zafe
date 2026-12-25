@@ -85,6 +85,7 @@ fn overview(rows: Vec<HistoryRow>, unapproved: &[TxId]) -> Overview {
         stuck: Vec::new(),
         on_chain,
         rows,
+        set_aside: Vec::new(),
     }
 }
 

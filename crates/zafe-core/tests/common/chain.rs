@@ -4,7 +4,7 @@ use zafe_bonsai::{
     approve::{approve, finish},
     chain::{Chain, Tip},
     check::{Intent, View},
-    history::{read_history, HistoryError, Mined},
+    history::{read_history, Mined, NotOurs, SetAside},
     keys::MemberSeed,
     payment::{propose_payment, Coin, Payee, Timing},
     rules::RuleBook,
@@ -39,6 +39,8 @@ pub struct Node {
     pub later_secs: u64,
     pub tip_lead: u32,
     pub told_apart: Vec<Vault>,
+    pub is_down: bool,
+    pub announces: Option<u32>,
 }
 
 impl Node {
@@ -54,13 +56,15 @@ impl Node {
                     height: *height,
                     bytes: bytes.clone(),
                 });
-                match read_history(&[vault], &related) {
-                    Err(HistoryError::Unrelated(_)) => {
-                        related.pop();
-                        false
-                    }
-                    read => read.is_ok(),
+                let Ok(history) = read_history(&[vault], &related) else {
+                    return false;
+                };
+                let is_unrelated = |aside: &SetAside| matches!(aside.why, NotOurs::Unrelated(_));
+                if history.set_aside.iter().any(is_unrelated) {
+                    related.pop();
+                    return false;
                 }
+                true
             })
             .collect()
     }
@@ -74,7 +78,10 @@ pub fn read(bytes: &[u8]) -> Transaction {
 }
 
 fn spends(bytes: &[u8]) -> Vec<([u8; 32], u32)> {
-    read(bytes)
+    let Ok(transaction) = Transaction::read_and_validate_v7(bytes) else {
+        return Vec::new();
+    };
+    transaction
         .transparent_bundle()
         .unwrap()
         .pq_inputs()
@@ -140,6 +147,13 @@ pub fn chain_like(real: &TestChain) -> TestChain {
         node.mined = mined;
     });
     twin
+}
+
+fn down() -> ServerError {
+    ServerError::Remote {
+        failure: zafe_core::net::NetFailure::Unreachable,
+        message: "down".into(),
+    }
 }
 
 fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
@@ -215,12 +229,15 @@ impl ChainServer for TestChain {
 
     async fn tip(&mut self) -> Result<ServerTip, ServerError> {
         let node = self.0.lock().unwrap();
+        if node.is_down {
+            return Err(down());
+        }
         Ok(ServerTip {
             tip: Tip {
                 height: node.height - node.tip_lag + node.tip_lead,
                 time_secs: NOW + node.later_secs,
             },
-            announced_upgrade: None,
+            announced_upgrade: node.announces,
         })
     }
 
@@ -251,6 +268,9 @@ impl ChainServer for TestChain {
 
     async fn send(&mut self, bytes: &[u8]) -> Result<(), SendError> {
         let mut node = self.0.lock().unwrap();
+        if node.is_down {
+            return Err(down().into());
+        }
         node.offered += 1;
         if node.swallows {
             return Ok(());
