@@ -91,6 +91,7 @@ def receive(s: Session):
     app.on("/received/:txid")
     app.wait(f"+{NOTE_ZEC}.00 TAZ")
     app.back()
+    app.top()
     app.on("/home")
 
 
@@ -176,6 +177,7 @@ def approve_cli_payment(s: Session):
     app.wait("Checked on this phone", timeout=60)
     app.tap("Approve")
     app.on("/home", timeout=60)
+    app.tap("Activity")
     app.wait("1 of 2 approved", timeout=60)
     h.cli("B", "approve", proposal)
     h.cli("B", "send", proposal)

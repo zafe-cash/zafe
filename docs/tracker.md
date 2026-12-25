@@ -227,7 +227,8 @@ Done:
       page while a vault holds money (hidden for a week at most), a notification per vault that repeats
       monthly while money stays, **Send all** (`VaultWallet::largest_payment`, at most 50 received
       payments at a time), create and join stopped (`kNewVaults`), a way out of an unfinished setup. Restore, Send all
-      and an emptied vault ran on the emulator (2026-12-25). A date from upstream goes in `kOldVaultsEnd` (`old_vault_words.dart`).
+      and an emptied vault ran on the emulator (2026-12-25). All six app flows passed
+      on the emulator with the release code (`b9ea535d`, 2026-12-25). A date from upstream goes in `kOldVaultsEnd` (`old_vault_words.dart`).
 - [ ] The site's hero loops, showcase and social image still present Zafe as a wallet to start with;
       the home and download pages' words don't any more (2026-12-25).
 

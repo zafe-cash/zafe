@@ -48,6 +48,16 @@ def agent(*args: str, timeout: int = 60) -> str:
     return out.stdout
 
 
+def steady(*args: str, tries: int = 6) -> str:
+    for left in reversed(range(tries)):
+        try:
+            return agent(*args, timeout=90)
+        except (FlowError, subprocess.TimeoutExpired):
+            if not left:
+                raise
+            time.sleep(3)
+
+
 def adb(*args: str) -> str:
     return subprocess.run(["adb", *args], capture_output=True, text=True, check=True).stdout
 
@@ -64,7 +74,7 @@ class Device:
         agent("open", PACKAGE, "--foreground", "--relaunch", timeout=120)
 
     def nodes(self) -> list[Node]:
-        text = agent("snapshot", "-i")
+        text = steady("snapshot", "-i")
         found, current = [], None
         for line in text.splitlines():
             m = NODE.match(line)
@@ -145,7 +155,13 @@ class Device:
             if time.monotonic() > deadline:
                 raise FlowError(f"no text field #{index}")
             time.sleep(1)
-        agent("fill", self.fields()[index].ref, text)
+        for left in reversed(range(3)):
+            try:
+                agent("fill", self.fields()[index].ref, text)
+                break
+            except FlowError:
+                if not left:
+                    raise
         time.sleep(0.4)
 
     def back(self):
@@ -158,6 +174,10 @@ class Device:
 
     def scroll_to(self, text: str):
         agent("scroll", "down", "--until", f'label="{text}"', timeout=90)
+
+    def top(self):
+        agent("scroll", "top")
+        time.sleep(0.6)
 
     def link(self, uri: str):
         adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", uri, PACKAGE)
