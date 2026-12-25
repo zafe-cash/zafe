@@ -87,7 +87,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     unawaited(_startWatch());
     Future.microtask(_startLive);
     ref.listenManual(
-      vaultProvider.select((v) => v.activeId),
+      vaultProvider.select((v) => v.vaultKey),
       (_, _) => _startLive(),
     );
     ref.listenManual(

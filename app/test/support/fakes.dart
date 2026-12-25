@@ -343,7 +343,7 @@ List<Override> vaultOverrides({
     DeviceAuth(FakeAuthenticator(calls, allow: allowUnlock, hold: holdUnlock)),
   ),
   proposalReviewProvider.overrideWith((ref, id) async => review ?? reviewOk()),
-  policyProvider.overrideWith((ref) async => policy),
+  policyProvider.overrideWith((ref) => AsyncData(policy)),
   if (!realAgain)
     proposeAgainProvider.overrideWith(
       (ref, id) async => again ?? quoteOf(replaces: [id]),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -144,20 +145,34 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
 
   bool _again = false;
 
+  String? _sendsOf;
+
   @override
   ProposalsState build() {
-    final id = ref.watch(vaultProvider.select((v) => v.activeId));
+    final key = ref.watch(vaultProvider.select((v) => v.vaultKey));
+    final id = ref.read(vaultProvider).activeId;
+    final sends = id == _sendsOf ? stateOrNull?.sends : null;
+    _sendsOf = id;
     _policy = null;
     ref.listen(lastSeenProvider, (_, last) {
-      if (last?.vaultId == id && !state.loaded) state = _copyOf(last);
+      if (last?.vaultKey == key && !state.loaded) {
+        state = _copyOf(last, state.sends);
+      }
     });
     final last = ref.read(lastSeenProvider);
-    return last?.vaultId == id ? _copyOf(last) : const ProposalsState();
+    return _copyOf(last?.vaultKey == key ? last : null, sends ?? const {});
   }
 
-  static ProposalsState _copyOf(LastSeenVault? last) => last == null
-      ? const ProposalsState()
-      : ProposalsState(items: last.seen.proposals, loaded: true);
+  static ProposalsState _copyOf(
+    LastSeenVault? last,
+    Map<String, SendState> sends,
+  ) => ProposalsState(
+    items: last?.seen.proposals ?? const [],
+    loaded: last != null,
+    sends: sends,
+  );
+
+  bool _isOver(VaultState asked) => _vault.vaultKey != asked.vaultKey;
 
   VaultState get _vault => ref.read(vaultProvider);
 
@@ -188,14 +203,16 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   Future<void> refresh() async {
     if (!_vault.hasVault || _refreshing) return;
     _refreshing = true;
+    final asked = _vault;
     try {
-      await _loadLog(_vault);
-      await _loadProposals(_vault);
+      await _loadLog(asked);
+      if (!_isOver(asked)) await _loadProposals(_vault);
     } catch (e) {
       debugPrint('refresh failed: ${describeError(e)}');
-      state = state.copyWith(error: e);
+      if (!_isOver(asked)) state = state.copyWith(error: e);
     } finally {
       _refreshing = false;
+      if (_isOver(asked)) _again = true;
       if (_again) {
         _again = false;
         unawaited(refresh());
@@ -215,6 +232,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
               seeds: vault.identity!,
               material: vault.material!,
             );
+      if (_isOver(vault)) return;
       state = state.copyWith(
         clearError: true,
         newerVersionEntries: log.newerVersionEntries,
@@ -225,7 +243,8 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       );
       if (view != null) return;
       final id = vault.activeId!;
-      if (log.updatedMaterial case final updated?) {
+      if (log.updatedMaterial case final updated?
+          when listEquals(_vault.material, vault.material)) {
         await ref.read(vaultProvider.notifier).replaceMaterial(id, updated);
         unawaited(reregisterPush());
       }
@@ -258,7 +277,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     } catch (e) {
       debugPrint('old address payments failed: ${describeError(e)}');
     }
-    if (_vault.activeId != vault.activeId) return;
+    if (_isOver(vault)) return;
     if (_fingerprint(items) != _fingerprint(state.items)) {
       ref.read(vaultProvider.notifier).markDirty();
       unawaited(ref.read(vaultProvider.notifier).sync(force: false));
@@ -276,7 +295,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     } catch (e) {
       debugPrint('policy read failed: ${describeError(e)}');
     }
-    if (_vault.activeId != id) return;
+    if (_isOver(vault)) return;
     _policy = policy;
     recordInView();
     unawaited(
@@ -393,9 +412,9 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   static final _attested = <String>{};
 
   Future<void> _attestIfBackedUp(String id) async {
-    if (!(await VaultSummaries.read(id)).backedUp || !_attested.add(id)) return;
+    if (!(await VaultSummaries.read(id)).backedUp) return;
     final vault = _vault;
-    if (vault.activeId != id) return;
+    if (vault.activeId != id || !_attested.add(vault.vaultKey ?? id)) return;
     try {
       await rust_log.attestBackup(
         seeds: vault.identity!,
@@ -485,6 +504,7 @@ final proposalsProvider = NotifierProvider<ProposalsNotifier, ProposalsState>(
 );
 
 final proposalReviewProvider = FutureProvider.autoDispose
-    .family<rust.ReviewInfo, String>(
-      (ref, id) => ref.read(proposalsProvider.notifier).review(id),
-    );
+    .family<rust.ReviewInfo, String>((ref, id) {
+      ref.watch(vaultProvider.select((v) => v.vaultKey));
+      return ref.read(proposalsProvider.notifier).review(id);
+    });

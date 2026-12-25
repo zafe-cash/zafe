@@ -16,7 +16,7 @@ class UnapprovedSpendsNotifier
 
   @override
   List<rust.UnapprovedSpendInfo> build() {
-    ref.watch(vaultProvider.select((v) => v.activeId));
+    ref.watch(vaultProvider.select((v) => v.vaultKey));
     _loaded = false;
     ref.listen(
       vaultProvider.select((v) => v.balance),
@@ -35,8 +35,8 @@ class UnapprovedSpendsNotifier
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
     final source = vault.canSign ? vault.source : null;
-    final vaultId = vault.activeId;
-    if (source == null || vaultId == null) return;
+    if (source == null) return;
+    bool isOver() => ref.read(vaultProvider).vaultKey != vault.vaultKey;
     if (_loading) {
       _again = true;
       return;
@@ -47,7 +47,7 @@ class UnapprovedSpendsNotifier
         source: source,
         lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
       );
-      if (ref.read(vaultProvider).activeId == vaultId) {
+      if (!isOver()) {
         state = items;
         _loaded = true;
         recordInView();
@@ -57,7 +57,7 @@ class UnapprovedSpendsNotifier
     } finally {
       _loading = false;
     }
-    if (_again) {
+    if (_again || isOver()) {
       _again = false;
       await refresh();
     }

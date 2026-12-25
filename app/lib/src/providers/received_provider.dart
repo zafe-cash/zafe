@@ -38,9 +38,9 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
 
   @override
   ReceivedState build() {
-    final id = ref.watch(vaultProvider.select((v) => v.activeId));
+    final key = ref.watch(vaultProvider.select((v) => v.vaultKey));
     ref.listen(lastSeenProvider, (_, last) {
-      if (last?.vaultId == id && !state.loaded) state = _copyOf(last);
+      if (last?.vaultKey == key && !state.loaded) state = _copyOf(last);
     });
     ref.listen(
       vaultProvider.select((v) => v.balance),
@@ -48,7 +48,7 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
       fireImmediately: true,
     );
     final last = ref.read(lastSeenProvider);
-    return last?.vaultId == id ? _copyOf(last) : const ReceivedState();
+    return last?.vaultKey == key ? _copyOf(last) : const ReceivedState();
   }
 
   static ReceivedState _copyOf(LastSeenVault? last) => last == null
@@ -64,8 +64,8 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
     final source = vault.source;
-    final vaultId = vault.activeId;
-    if (source == null || vaultId == null) return;
+    if (source == null) return;
+    bool isOver() => ref.read(vaultProvider).vaultKey != vault.vaultKey;
     if (_loading) {
       _again = true;
       return;
@@ -76,7 +76,7 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
         source: source,
         lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
       );
-      if (ref.read(vaultProvider).activeId == vaultId) {
+      if (!isOver()) {
         final previous = state.loaded && !state.fromCopy
             ? state.items.map((r) => r.txid)
             : null;
@@ -102,7 +102,7 @@ class ReceivedNotifier extends Notifier<ReceivedState> {
     } finally {
       _loading = false;
     }
-    if (_again) {
+    if (_again || isOver()) {
       _again = false;
       await refresh();
     }

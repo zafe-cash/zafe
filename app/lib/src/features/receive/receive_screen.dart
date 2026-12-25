@@ -156,7 +156,11 @@ class ReceiveScreen extends ConsumerWidget {
           child: const Text('Share vault address'),
         ),
         const SizedBox(height: AppSpacing.s),
-        CopyButton(label: 'Copy vault address', text: address),
+        CopyButton(
+          key: ValueKey(address),
+          label: 'Copy vault address',
+          text: address,
+        ),
       ],
     );
   }
