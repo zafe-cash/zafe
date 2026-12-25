@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
 use transparent::{address::TransparentAddress, bundle::pq::Scheme};
 use zcash_address::{
     unified::{PqP2shReceiver, PqScheme},
@@ -23,7 +24,7 @@ pub struct Mined {
     pub bytes: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaidOut {
     pub public: Vec<(Option<String>, u64)>,
     pub is_partly_shielded: bool,
@@ -61,20 +62,20 @@ impl Movement {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetAside {
     pub height: u32,
     pub why: NotOurs,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 pub enum NotOurs {
     #[error("this app can't read it: {0}")]
     Unreadable(String),
     #[error("{0} has nothing to do with the vault")]
-    Unrelated(TxId),
+    Unrelated(#[serde(with = "id_bytes")] TxId),
     #[error("{0} is shown before the network could have taken it")]
-    TooEarly(TxId),
+    TooEarly(#[serde(with = "id_bytes")] TxId),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,6 +86,21 @@ pub struct History {
     pub received: Vec<Coin>,
     pub first_received: Vec<(usize, u32)>,
     pub set_aside: Vec<SetAside>,
+    mined: BTreeMap<[u8; 32], u32>,
+    spenders: BTreeMap<CoinId, ([u8; 32], u32)>,
+}
+
+mod id_bytes {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use zcash_protocol::TxId;
+
+    pub fn serialize<S: Serializer>(id: &TxId, serializer: S) -> Result<S::Ok, S::Error> {
+        id.as_ref().serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TxId, D::Error> {
+        <[u8; 32]>::deserialize(deserializer).map(TxId::from_bytes)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -97,7 +113,9 @@ pub enum HistoryError {
     HiddenCoin(TxId),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Read {
+    #[serde(with = "id_bytes")]
     id: TxId,
     height: u32,
     expiry: u32,
@@ -112,18 +130,42 @@ struct Read {
     nullifiers: Vec<[u8; 32]>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry(Result<Read, SetAside>);
+
+impl Entry {
+    pub fn read(vaults: &[&Vault], mined: &Mined) -> Self {
+        Self(read_transaction(vaults, mined).map_err(|why| SetAside {
+            height: mined.height,
+            why,
+        }))
+    }
+
+    pub fn height(&self) -> u32 {
+        match &self.0 {
+            Ok(read) => read.height,
+            Err(set_aside) => set_aside.height,
+        }
+    }
+}
+
 pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, HistoryError> {
+    let entries: Vec<Entry> = mined
+        .iter()
+        .map(|entry| Entry::read(vaults, entry))
+        .collect();
+    add_up(&entries)
+}
+
+pub fn add_up(entries: &[Entry]) -> Result<History, HistoryError> {
     let mut seen = BTreeSet::new();
     let mut transactions = Vec::new();
     let mut set_aside = Vec::new();
-    for entry in mined {
-        let read = match read_transaction(vaults, entry) {
+    for entry in entries {
+        let read = match &entry.0 {
             Ok(read) => read,
             Err(why) => {
-                set_aside.push(SetAside {
-                    height: entry.height,
-                    why,
-                });
+                set_aside.push(why.clone());
                 continue;
             }
         };
@@ -146,7 +188,7 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
         .iter()
         .map(|(owner, coin)| (coin.id, *owner))
         .collect();
-    let mut spent = BTreeSet::new();
+    let mut spenders = BTreeMap::new();
     let mut movements = Vec::new();
     for read in transactions {
         let ours: Vec<Coin> = read
@@ -165,7 +207,8 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
             continue;
         }
         for coin in &ours {
-            if !spent.insert(coin.id) {
+            let spender = (*read.id.as_ref(), read.height);
+            if spenders.insert(coin.id, spender).is_some() {
                 return Err(HistoryError::SpentTwice);
             }
         }
@@ -177,7 +220,7 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
             .filter_map(|coin| owners.get(&coin.id).copied())
             .collect();
         from.dedup();
-        let moved_out = match (&from[..], read.only_vault_paid) {
+        let moved_out = match (&from[..], read.only_vault_paid.clone()) {
             ([from], Some(to)) if read.outputs.is_empty() => Some(MovedOut { from: *from, to }),
             _ => None,
         };
@@ -189,11 +232,11 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
             received: returned,
             spent: spends,
             outflow: outflow(spends, returned, read.pays_others),
-            paid_out: read.paid_out,
+            paid_out: read.paid_out.clone(),
             moved_out,
             waited: read.waited,
             spends: ours.iter().map(|coin| coin.id).collect(),
-            nullifiers: read.nullifiers,
+            nullifiers: read.nullifiers.clone(),
         });
     }
     movements.sort_by_key(|movement| (movement.height, *movement.id.as_ref()));
@@ -207,13 +250,19 @@ pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, Histo
     }
     let mut unspent: Vec<(usize, Coin)> = received
         .into_iter()
-        .filter(|(_, coin)| !spent.contains(&coin.id))
+        .filter(|(_, coin)| !spenders.contains_key(&coin.id))
         .collect();
     unspent.sort_by_key(|(_, coin)| (coin.height, coin.id));
     let (mining_rewards, coins) = unspent
         .into_iter()
         .partition(|(_, coin)| rewards.contains(&coin.id.txid));
+    let mined = movements
+        .iter()
+        .map(|movement| (*movement.id.as_ref(), movement.height))
+        .collect();
     Ok(History {
+        mined,
+        spenders,
         movements,
         coins,
         mining_rewards,
@@ -396,10 +445,7 @@ impl History {
     }
 
     pub fn mined_at(&self, id: &TxId) -> Option<u32> {
-        self.movements
-            .iter()
-            .find(|movement| movement.id == *id)
-            .map(|movement| movement.height)
+        self.mined.get(id.as_ref()).copied()
     }
 
     pub fn spent_elsewhere(&self, id: &TxId, coins: &[CoinId]) -> Option<u32> {
@@ -407,11 +453,11 @@ impl History {
     }
 
     pub fn spender_of(&self, id: &TxId, coins: &[CoinId]) -> Option<(TxId, u32)> {
-        self.movements
+        coins
             .iter()
-            .filter(|movement| movement.id != *id)
-            .filter(|movement| movement.spends.iter().any(|coin| coins.contains(coin)))
-            .map(|movement| (movement.id, movement.height))
+            .filter_map(|coin| self.spenders.get(coin))
+            .filter(|(spender, _)| spender != id.as_ref())
             .min_by_key(|(_, height)| *height)
+            .map(|(spender, height)| (TxId::from_bytes(*spender), *height))
     }
 }

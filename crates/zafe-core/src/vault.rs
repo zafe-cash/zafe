@@ -28,6 +28,7 @@ use crate::{
 const PERSONAL_DESCRIPTOR: &[u8; 16] = b"Zafe_VaultDescr_";
 const PERSONAL_CHANGE: &[u8; 16] = b"Zafe_ChangeId___";
 const PERSONAL_MOVES: &[u8; 16] = b"Zafe_ChangeMoves";
+const PERSONAL_RECORD: &[u8; 16] = b"Zafe_LogRecord__";
 const PERSONAL_LOG_KEY: &[u8; 16] = b"Zafe_LogKeyHash_";
 const PERSONAL_NEXT_LABEL: &[u8; 16] = b"Zafe_NextLabel__";
 pub const MAX_MOVE_PAYMENTS: usize = 64;
@@ -82,9 +83,30 @@ struct SealedKeys {
     vouch: Vec<u8>,
 }
 
-pub fn moves_id(change: &[u8; 32], payments: &[TxId]) -> [u8; 32] {
+pub type RecordId = [u8; 32];
+
+pub fn move_record(change: &[u8; 32], pczt: &[u8]) -> RecordId {
+    hash32(PERSONAL_RECORD, &[b"move", change, pczt])
+}
+
+fn payment_record(index: u64, event: &Proposed) -> Result<RecordId, VaultError> {
+    let said = (
+        &event.author,
+        &event.pczt,
+        &event.purpose,
+        &event.replaces,
+        &event.cancel,
+    );
+    let bytes = postcard::to_allocvec(&said).map_err(|_| VaultError::Encoding)?;
+    Ok(hash32(
+        PERSONAL_RECORD,
+        &[b"payment", &index.to_le_bytes(), &bytes],
+    ))
+}
+
+pub fn moves_id(change: &[u8; 32], records: &[RecordId]) -> [u8; 32] {
     let mut parts: Vec<&[u8]> = vec![change];
-    parts.extend(payments.iter().map(|payment| payment.as_ref().as_slice()));
+    parts.extend(records.iter().map(|record| record.as_slice()));
     hash32(PERSONAL_MOVES, &parts)
 }
 const DESCRIPTOR_SIGNATURE_DOMAIN: &[u8] = b"Zafe descriptor signature v2";
@@ -316,6 +338,7 @@ pub enum VaultEvent {
         at: u64,
     },
     Approval {
+        record: RecordId,
         approval: Vec<u8>,
         cancel: Option<Vec<u8>>,
         at: u64,
@@ -325,7 +348,7 @@ pub enum VaultEvent {
         at: u64,
     },
     TakeBack {
-        payment: [u8; 32],
+        record: RecordId,
         at: u64,
     },
     PolicyChange {
@@ -348,7 +371,7 @@ pub enum VaultEvent {
         at: u64,
     },
     Cancel {
-        payment: [u8; 32],
+        record: RecordId,
         signature: Option<Vec<u8>>,
         at: u64,
     },
@@ -462,6 +485,7 @@ pub struct MoveSet {
     pub index: u64,
     pub author: [u8; 32],
     pub at: u64,
+    pub records: Vec<RecordId>,
     pub payments: Vec<TxId>,
     pub replaces: Vec<TxId>,
     pub approvers: Vec<MemberId>,
@@ -609,6 +633,7 @@ impl ReadyCancel {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoggedPayment {
+    pub record: RecordId,
     pub index: u64,
     pub author: [u8; 32],
     pub at: u64,
@@ -643,7 +668,25 @@ pub struct Step {
     pub at: u64,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LoggedTransaction {
+    pub records: Vec<RecordId>,
+    pub cancel_asked_by: Option<[u8; 32]>,
+    pub declined: Vec<[u8; 32]>,
+    pub approved_by: Vec<([u8; 32], u64)>,
+}
+
+impl LoggedTransaction {
+    fn is_approved_by(&self, member: &[u8; 32]) -> bool {
+        self.approved_by.iter().any(|(known, _)| known == member)
+    }
+}
+
 impl LoggedPayment {
+    pub fn is_a_move(&self) -> bool {
+        matches!(self.purpose, Purpose::Move { .. })
+    }
+
     fn note_hold(&mut self, index: u64) {
         let required = usize::from(self.vault.required());
         let signed_by_another = self.live.approved_by_another();
@@ -656,9 +699,16 @@ impl LoggedPayment {
         self.live.stays_out_of_moves = self.held_at.is_some();
     }
 
-    pub(crate) fn note_kept_cancel(&mut self, author: [u8; 32]) {
+    fn ask_to_cancel(&mut self, author: [u8; 32]) {
         if let Some(cancel) = &mut self.cancel {
             cancel.asked_by.get_or_insert(author);
+        }
+    }
+
+    fn sign(&mut self, approval: Approval) {
+        if !self.live.approvers.contains(&approval.member) {
+            self.live.approvers.push(approval.member);
+            self.approvals.push(approval);
         }
     }
 
@@ -756,7 +806,8 @@ pub struct VaultState {
     pub entry_hashes: Vec<[u8; 32]>,
     pub vault: Arc<Vault>,
     pub vault_hash: [u8; 32],
-    pub payments: BTreeMap<[u8; 32], Arc<LoggedPayment>>,
+    pub payments: BTreeMap<RecordId, Arc<LoggedPayment>>,
+    pub transactions: BTreeMap<[u8; 32], LoggedTransaction>,
     pub policy: RuleBook,
     pub policy_changes: Vec<LoggedPolicyChange>,
     pub keys_ahead: KeysAhead,
@@ -800,6 +851,7 @@ impl VaultState {
             vault: Arc::new(vault),
             vault_hash,
             payments: BTreeMap::new(),
+            transactions: BTreeMap::new(),
             policy: RuleBook::new(vault_hash, rules),
             policy_changes: Vec::new(),
             keys_ahead,
@@ -925,69 +977,45 @@ impl VaultState {
                 self.add_payment(index, &own_key, proposed)?;
             }
             VaultEvent::Approval {
+                record,
                 approval,
                 cancel,
                 at,
             } => {
                 let approval =
                     Approval::decode(&approval).map_err(|_| VaultError::BadApproval(index))?;
-                let signer = self.signer_of(index, &author, approval.payment.as_ref())?;
+                let signer = self.signer_of(index, &author, &record)?;
                 if approval.member != signer.public_key {
                     return Err(VaultError::BadApproval(index));
                 }
                 let cancel = cancel
                     .map(|bytes| own_signature(index, &signer, &bytes))
                     .transpose()?;
-                let payment = approval.payment;
-                self.add_approval(index, &author, approval, cancel)?;
-                self.payment_mut(index, payment.as_ref())?
-                    .note(StepKind::Approved, author, at);
+                self.add_approval(index, (author, at), &record, approval, cancel)?;
             }
             VaultEvent::Cancel {
-                payment,
+                record,
                 signature,
                 at,
             } => {
                 let signature = signature
                     .map(|bytes| own_signature(index, &own_key, &bytes))
                     .transpose()?;
-                let vault = self.vault.clone();
-                let payment = self.payment_mut(index, &payment)?;
-                let cancel = payment
-                    .cancel
-                    .as_mut()
-                    .ok_or(VaultError::CannotCancel(index))?;
-                if let Some(signature) = signature {
-                    if !cancel.accepts(&signature, &vault) {
-                        return Err(VaultError::BadApproval(index));
-                    }
-                    cancel.add(signature);
-                }
-                let kind = match cancel.asked_by {
-                    None => StepKind::CancelAsked,
-                    Some(_) => StepKind::CancelSigned,
-                };
-                cancel.asked_by.get_or_insert(author);
-                payment.note(kind, author, at);
-                payment.note_hold(index);
+                self.ask_to_cancel(index, (author, at), &record, signature)?;
             }
             VaultEvent::Decline { payment, at } => {
-                let signer = self.signer_of(index, &author, &payment)?;
-                let payment = self.payment_mut(index, &payment)?;
-                if payment.live.approvers.contains(&signer.public_key) {
-                    return Err(VaultError::AlreadyApproved(index));
-                }
-                if !payment.declined.contains(&author) {
-                    payment.declined.push(author);
-                    payment.note(StepKind::Declined, author, at);
-                }
+                self.decline(index, (author, at), &payment)?;
             }
-            VaultEvent::TakeBack { payment, at } => {
-                self.signer_of(index, &author, &payment)?;
-                let payment = self.payment_mut(index, &payment)?;
-                if payment.author != author || payment.live.approved_by_another() {
+            VaultEvent::TakeBack { record, at } => {
+                self.signer_of(index, &author, &record)?;
+                let can_go = self
+                    .payments
+                    .get(&record)
+                    .is_some_and(|payment| self.can_be_taken_back(payment, &author));
+                if !can_go {
                     return Err(VaultError::CannotTakeBack(index));
                 }
+                let payment = self.record_mut(index, &record)?;
                 payment.taken_back = true;
                 payment.note(StepKind::TakenBack, author, at);
             }
@@ -1050,13 +1078,23 @@ impl VaultState {
                     .map_err(|_| bad())?;
             }
             VaultEvent::Sent { payment, at } => {
-                let payment = self.payment_mut(index, &payment)?;
-                if payment.live.approvers.len() < usize::from(payment.vault.required()) {
-                    return Err(VaultError::NotApproved(index));
+                let approved: Vec<RecordId> = self
+                    .records_of(&TxId::from_bytes(payment))
+                    .filter(|known| known.is_fully_approved())
+                    .map(|known| known.record)
+                    .collect();
+                if approved.is_empty() {
+                    return Err(match self.transactions.contains_key(&payment) {
+                        true => VaultError::NotApproved(index),
+                        false => VaultError::UnknownPayment(index),
+                    });
                 }
-                if payment.sent.is_none() {
-                    payment.sent = Some(at);
-                    payment.note(StepKind::Sent, author, at);
+                for record in approved {
+                    let payment = self.record_mut(index, &record)?;
+                    if payment.sent.is_none() {
+                        payment.sent = Some(at);
+                        payment.note(StepKind::Sent, author, at);
+                    }
                 }
             }
             VaultEvent::ChangeProposed { terms, at } => {
@@ -1173,24 +1211,203 @@ impl VaultState {
                     return Err(VaultError::CannotTakeChangeBack(index));
                 }
                 logged.taken_back = true;
-                let payments: Vec<TxId> = logged
+                let records: Vec<RecordId> = logged
                     .moves
                     .iter()
-                    .flat_map(|moves| moves.payments.clone())
+                    .flat_map(|moves| moves.records.clone())
                     .collect();
-                for payment in payments {
-                    self.payment_mut(index, payment.as_ref())?.taken_back = true;
+                for record in records {
+                    self.record_mut(index, &record)?.taken_back = true;
                 }
             }
         }
         Ok(())
     }
 
-    fn payment_mut(&mut self, index: u64, id: &[u8; 32]) -> Result<&mut LoggedPayment, VaultError> {
+    fn record_mut(
+        &mut self,
+        index: u64,
+        record: &RecordId,
+    ) -> Result<&mut LoggedPayment, VaultError> {
         self.payments
-            .get_mut(id)
+            .get_mut(record)
             .map(Arc::make_mut)
             .ok_or(VaultError::UnknownPayment(index))
+    }
+
+    fn transaction_mut(
+        &mut self,
+        index: u64,
+        id: &[u8; 32],
+    ) -> Result<&mut LoggedTransaction, VaultError> {
+        self.transactions
+            .get_mut(id)
+            .ok_or(VaultError::UnknownPayment(index))
+    }
+
+    fn add_record(&mut self, mut payment: LoggedPayment) {
+        let transaction = self
+            .transactions
+            .entry(*payment.live.id.as_ref())
+            .or_default();
+        transaction.records.push(payment.record);
+        if !payment.is_a_move() {
+            payment.declined = transaction.declined.clone();
+            if let Some(asked_by) = transaction.cancel_asked_by {
+                payment.ask_to_cancel(asked_by);
+            }
+        }
+        self.payments.insert(payment.record, Arc::new(payment));
+    }
+
+    pub fn records_of(&self, id: &TxId) -> impl Iterator<Item = &Arc<LoggedPayment>> {
+        self.transactions
+            .get(id.as_ref())
+            .into_iter()
+            .flat_map(|transaction| &transaction.records)
+            .filter_map(|record| self.payments.get(record))
+    }
+
+    pub(crate) fn moves_with_consent(&self, id: &TxId) -> bool {
+        self.records_of(id)
+            .any(|known| known.is_a_move() && known.is_fully_approved())
+    }
+
+    pub fn can_be_taken_back(&self, payment: &LoggedPayment, author: &[u8; 32]) -> bool {
+        let is_only_theirs = |known: &Arc<LoggedPayment>| known.author == *author;
+        payment.author == *author
+            && matches!(payment.purpose, Purpose::Pay(_))
+            && self.records_of(&payment.live.id).all(is_only_theirs)
+            && self
+                .transactions
+                .get(payment.live.id.as_ref())
+                .is_some_and(|known| known.approved_by.iter().all(|(who, _)| who == author))
+    }
+
+    pub fn agreed_to_stop(&self, stopper: &TxId, id: &TxId) -> bool {
+        let Some(known) = self.transactions.get(stopper.as_ref()) else {
+            return false;
+        };
+        self.records_of(stopper).any(|record| {
+            let after = known.approved_by.iter();
+            let after = after.filter(|(_, index)| *index > record.index).count();
+            record.purpose == Purpose::ToOurselves
+                && record.replaces.contains(id)
+                && after >= usize::from(record.vault.required())
+        })
+    }
+
+    pub fn moved_by<'a>(
+        &'a self,
+        moves: &'a MoveSet,
+    ) -> impl Iterator<Item = &'a Arc<LoggedPayment>> {
+        moves
+            .records
+            .iter()
+            .filter_map(|record| self.payments.get(record))
+    }
+
+    fn all_share_a_coin(&self, ids: &[TxId], coins: &[CoinId]) -> bool {
+        ids.iter().all(|id| {
+            self.records_of(id)
+                .next()
+                .is_some_and(|known| known.live.shares_a_coin(coins))
+        })
+    }
+
+    fn ask_to_cancel(
+        &mut self,
+        index: u64,
+        (author, at): ([u8; 32], u64),
+        record: &RecordId,
+        signature: Option<Approval>,
+    ) -> Result<(), VaultError> {
+        let vault = self.vault.clone();
+        let payment = self
+            .payments
+            .get(record)
+            .ok_or(VaultError::UnknownPayment(index))?;
+        let cancel = payment
+            .cancel
+            .as_ref()
+            .ok_or(VaultError::CannotCancel(index))?;
+        let is_valid = signature
+            .as_ref()
+            .is_none_or(|signature| cancel.accepts(signature, &vault));
+        if !is_valid {
+            return Err(VaultError::BadApproval(index));
+        }
+        let id = *payment.live.id.as_ref();
+        let transaction = self.transaction_mut(index, &id)?;
+        let is_first = transaction.cancel_asked_by.is_none();
+        transaction.cancel_asked_by.get_or_insert(author);
+        let records = match is_first {
+            true => transaction.records.clone(),
+            false => Vec::new(),
+        };
+        if let Some(signature) = signature {
+            let payment = self.record_mut(index, record)?;
+            if let Some(cancel) = &mut payment.cancel {
+                cancel.add(signature);
+            }
+            if !is_first {
+                payment.note(StepKind::CancelSigned, author, at);
+                payment.note_hold(index);
+            }
+        }
+        for record in records {
+            let payment = self.record_mut(index, &record)?;
+            if payment.cancel.is_some() {
+                payment.ask_to_cancel(author);
+                payment.note(StepKind::CancelAsked, author, at);
+                payment.note_hold(index);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn note_kept_cancels(&mut self, me: [u8; 32], is_kept: impl Fn(&TxId) -> bool) {
+        for payment in self.payments.values_mut() {
+            let is_news = payment
+                .cancel
+                .as_ref()
+                .is_some_and(|cancel| cancel.asked_by.is_none() && is_kept(&cancel.id));
+            if is_news {
+                Arc::make_mut(payment).ask_to_cancel(me);
+            }
+        }
+    }
+
+    fn decline(
+        &mut self,
+        index: u64,
+        (author, at): ([u8; 32], u64),
+        id: &[u8; 32],
+    ) -> Result<(), VaultError> {
+        let transaction = self
+            .transactions
+            .get(id)
+            .ok_or(VaultError::UnknownPayment(index))?;
+        if transaction.is_approved_by(&author) {
+            return Err(VaultError::AlreadyApproved(index));
+        }
+        if transaction.declined.contains(&author) {
+            return Ok(());
+        }
+        let records: Vec<RecordId> = self
+            .records_of(&TxId::from_bytes(*id))
+            .filter(|known| !known.is_a_move())
+            .map(|known| known.record)
+            .collect();
+        let first = records.first().ok_or(VaultError::PartOfAChange(index))?;
+        self.signer_of(index, &author, first)?;
+        self.transaction_mut(index, id)?.declined.push(author);
+        for record in records {
+            let payment = self.record_mut(index, &record)?;
+            payment.declined.push(author);
+            payment.note(StepKind::Declined, author, at);
+        }
+        Ok(())
     }
 
     fn key_in(&self, author: &[u8; 32], vault: &Vault) -> Option<MemberKey> {
@@ -1206,13 +1423,13 @@ impl VaultState {
         &self,
         index: u64,
         author: &[u8; 32],
-        payment: &[u8; 32],
+        record: &RecordId,
     ) -> Result<MemberKey, VaultError> {
         let payment = self
             .payments
-            .get(payment)
+            .get(record)
             .ok_or(VaultError::UnknownPayment(index))?;
-        if matches!(payment.purpose, Purpose::Move { .. }) {
+        if payment.is_a_move() {
             return Err(VaultError::PartOfAChange(index));
         }
         self.key_in(author, &payment.vault)
@@ -1532,89 +1749,43 @@ impl VaultState {
         let formed = self.formed_mut(index, &change)?.clone();
         if pczts.len() > MAX_MOVE_PAYMENTS
             || pczts.iter().any(|pczt| pczt.len() > MAX_PAYMENT_BYTES)
-            || replaces.iter().any(|id| !self.payments.contains_key(id))
+            || replaces
+                .iter()
+                .any(|id| !self.transactions.contains_key(id))
         {
             return Err(bad("the payments"));
         }
         let slices: Vec<&[u8]> = pczts.iter().map(Vec::as_slice).collect();
         let approvals = self.read_signed(index, own_key, &formed.vault_hash, &slices, signed)?;
         let ids: Vec<TxId> = approvals.iter().map(|approval| approval.payment).collect();
-        let is_a_move = |known: &LoggedPayment| matches!(known.purpose, Purpose::Move { .. });
-        let repeats = ids
-            .iter()
-            .enumerate()
-            .any(|(position, id)| ids[..position].contains(id))
-            || ids.iter().any(|id| {
-                self.payments.get(id.as_ref()).is_some_and(|known| {
-                    let is_another = known.purpose != Purpose::Move { change };
-                    known.vault != self.vault || (is_a_move(known) && is_another)
-                })
-            });
-        let set = moves_id(&change, &ids);
-        let position = self.change_position(index, &change)?;
-        let replaces: Vec<TxId> = replaces.into_iter().map(TxId::from_bytes).collect();
-        let known = self.changes[position]
-            .moves
-            .iter()
-            .position(|moves| moves.id == set);
-        if let Some(known) = known {
-            let moved: Vec<CoinId> = ids
-                .iter()
-                .filter_map(|id| self.payments.get(id.as_ref()))
-                .flat_map(|payment| payment.live.coins.clone())
-                .collect();
-            let shares_a_coin = |id: &TxId| {
-                self.payments
-                    .get(id.as_ref())
-                    .is_some_and(|payment| payment.live.shares_a_coin(&moved))
-            };
-            if !replaces.iter().all(shares_a_coin) {
-                return Err(bad("a payment it names as replaced shares no coin with it"));
-            }
-            let moves = &mut self.changes[position].moves[known];
-            let is_new = !moves.approvers.contains(&own_key.public_key);
-            for id in replaces {
-                if !moves.replaces.contains(&id) {
-                    moves.replaces.push(id);
-                }
-            }
-            return match is_new {
-                true => self.approve_change(index, own_key, &change, &set, signed),
-                false => Ok(()),
-            };
-        }
-        if repeats
-            || self.changes[position]
-                .moves
-                .iter()
-                .any(|moves| moves.id == set)
-        {
+        let is_twice = |(position, id): (usize, &TxId)| ids[..position].contains(id);
+        if ids.iter().enumerate().any(is_twice) {
             return Err(VaultError::RepeatedPayment(index));
         }
-        let mut payments = Vec::new();
-        let mut shared = Vec::new();
-        for (pczt, approval) in pczts.into_iter().zip(approvals) {
-            let known = self.payments.get(approval.payment.as_ref());
-            if known.is_some_and(|known| is_a_move(known)) {
-                shared.push(approval);
+        let records: Vec<RecordId> = pczts
+            .iter()
+            .map(|pczt| move_record(&change, pczt))
+            .collect();
+        let mut moved = Vec::new();
+        let mut new = Vec::new();
+        for (record, pczt) in records.iter().zip(pczts) {
+            if let Some(known) = self.payments.get(record) {
+                moved.extend_from_slice(&known.live.coins);
                 continue;
             }
-            let live = self.read_move(
-                &pczt,
-                &formed,
-                own_key.public_key,
-                std::slice::from_ref(&approval),
-                index,
-            );
-            let live = live.ok_or_else(|| bad("a payment that isn't a move to the new members"))?;
-            payments.push(LoggedPayment {
+            let live = self
+                .read_move(&pczt, &formed, own_key.public_key, index)
+                .ok_or_else(|| bad("a payment that isn't a move to the new members"))?;
+            moved.extend_from_slice(&live.coins);
+            new.push(LoggedPayment {
+                record: *record,
                 index,
                 author,
                 at,
                 pczt,
                 purpose: Purpose::Move { change },
-                replaces: replaces.clone(),
-                approvals: vec![approval],
+                replaces: Vec::new(),
+                approvals: Vec::new(),
                 declined: Vec::new(),
                 taken_back: false,
                 sent: None,
@@ -1625,45 +1796,56 @@ impl VaultState {
                 held_at: None,
             });
         }
-        let moved: Vec<CoinId> = payments
-            .iter()
-            .map(|payment| &payment.live)
-            .chain(
-                shared
-                    .iter()
-                    .filter_map(|approval| self.payments.get(approval.payment.as_ref()))
-                    .map(|payment| &payment.live),
-            )
-            .flat_map(|live| live.coins.clone())
-            .collect();
-        let shares_a_coin = |id: &TxId| {
-            self.payments
-                .get(id.as_ref())
-                .is_some_and(|known| known.live.shares_a_coin(&moved))
-        };
-        if !replaces.iter().all(shares_a_coin) {
+        let replaces: Vec<TxId> = replaces.into_iter().map(TxId::from_bytes).collect();
+        if !self.all_share_a_coin(&replaces, &moved) {
             return Err(bad("a payment it names as replaced shares no coin with it"));
         }
-        let before = self.payments.clone();
-        for approval in shared {
-            if let Err(error) = self.sign_move(index, &formed, approval) {
-                self.payments = before;
-                return Err(error);
+        for payment in new {
+            self.add_record(payment);
+        }
+        let id = moves_id(&change, &records);
+        let position = self.change_position(index, &change)?;
+        let sets = &mut self.changes[position].moves;
+        let set = match sets.iter().position(|moves| moves.id == id) {
+            Some(known) => known,
+            None => {
+                sets.push(MoveSet {
+                    id,
+                    index,
+                    author,
+                    at,
+                    records,
+                    payments: ids,
+                    replaces: Vec::new(),
+                    approvers: Vec::new(),
+                });
+                sets.len() - 1
+            }
+        };
+        for id in replaces {
+            if !sets[set].replaces.contains(&id) {
+                sets[set].replaces.push(id);
             }
         }
-        for payment in payments {
-            self.payments
-                .insert(*payment.live.id.as_ref(), Arc::new(payment));
+        self.sign_set(index, position, set, own_key.public_key, approvals)
+    }
+
+    fn sign_set(
+        &mut self,
+        index: u64,
+        change: usize,
+        set: usize,
+        member: MemberId,
+        approvals: Vec<Approval>,
+    ) -> Result<(), VaultError> {
+        let records = self.changes[change].moves[set].records.clone();
+        for (record, approval) in records.iter().zip(approvals) {
+            self.record_mut(index, record)?.sign(approval);
         }
-        self.changes[position].moves.push(MoveSet {
-            id: set,
-            index,
-            author,
-            at,
-            payments: ids,
-            replaces,
-            approvers: vec![own_key.public_key],
-        });
+        let approvers = &mut self.changes[change].moves[set].approvers;
+        if !approvers.contains(&member) {
+            approvers.push(member);
+        }
         Ok(())
     }
 
@@ -1672,51 +1854,11 @@ impl VaultState {
         pczt: &[u8],
         formed: &Formed,
         proposer: MemberId,
-        approvals: &[Approval],
         order: u64,
     ) -> Option<Live> {
         let ours = [formed.next.vault()];
-        let live = read_live(pczt, &self.vault, &ours, proposer, approvals, order).ok()?;
-        let signed_by_all = approvals
-            .iter()
-            .all(|approval| live.approvers.contains(&approval.member));
-        (!live.coins.is_empty() && live.outflow == 0 && signed_by_all).then_some(live)
-    }
-
-    fn sign_move(
-        &mut self,
-        index: u64,
-        formed: &Formed,
-        approval: Approval,
-    ) -> Result<(), VaultError> {
-        let payment = self
-            .payments
-            .get(approval.payment.as_ref())
-            .cloned()
-            .ok_or(VaultError::BadApproval(index))?;
-        if payment
-            .approvals
-            .iter()
-            .any(|known| known.member == approval.member)
-        {
-            return Ok(());
-        }
-        let id = approval.payment;
-        let mut all = payment.approvals.clone();
-        all.push(approval);
-        let live = self
-            .read_move(
-                &payment.pczt,
-                formed,
-                payment.live.proposer,
-                &all,
-                payment.index,
-            )
-            .ok_or(VaultError::BadApproval(index))?;
-        let payment = self.payment_mut(index, id.as_ref())?;
-        payment.live = live;
-        payment.approvals = all;
-        Ok(())
+        let live = read_live(pczt, &self.vault, &ours, proposer, &[], order).ok()?;
+        (!live.coins.is_empty() && live.outflow == 0).then_some(live)
     }
 
     fn approve_change(
@@ -1738,30 +1880,13 @@ impl VaultState {
         if known.approvers.contains(&own_key.public_key) {
             return Err(VaultError::AlreadyApproved(index));
         }
-        let logged: Vec<Arc<LoggedPayment>> = known
-            .payments
-            .iter()
-            .filter_map(|id| self.payments.get(id.as_ref()).cloned())
-            .collect();
+        let logged: Vec<Arc<LoggedPayment>> = self.moved_by(&known).cloned().collect();
         let slices: Vec<&[u8]> = logged
             .iter()
             .map(|payment| payment.pczt.as_slice())
             .collect();
         let approvals = self.read_signed(index, own_key, &formed.vault_hash, &slices, signed)?;
-        if approvals.len() != logged.len() {
-            return Err(VaultError::BadApproval(index));
-        }
-        let before = self.payments.clone();
-        for approval in approvals {
-            if let Err(error) = self.sign_move(index, &formed, approval) {
-                self.payments = before;
-                return Err(error);
-            }
-        }
-        self.changes[position].moves[set]
-            .approvers
-            .push(own_key.public_key);
-        Ok(())
+        self.sign_set(index, position, set, own_key.public_key, approvals)
     }
 
     fn add_payment(
@@ -1770,6 +1895,7 @@ impl VaultState {
         own_key: &MemberKey,
         proposed: Proposed,
     ) -> Result<(), VaultError> {
+        let record = payment_record(index, &proposed)?;
         let Proposed {
             author,
             pczt,
@@ -1780,7 +1906,10 @@ impl VaultState {
         } = proposed;
         let bad = || VaultError::BadPayment(index);
         if pczt.len() > MAX_PAYMENT_BYTES
-            || replaces.iter().any(|id| !self.payments.contains_key(id))
+            || replaces
+                .iter()
+                .any(|id| !self.transactions.contains_key(id))
+            || matches!(&purpose, Purpose::Pay(payees) if payees.is_empty())
         {
             return Err(bad());
         }
@@ -1815,48 +1944,36 @@ impl VaultState {
             _ => return Err(bad()),
         };
 
-        let id = *live.id.as_ref();
-        let goes_home = !matches!(purpose, Purpose::Pay(_)) && live.outflow == 0 && !live.waits;
-        let is_in_use = self.payments.get(&id).is_some_and(|known| {
-            let is_free_again = known.taken_back || matches!(known.purpose, Purpose::Pay(_));
-            !(goes_home && is_free_again)
+        self.add_record(LoggedPayment {
+            record,
+            index,
+            author,
+            at,
+            pczt,
+            purpose,
+            replaces: replaces.into_iter().map(TxId::from_bytes).collect(),
+            approvals: Vec::new(),
+            declined: Vec::new(),
+            taken_back: false,
+            sent: None,
+            cancel,
+            steps: Vec::new(),
+            live,
+            vault,
+            held_at: None,
         });
-        if is_in_use {
-            return Err(VaultError::RepeatedPayment(index));
-        }
-        self.payments.insert(
-            id,
-            Arc::new(LoggedPayment {
-                index,
-                author,
-                at,
-                pczt,
-                purpose,
-                replaces: replaces.into_iter().map(TxId::from_bytes).collect(),
-                approvals: Vec::new(),
-                declined: Vec::new(),
-                taken_back: false,
-                sent: None,
-                cancel,
-                steps: Vec::new(),
-                live,
-                vault,
-                held_at: None,
-            }),
-        );
         Ok(())
     }
 
     fn add_approval(
         &mut self,
         index: u64,
-        author: &[u8; 32],
+        (author, at): ([u8; 32], u64),
+        record: &RecordId,
         approval: Approval,
         cancel: Option<Approval>,
     ) -> Result<(), VaultError> {
-        let current = self.vault.clone();
-        let payment = self.payment_mut(index, approval.payment.as_ref())?;
-        let vault = payment.vault.clone();
+        let payment = self.record_mut(index, record)?;
         if payment.taken_back {
             return Err(VaultError::TakenBack(index));
         }
@@ -1865,37 +1982,38 @@ impl VaultState {
         }
         let signs_the_cancel_too = match (&payment.cancel, &cancel) {
             (None, None) => true,
-            (Some(known), Some(signature)) => known.accepts(signature, &vault),
+            (Some(known), Some(signature)) => known.accepts(signature, &payment.vault),
             _ => false,
         };
-        if !signs_the_cancel_too {
+        let is_valid = Pczt::parse(&payment.pczt)
+            .ok()
+            .and_then(|pczt| Tally::new(&pczt, &payment.vault).ok())
+            .is_some_and(|tally| tally.is_valid(&approval));
+        if !signs_the_cancel_too || !is_valid {
             return Err(VaultError::BadApproval(index));
         }
-        let member = approval.member;
-        let mut approvals = payment.approvals.clone();
-        approvals.push(approval);
-        let live = read_live(
-            &payment.pczt,
-            &vault,
-            &[&vault, &current],
-            payment.live.proposer,
-            &approvals,
-            payment.index,
-        )
-        .map_err(|_| VaultError::BadApproval(index))?;
-        if !live.approvers.contains(&member) {
-            return Err(VaultError::BadApproval(index));
-        }
-        payment.live = live;
-        payment.approvals = approvals;
+        payment.sign(approval);
         if let (Some(known), Some(signature)) = (&mut payment.cancel, cancel) {
             known.add(signature);
         }
         payment.note_hold(index);
-        payment.declined.retain(|declined| declined != author);
-        payment
-            .steps
-            .retain(|step| step.kind != StepKind::Declined || step.author != *author);
+        payment.note(StepKind::Approved, author, at);
+        let id = *payment.live.id.as_ref();
+        let transaction = self.transaction_mut(index, &id)?;
+        if !transaction.is_approved_by(&author) {
+            transaction.approved_by.push((author, index));
+        }
+        if !transaction.declined.contains(&author) {
+            return Ok(());
+        }
+        transaction.declined.retain(|declined| *declined != author);
+        for record in transaction.records.clone() {
+            let payment = self.record_mut(index, &record)?;
+            payment.declined.retain(|declined| *declined != author);
+            payment
+                .steps
+                .retain(|step| step.kind != StepKind::Declined || step.author != author);
+        }
         Ok(())
     }
 
@@ -1944,7 +2062,15 @@ impl VaultState {
     }
 
     pub fn payment(&self, id: &TxId) -> Option<&Arc<LoggedPayment>> {
-        self.payments.get(id.as_ref())
+        self.records_of(id).max_by_key(|payment| {
+            (
+                !payment.is_a_move(),
+                payment.is_fully_approved(),
+                !payment.is_taken_back(),
+                payment.approvals.len(),
+                std::cmp::Reverse(payment.index),
+            )
+        })
     }
 
     pub fn is_approved(&self, payment: &LoggedPayment) -> bool {

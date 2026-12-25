@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     fs,
     future::Future,
     path::{Path, PathBuf},
@@ -8,7 +8,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use zafe_bonsai::{
     chain::{Chain, Line, Tip, PACE_BLOCKS, TIP_LEAD_BLOCKS},
-    history::{read_history, History, HistoryError, Mined},
+    history::{add_up, Entry, History, HistoryError, Mined},
     vault::Vault,
     TxId,
 };
@@ -18,6 +18,7 @@ use zcash_client_backend::proto::service;
 use crate::{
     file_key::FileKey,
     lightwalletd::{self, ServerError},
+    net::NetFailure,
     network::ZafeNetwork,
     state_dir,
 };
@@ -25,6 +26,13 @@ use crate::{
 const REREAD_BLOCKS: u32 = 100;
 const TIMES_PER_READ: usize = 40;
 const WHOLE_READ_SECS: u64 = 24 * 3600;
+const CHECK_BYTES: usize = 16 * 1024 * 1024;
+const SAVE_BYTES: usize = 32 * 1024 * 1024;
+const FIRST_BYTES: usize = 256 * 1024 * 1024;
+const CHECK_OVERDUE_SECS: u64 = 3 * WHOLE_READ_SECS;
+const SMALL_RANGE_BYTES: usize = lightwalletd::MOST_RANGE_BYTES / 4;
+const MOST_TIMEOUTS: usize = 3;
+const TIMEOUT_CUT: u32 = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ServerTip {
@@ -42,6 +50,8 @@ pub enum ChainError {
     WrongHeight { height: u64, from: u32, to: u32 },
     #[error("this device's files: {0}")]
     Files(String),
+    #[error("still reading the vault's history: up to block {read_to} of {height}")]
+    StillReading { read_to: u32, height: u32 },
     #[error("two servers disagree about the block height: {here} and {there}")]
     ServersDisagree { here: u32, there: u32 },
     #[error("the second server is the first one")]
@@ -178,15 +188,24 @@ pub struct ReadyPayment {
     pub replaces: Vec<[u8; 32]>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct ChainCopy {
     server: String,
     addresses: Vec<String>,
     height: u32,
     time_secs: u64,
     whole_at: u64,
-    mined: Vec<(u32, Vec<u8>)>,
+    entries: Vec<Entry>,
     times: BTreeMap<u32, u64>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ChainCheck {
+    server: String,
+    addresses: Vec<String>,
+    next: u32,
+    span: u32,
+    entries: Vec<Entry>,
 }
 
 impl VaultFiles {
@@ -233,6 +252,10 @@ impl VaultFiles {
         self.read(&Self::ready_name(id.as_ref()), Format::ReadyPayment)
     }
 
+    pub fn has_ready(&self, id: &TxId) -> bool {
+        self.dir.join(Self::ready_name(id.as_ref())).exists()
+    }
+
     pub fn keep_ready(&self, payment: &ReadyPayment) -> Result<(), ChainError> {
         self.write(
             &Self::ready_name(&payment.id),
@@ -258,11 +281,12 @@ impl VaultFiles {
     }
 
     pub fn forget_ready(&self, id: &[u8; 32]) -> Result<(), ChainError> {
-        let sent = self.sent_path(id);
-        if sent.exists() {
-            crate::durable::remove(&sent).map_err(files)?;
+        for path in [self.sent_path(id), self.dir.join(Self::ready_name(id))] {
+            if path.exists() {
+                crate::durable::remove(&path).map_err(files)?;
+            }
         }
-        crate::durable::remove(&self.dir.join(Self::ready_name(id))).map_err(files)
+        Ok(())
     }
 
     pub fn all_ready(&self) -> Result<Vec<ReadyPayment>, ChainError> {
@@ -279,7 +303,10 @@ impl VaultFiles {
                 .and_then(|name| hex::decode(name).ok())
                 .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
             if let Some(id) = id {
-                out.extend(self.read(&Self::ready_name(&id), Format::ReadyPayment)?);
+                match self.ready(&TxId::from_bytes(id)) {
+                    Ok(ready) => out.extend(ready),
+                    Err(error) => tracing::warn!("one kept transaction is skipped: {error}"),
+                }
             }
         }
         out.sort_by_key(|payment: &ReadyPayment| (payment.lock_height, payment.id));
@@ -333,6 +360,14 @@ impl VaultFiles {
         self.read(name, Format::ChangeFile)
     }
 
+    fn forget_check(&self) -> Result<(), ChainError> {
+        let path = self.dir.join(state_dir::CHAIN_CHECK);
+        match path.exists() {
+            true => crate::durable::remove(&path).map_err(files),
+            false => Ok(()),
+        }
+    }
+
     pub(crate) fn has_record(&self, name: &str) -> bool {
         self.dir.join(name).exists()
     }
@@ -382,6 +417,12 @@ fn files(error: impl core::fmt::Display) -> ChainError {
     ChainError::Files(error.to_string())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unchecked {
+    pub since_secs: u64,
+    pub stopped_by: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct ChainView {
     pub chain: Chain<ZafeNetwork>,
@@ -392,6 +433,8 @@ pub struct ChainView {
     pub wait_from: u32,
     pub server_height: u32,
     pub surely_reached: u32,
+    pub read_to: u32,
+    pub unchecked: Option<Unchecked>,
     pub is_a_copy: bool,
 }
 
@@ -421,6 +464,8 @@ impl ChainView {
             wait_from: 0,
             server_height: 0,
             surely_reached: 0,
+            read_to: 0,
+            unchecked: None,
             is_a_copy: true,
         }
     }
@@ -443,7 +488,7 @@ impl Clock {
 
 fn unreachable(message: &str) -> ServerError {
     ServerError::Remote {
-        failure: crate::net::NetFailure::Unreachable,
+        failure: NetFailure::Unreachable,
         message: message.into(),
     }
 }
@@ -460,23 +505,20 @@ pub fn chain_from_copy(
     let Some(copy) = copy else {
         return Ok(None);
     };
-    let mined: Vec<Mined> = copy
-        .mined
-        .into_iter()
-        .map(|(height, bytes)| Mined { height, bytes })
-        .collect();
     Ok(Some(ChainView {
         chain: Chain::new(network, None),
         tip: Tip {
             height: copy.height,
             time_secs: copy.time_secs,
         },
-        history: read_history(vaults, &mined)?,
+        history: add_up(&copy.entries)?,
         times: copy.times,
         clock: Clock::NotChecked,
         wait_from: copy.height,
         server_height: copy.height,
         surely_reached: copy.height,
+        read_to: copy.height,
+        unchecked: None,
         is_a_copy: true,
     }))
 }
@@ -570,37 +612,210 @@ pub async fn confirm_height<A: ChainServer, B: ChainServer>(
     Ok(here.height)
 }
 
-async fn read_mined<S: ChainServer>(
-    server: &mut S,
-    addresses: &[String],
-    kept: &[(u32, Vec<u8>)],
-    from: u32,
-    to: u32,
-) -> Result<Vec<Mined>, ChainError> {
-    let mut mined: Vec<Mined> = kept
-        .iter()
-        .filter(|(height, _)| *height < from)
-        .map(|(height, bytes)| Mined {
-            height: *height,
-            bytes: bytes.clone(),
-        })
-        .collect();
-    for address in addresses {
-        for (height, bytes) in server.transactions(address, from, to).await? {
-            let found = u32::try_from(height)
-                .ok()
-                .filter(|height| (from..=to).contains(height))
-                .ok_or(ChainError::WrongHeight { height, from, to })?;
-            let entry = Mined {
-                height: found,
-                bytes,
-            };
-            if !mined.contains(&entry) {
-                mined.push(entry);
+struct Part {
+    entries: Vec<Entry>,
+    next: u32,
+    span: u32,
+    size: usize,
+    stopped_by: Option<ChainError>,
+}
+
+enum Checked {
+    Whole(Vec<Entry>, Box<History>),
+    UpTo(u32),
+}
+
+struct Scope<'a> {
+    vaults: &'a [&'a Vault],
+    addresses: &'a [String],
+    first: u32,
+    told: Tip,
+}
+
+impl Scope<'_> {
+    async fn read_range<S: ChainServer>(
+        &self,
+        server: &mut S,
+        from: u32,
+        to: u32,
+    ) -> Result<(Vec<Entry>, usize), ChainError> {
+        let mut seen = HashSet::new();
+        let mut entries = Vec::new();
+        let mut size = 0usize;
+        for address in self.addresses {
+            for (height, bytes) in server.transactions(address, from, to).await? {
+                let found = u32::try_from(height)
+                    .ok()
+                    .filter(|height| (from..=to).contains(height))
+                    .ok_or(ChainError::WrongHeight { height, from, to })?;
+                size = size.saturating_add(bytes.len());
+                let mined = Mined {
+                    height: found,
+                    bytes,
+                };
+                let entry = Entry::read(self.vaults, &mined);
+                if seen.insert((found, mined.bytes)) {
+                    entries.push(entry);
+                }
             }
         }
+        Ok((entries, size))
     }
-    Ok(mined)
+
+    async fn read_blocks<S: ChainServer>(
+        &self,
+        server: &mut S,
+        (from, to): (u32, u32),
+        span: u32,
+        most_bytes: usize,
+    ) -> Part {
+        let mut part = Part {
+            entries: Vec::new(),
+            next: from,
+            span: span.max(1),
+            size: 0,
+            stopped_by: None,
+        };
+        let mut timeouts = 0;
+        while part.next <= to && part.size < most_bytes {
+            let end = part.next.saturating_add(part.span - 1).min(to);
+            let blocks = end - part.next + 1;
+            match self.read_range(server, part.next, end).await {
+                Ok((found, bytes)) => {
+                    part.entries.extend(found);
+                    part.size = part.size.saturating_add(bytes);
+                    part.next = end + 1;
+                    if bytes < SMALL_RANGE_BYTES {
+                        part.span = part.span.saturating_mul(2);
+                    }
+                }
+                Err(error) => {
+                    let cut = match &error {
+                        ChainError::Server(ServerError::Remote { failure, .. }) => match failure {
+                            NetFailure::Server => 2,
+                            NetFailure::Timeout => TIMEOUT_CUT,
+                            _ => 1,
+                        },
+                        _ => 1,
+                    };
+                    timeouts += usize::from(cut == TIMEOUT_CUT);
+                    if cut == 1 || blocks == 1 || timeouts > MOST_TIMEOUTS {
+                        part.stopped_by = Some(error);
+                        return part;
+                    }
+                    part.span = (blocks / cut).max(1);
+                }
+            }
+        }
+        part
+    }
+
+    async fn follow<S: ChainServer>(
+        &self,
+        server: &mut S,
+        copy: &ChainCopy,
+    ) -> Result<(ChainCopy, History, Option<ChainError>), ChainError> {
+        let to = self.told.height;
+        let from = copy
+            .height
+            .saturating_sub(REREAD_BLOCKS)
+            .clamp(self.first, to);
+        let part = self
+            .read_blocks(server, (from, to), to - from + 1, usize::MAX)
+            .await;
+        let height = part.next.saturating_sub(1);
+        if height < copy.height.min(to) {
+            return Err(part
+                .stopped_by
+                .unwrap_or_else(|| files("the new blocks weren't read")));
+        }
+        let mut next = copy.clone();
+        next.entries.retain(|entry| entry.height() < from);
+        next.entries.extend(part.entries);
+        next.times.retain(|height, _| *height < from);
+        next.height = height;
+        if part.stopped_by.is_none() {
+            next.time_secs = self.told.time_secs;
+        }
+        let history = add_up(&next.entries)?;
+        Ok((next, history, part.stopped_by))
+    }
+
+    async fn check<S: ChainServer>(
+        &self,
+        server: &mut S,
+        files: &VaultFiles,
+        may_save: bool,
+        followed: Option<&ChainCopy>,
+        most_bytes: Option<usize>,
+    ) -> Result<Checked, ChainError> {
+        let to = self.told.height;
+        let settled = to.saturating_sub(REREAD_BLOCKS);
+        let name = server.name();
+        let kept = files
+            .read::<ChainCheck>(state_dir::CHAIN_CHECK, Format::ChainCopy)
+            .unwrap_or_else(|error| {
+                tracing::warn!("the check of the history starts again: {error}");
+                None
+            })
+            .filter(|check| {
+                check.server == name
+                    && check.addresses == self.addresses
+                    && check.next <= settled.saturating_add(1)
+            });
+        let mut check = kept.unwrap_or_else(|| ChainCheck {
+            server: name,
+            addresses: self.addresses.to_vec(),
+            next: self.first,
+            span: to - self.first + 1,
+            entries: Vec::new(),
+        });
+        let mut size = 0usize;
+        while check.next <= settled {
+            let most = most_bytes.unwrap_or(SAVE_BYTES);
+            let part = self
+                .read_blocks(server, (check.next, settled), check.span, most)
+                .await;
+            let is_further = part.next > check.next;
+            check.entries.extend(part.entries);
+            (check.next, check.span) = (part.next, part.span);
+            let is_done = check.next > settled;
+            if may_save && (is_further || part.stopped_by.is_some()) && !is_done {
+                files.write(state_dir::CHAIN_CHECK, Format::ChainCopy, &check)?;
+            }
+            if let Some(error) = part.stopped_by {
+                return Err(error);
+            }
+            size = size.saturating_add(part.size);
+            let is_enough = most_bytes.is_some() || size >= FIRST_BYTES;
+            if is_enough && !is_done {
+                return Ok(Checked::UpTo(check.next.saturating_sub(1)));
+            }
+        }
+        let next = check.next;
+        let recent = followed.filter(|copy| copy.height == to);
+        let mut entries = check.entries;
+        match recent {
+            Some(copy) => entries.extend(
+                copy.entries
+                    .iter()
+                    .filter(|entry| entry.height() >= next)
+                    .cloned(),
+            ),
+            None => {
+                let part = self
+                    .read_blocks(server, (next, to), to - next + 1, usize::MAX)
+                    .await;
+                if let Some(error) = part.stopped_by {
+                    return Err(error);
+                }
+                entries.extend(part.entries);
+            }
+        }
+        files.forget_check()?;
+        let history = add_up(&entries)?;
+        Ok(Checked::Whole(entries, Box::new(history)))
+    }
 }
 
 pub async fn read_chain<S: ChainServer>(
@@ -617,21 +832,20 @@ pub async fn read_chain<S: ChainServer>(
     } = server.tip().await?;
     let name = server.name();
     let addresses: Vec<String> = vaults.iter().map(|vault| vault.address()).collect();
-    let mut copy = match files.read::<ChainCopy>(state_dir::CHAIN_COPY, Format::ChainCopy) {
-        Ok(Some(copy)) if copy.addresses == addresses && copy.server == name => copy,
-        Ok(_) => ChainCopy::default(),
-        Err(error) => {
+    let copy = files
+        .read::<ChainCopy>(state_dir::CHAIN_COPY, Format::ChainCopy)
+        .unwrap_or_else(|error| {
             tracing::warn!("reading the vault's transactions again: {error}");
-            ChainCopy::default()
-        }
-    };
-    let is_a_short_lag = copy.height.saturating_sub(told.height) <= PACE_BLOCKS;
-    let was_told_too_much = told.height < copy.height && told.time_secs > copy.time_secs;
-    if is_a_short_lag && !was_told_too_much {
+            None
+        })
+        .filter(|copy| copy.addresses == addresses);
+    let is_same_server = copy.as_ref().is_some_and(|copy| copy.server == name);
+    let is_in_step = copy.as_ref().is_some_and(|copy| {
+        let was_told_too_much = told.height < copy.height && told.time_secs > copy.time_secs;
+        copy.height.saturating_sub(told.height) <= PACE_BLOCKS && !was_told_too_much
+    });
+    if let Some(copy) = copy.as_ref().filter(|_| is_same_server && is_in_step) {
         lightwalletd::check_server_tip(told.height, Some(copy.height))?;
-    }
-    if !is_a_short_lag || was_told_too_much || copy.whole_at.abs_diff(now_secs) >= WHOLE_READ_SECS {
-        copy = ChainCopy::default();
     }
     let Reading {
         tip,
@@ -639,57 +853,105 @@ pub async fn read_chain<S: ChainServer>(
         wait_from,
         surely_reached,
     } = hold_against_the_clock(told, network, files, now_secs)?;
-    let first = birthday.min(told.height);
-    let again = copy
-        .height
-        .saturating_sub(REREAD_BLOCKS)
-        .clamp(first, told.height);
-    let mut from = again;
-    let (mined, history) = loop {
-        let mined = read_mined(server, &addresses, &copy.mined, from, told.height).await?;
-        match read_history(vaults, &mined) {
-            Ok(history) => break (mined, history),
-            Err(error) if from > first => {
-                tracing::warn!("reading the vault's whole history again: {error}");
-                from = first;
-            }
-            Err(error) => return Err(error.into()),
-        }
+    let scope = Scope {
+        vaults,
+        addresses: &addresses,
+        first: birthday.min(told.height),
+        told,
     };
-    let mut times = copy.times;
-    times.retain(|height, _| *height < from);
-    read_times(server, &history, &mut times).await;
-    if clock.is_sure() {
-        let whole_at = match from == first {
-            true => now_secs,
-            false => copy.whole_at,
-        };
-        files.write(
-            state_dir::CHAIN_COPY,
-            Format::ChainCopy,
-            &ChainCopy {
-                server: name,
-                addresses,
-                height: told.height,
-                time_secs: told.time_secs,
-                whole_at,
-                mined: mined
-                    .into_iter()
-                    .map(|entry| (entry.height, entry.bytes))
-                    .collect(),
-                times: times.clone(),
-            },
-        )?;
+    let may_save = clock.is_sure();
+    let followed = match copy.as_ref().filter(|_| is_in_step) {
+        Some(copy) => Some(scope.follow(server, copy).await),
+        None => None,
+    };
+    let is_silent = matches!(
+        &followed,
+        Some(Err(ChainError::Server(_)) | Ok((_, _, Some(_))))
+    );
+    let doesnt_add_up = matches!(&followed, Some(Err(_))) && !is_silent;
+    let mut current = match followed {
+        Some(Ok((next, history, stopped_by))) => {
+            if let Some(error) = stopped_by {
+                tracing::warn!("the newest blocks weren't read: {error}");
+            }
+            Some((next, history, true))
+        }
+        Some(Err(error)) => {
+            tracing::warn!("going on with the kept history: {error}");
+            None
+        }
+        None => None,
+    };
+    let mut check_stopped_by = None;
+    let is_due = copy
+        .as_ref()
+        .is_none_or(|copy| copy.whole_at.abs_diff(now_secs) >= WHOLE_READ_SECS);
+    if (is_due || !is_same_server || !is_in_step || doesnt_add_up) && !is_silent {
+        let next = current.as_ref().map(|(next, _, _)| next);
+        let most_bytes = copy.is_some().then_some(CHECK_BYTES);
+        let checked = scope.check(server, files, may_save, next, most_bytes).await;
+        match checked {
+            Ok(Checked::Whole(entries, history)) => {
+                let times = match current.take() {
+                    Some((next, _, _)) => next.times,
+                    None => BTreeMap::new(),
+                };
+                let whole = ChainCopy {
+                    server: name.clone(),
+                    addresses: addresses.clone(),
+                    height: told.height,
+                    time_secs: told.time_secs,
+                    whole_at: now_secs,
+                    entries,
+                    times,
+                };
+                current = Some((whole, *history, true));
+            }
+            Ok(Checked::UpTo(read_to)) if copy.is_none() => {
+                let height = told.height;
+                return Err(ChainError::StillReading { read_to, height });
+            }
+            Ok(Checked::UpTo(_)) => {}
+            Err(error) if copy.is_some() => {
+                tracing::warn!("the check of the history stopped: {error}");
+                check_stopped_by = Some(error.to_string());
+            }
+            Err(error) => return Err(error),
+        }
     }
+    let (mut copy, history, is_new) = match (current, copy) {
+        (Some(current), _) => current,
+        (None, Some(copy)) => {
+            let history = add_up(&copy.entries)?;
+            (copy, history, false)
+        }
+        (None, None) => return Err(unreachable("the history wasn't read").into()),
+    };
+    read_times(server, &history, &mut copy.times).await;
+    if may_save && is_new {
+        files.write(state_dir::CHAIN_COPY, Format::ChainCopy, &copy)?;
+    }
+    let is_overdue = now_secs.abs_diff(copy.whole_at) >= CHECK_OVERDUE_SECS;
+    let unchecked = (check_stopped_by.is_some() || is_overdue).then_some(Unchecked {
+        since_secs: copy.whole_at,
+        stopped_by: check_stopped_by,
+    });
+    let read_to = copy.height.min(told.height);
+    let surely_reached = match read_to == told.height && is_new {
+        true => surely_reached,
+        false => surely_reached.min(read_to),
+    };
     Ok(ChainView {
         chain: Chain::new(network, announced_upgrade),
         tip,
         history,
-        times,
+        times: copy.times,
         clock,
         wait_from,
         server_height: told.height,
         surely_reached,
+        read_to,
+        unchecked,
         is_a_copy: false,
     })
 }

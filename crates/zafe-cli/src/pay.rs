@@ -393,7 +393,7 @@ fn describe(status: PaymentStatus) -> String {
 }
 
 fn print_status<S: ChainServer>(desk: &Desk<'_, S>, id: &TxId) {
-    if let Some(payment) = desk.state().payment(id) {
+    if let Some(payment) = desk.known_in(desk.state(), id) {
         println!("status {}", describe(desk.status(payment)));
     }
 }

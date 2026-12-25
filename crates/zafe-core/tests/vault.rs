@@ -336,7 +336,7 @@ fn what_was_written_before_the_policy_identifier_is_refused_by_its_version() {
         VaultError::UnsupportedVersion(UnsupportedVersion {
             format: Format::VaultEvent,
             found: 15,
-            supported: 16
+            supported: 17
         })
     );
     for (format, found) in [

@@ -5,6 +5,7 @@ use pczt::{
 };
 use rand_chacha::{rand_core::SeedableRng, ChaCha20Rng};
 use rand_core::CryptoRng;
+use serde::{Deserialize, Serialize};
 use transparent::{
     address::TransparentAddress,
     builder::PqInputInfo,
@@ -56,7 +57,7 @@ const PQ_OUTPUT_BYTES: usize = 42;
 const SHIELDED_FIXED_BYTES: usize = 3_000;
 const SHIELDED_ACTION_BYTES: usize = 3_160;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Coin {
     pub id: CoinId,
     pub value: u64,

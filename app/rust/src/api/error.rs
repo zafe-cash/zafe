@@ -278,7 +278,9 @@ impl From<ChainError> for ZafeError {
             }
             ChainError::SameServer => Self::new(ZafeErrorKind::InvalidInput, e.to_string()),
             ChainError::WrongTime => Self::new(ZafeErrorKind::OffTheClock, e.to_string()),
-            ChainError::Files(_) => Self::new(ZafeErrorKind::Other, e.to_string()),
+            ChainError::Files(_) | ChainError::StillReading { .. } => {
+                Self::new(ZafeErrorKind::Other, e.to_string())
+            }
         }
     }
 }

@@ -155,6 +155,25 @@ pub enum RefusalKind {
 }
 
 impl Refusal {
+    pub fn says_nothing_about_the_record(&self) -> bool {
+        matches!(
+            self,
+            Self::WrongBranch
+                | Self::StaleTip
+                | Self::UnknownCoin(_)
+                | Self::ReusedPadding(_)
+                | Self::MustWait
+                | Self::MustNotWait
+                | Self::TooLateToSign
+                | Self::WaitTooLong
+                | Self::Expired
+                | Self::WrongExpiry
+                | Self::CrossesUpgrade(_)
+                | Self::CoinHeld(_)
+                | Self::ReplacesNothing(_)
+        )
+    }
+
     pub fn kind(&self) -> RefusalKind {
         match self {
             Self::MustWait

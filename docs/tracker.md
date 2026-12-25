@@ -46,9 +46,6 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       (`facts_from_copy`).
 - [x] Built 2026-12-25 (phone; the desktop has the facts but no screens for the height check and contact yet). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
       a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted`.
-- [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
-      (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
-      transactions. Read in pages by height instead of one answer.
 - [x] Hardening of the server and linked computers (2026-12-25): bounded inbox reads, silence kept from the first
       sync, no plain http to another machine, IPv6 clients counted by /64, short refusals.
 - [ ] *(idea)* Easiest before release, since it needs a `RELAY_API` bump: signed requests don't say which request they are or for which
@@ -58,6 +55,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       read in the last 6 hours and someone was heard before (`quietSince` in `server_trust.dart`).
 - [ ] *(check)* `payments::open_from_copies` has no overall time limit on reading the log before it uses the copy: can
       a slow server hold up a cancel?
+- [x] Review round 8, the log (2026-12-25): records in the log are never replaced and a transaction ID names none of
+      them; the chain's history is read in ranges and the old copy serves meanwhile.
+      [log-records.md](log-records.md); tests in `tests/log_records/`.
+- [ ] Screens for round 8: say when the history is behind (`ChainView::read_to` below `server_height`), and
+      show progress while a new phone reads a large one (`ChainError::StillReading`), and say when a
+      full check doesn't finish (`ChainView::unchecked`), with another server as the way out. `Overview` and
+      the bridge don't carry these yet, so nobody is told today.
 - [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
       can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),

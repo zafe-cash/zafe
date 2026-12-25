@@ -281,8 +281,8 @@ the history an app reads is partly written by strangers.
 - A cancel that takes k members (a payment that doesn't wait, a change of members) is one payment back to
   ourselves. An app joins one that is already in the log only if it passes its own check and lasts long enough,
   and proposes a new one otherwise, so a false entry by one member stops nobody. It never relies on what the
-  entry says it replaces: it lists that itself. A payment back to ourselves, or a move to new members, can be
-  logged again when the first entry for that transaction was taken back or called it a payment. If other payments hold every
+  entry says it replaces: it lists that itself. Entries for one transaction stand side by side and none
+  replaces another ([docs/log-records.md](docs/log-records.md)). If other payments hold every
   coin of the cancelled one, it names those too: one coin can only go out once anyway.
 - Until the cancel is mined, the payment keeps its coins. A new payment that needs them, or that pays the same
   address, is refused: the cancel would win and the new payment would be lost. Finishing the cancel takes no

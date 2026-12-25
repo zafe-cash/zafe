@@ -239,11 +239,15 @@ fn spender_of(desk: &Reading, payment: &LoggedPayment, status: PaymentStatus) ->
         .cancel
         .as_ref()
         .is_some_and(|cancel| cancel.id == spender);
-    Some(match state.payment(&spender) {
+    let logged = desk
+        .known_in(state, &spender)
+        .or_else(|| state.payment(&spender).map(AsRef::as_ref));
+    let sends_it_home = |other: &LoggedPayment| {
+        other.purpose == Purpose::ToOurselves && desk.replaced_by(state, other).contains(&id)
+    };
+    Some(match logged {
         _ if is_its_cancel => Spender::ItsCancel(spender),
-        Some(other) if other.purpose == Purpose::ToOurselves && other.replaces.contains(&id) => {
-            Spender::ItsCancel(spender)
-        }
+        Some(other) if sends_it_home(other) => Spender::ItsCancel(spender),
         Some(other) => match other.purpose {
             Purpose::Move { change } => Spender::MemberChange(change),
             _ => Spender::Payment(spender),
@@ -285,10 +289,9 @@ fn view_in(
     let id = payment.live.id;
     let spender = spender_of(desk, payment, status);
     let is_mined = matches!(status, PaymentStatus::Mined { .. });
-    let replacement = state
-        .payments
-        .values()
-        .find(|other| other.purpose == Purpose::ToOurselves && other.replaces.contains(&id));
+    let replacement = desk.known_payments_in(state).into_iter().find(|other| {
+        other.purpose == Purpose::ToOurselves && desk.replaced_by(state, other).contains(&id)
+    });
     let asked_by = payment.cancel.as_ref().and_then(|cancel| cancel.asked_by);
     let taken_back_by = payment.is_taken_back().then_some(payment.author);
     PaymentView {
@@ -320,7 +323,7 @@ fn view_in(
         expiry: payment.live.expiry,
         sent_anyway: is_mined
             && (payment.taken_back || payment.is_cancelled() || state.is_declined(payment)),
-        cancels: payment.replaces.clone(),
+        cancels: desk.replaced_by(state, payment),
         one_member_cancels: payment.cancel.is_some(),
         cancelled_by: replacement.map(|other| other.live.id),
         canceller: asked_by
@@ -331,11 +334,7 @@ fn view_in(
                 .competing(&payment.live.coins)
                 .into_iter()
                 .filter(|other| *other != id)
-                .filter(|other| {
-                    state
-                        .payment(other)
-                        .is_some_and(|other| !matches!(other.purpose, Purpose::Move { .. }))
-                })
+                .filter(|other| desk.known_in(state, other).is_some())
                 .collect(),
             _ => Vec::new(),
         },
@@ -352,7 +351,7 @@ fn paid_before(desk: &Reading) -> Vec<PaidBefore> {
     let chain = desk.chain();
     desk.earlier_states()
         .iter()
-        .flat_map(|state| state.payments.values())
+        .flat_map(|state| desk.known_payments_in(state))
         .filter_map(|payment| Some((payment, chain.history.mined_at(&payment.live.id)?)))
         .flat_map(|(payment, height)| {
             payees_of(payment).into_iter().map(move |payee| PaidBefore {
@@ -419,7 +418,12 @@ impl Overview {
             }
             let logged = std::iter::once(state)
                 .chain(desk.earlier_states())
-                .find_map(|known| Some((known, known.payment(&movement.id)?)));
+                .find_map(|known| {
+                    let logged = desk
+                        .known_in(known, &movement.id)
+                        .or_else(|| known.payment(&movement.id).map(AsRef::as_ref));
+                    Some((known, logged?))
+                });
             let Some((state, payment)) = logged else {
                 let is_a_move_unseen = desk.lacks_earlier_logs() && movement.outflow == 0;
                 if !desk.predates_this_phone(movement.height) && !is_a_move_unseen {
@@ -463,7 +467,7 @@ impl Overview {
             payments: desk
                 .payments()
                 .into_iter()
-                .filter(|(payment, _)| !matches!(payment.purpose, Purpose::Move { .. }))
+                .filter(|(payment, _)| !payment.is_a_move())
                 .map(|(payment, status)| view_of(desk, payment, status))
                 .chain(desk.state_before().into_iter().flat_map(|before| {
                     desk.waiting_before()
@@ -644,10 +648,9 @@ fn change_view(
         .max_by_key(|moves| moves.approvers.len());
     let moves = settled.or(most_signed);
     let payments: Vec<&LoggedPayment> = moves
-        .iter()
-        .flat_map(|moves| &moves.payments)
-        .filter_map(|id| state.payment(id))
-        .map(|payment| payment.as_ref())
+        .into_iter()
+        .flat_map(|moves| state.moved_by(moves))
+        .map(AsRef::as_ref)
         .collect();
     let now = desk.coins_now();
     let tap = &mine.tap;
