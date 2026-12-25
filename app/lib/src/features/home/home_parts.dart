@@ -14,6 +14,7 @@ import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/row_amount.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/member_names_provider.dart';
+import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_widgets.dart';
@@ -393,7 +394,10 @@ class PaymentRow extends ConsumerWidget {
         p.stage == rust.ProposalStage.sending;
     return StatusRow(
       title: title,
-      detail: recentDetail(p),
+      detail: recentDetail(
+        p,
+        memos: lastMemos(ref.watch(proposalsProvider).items),
+      ),
       icon: sent ? AppIcons.checkCircle : AppIcons.cross,
       faded: !sent,
       amount: p.payments.isEmpty

@@ -245,7 +245,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                 : syncing
                 ? 'Syncing'
                 : behind
-                ? 'Server behind'
+                ? kBehind
                 : 'Vault in sync'),
         style: AppTypography.headlineSmall.copyWith(color: colors.text.accent),
       ),
@@ -263,7 +263,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                             : syncing
                             ? 'Checking for new activity...'
                             : behind
-                            ? 'Its newest block is from ${momentOf(clock.tip)}. Dates shown may run late.'
+                            ? behindBody(momentOf(clock.tip))
                             : 'Everything is up to date.'
                       : failure.explanation),
         style: AppTypography.bodyMedium.copyWith(color: colors.text.secondary),

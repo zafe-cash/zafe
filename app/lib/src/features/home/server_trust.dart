@@ -28,7 +28,12 @@ import '../payments/payment_widgets.dart';
 const kPaused = 'Paying and approving are paused';
 const kCancelStillWorks = 'A waiting payment can still be cancelled.';
 const kOnlyCancelling = 'Until then only cancelling works.';
-const kMayHide = 'The server may be hiding activity';
+const kMayHide = 'Don\'t approve anything yet';
+const kFundsSafe = 'Your funds are safe.';
+const kBehind = 'A bit behind';
+
+String behindBody(String newest) =>
+    'You can still pay and approve. The Zcash server\'s newest block is from $newest, so dates may run late.';
 
 class ClockTrouble {
   const ClockTrouble._({
@@ -47,26 +52,26 @@ class ClockTrouble {
 
   String bodyWith(LightwalletdPreset? second) => !canCheck
       ? body
-      : '$body Payments stop until ${second == null ? 'you pick another server' : 'a second server agrees'}. You can still cancel.';
+      : '$body $kFundsSafe Payments stop until ${second == null ? 'you pick another server' : 'a second server agrees'}. You can still cancel.';
 
   static ClockTrouble? of(
     rust.ChainClockInfo? info,
     ChainClock? clock,
   ) => switch (info?.check) {
     rust.HeightCheck.ahead => ClockTrouble._(
-      label: 'Server ahead',
+      label: 'Paused',
       title: 'This Zcash server may be wrong',
       why: 'The Zcash server is further ahead than it can be.',
       body: 'It is further ahead than it should be.',
       canCheck: true,
     ),
     rust.HeightCheck.wrongTime => ClockTrouble._(
-      label: 'Times don\'t match',
+      label: 'Paused',
       title: 'The times don\'t match',
       why: 'The Zcash server and this phone are at different times.',
       body: clock == null
-          ? 'Check this phone\'s date and time. If they are right, pick another Zcash server. $kOnlyCancelling'
-          : 'The Zcash server\'s newest block is from ${momentOf(clock.tip)}. This phone says ${momentOf(clock.now)}. If this phone is right, pick another Zcash server. $kOnlyCancelling',
+          ? 'Check this phone\'s date and time. If they are right, pick another Zcash server. $kFundsSafe $kOnlyCancelling'
+          : 'The Zcash server\'s newest block is from ${momentOf(clock.tip)}. This phone says ${momentOf(clock.now)}. If this phone is right, pick another Zcash server. $kFundsSafe $kOnlyCancelling',
       canCheck: false,
     ),
     _ => null,
@@ -105,7 +110,7 @@ List<String> knowMore(rust.ContactInfo? contact) => [
 ];
 
 String knowMoreText(List<String> who) =>
-    '${joinAnd(who)} ${who.length == 1 ? 'has' : 'have'} seen activity in this vault that this phone hasn\'t. Ask what they see before you approve anything.';
+    '${joinAnd(who)} ${who.length == 1 ? 'has' : 'have'} seen activity in this vault that this phone hasn\'t, so the server may be hiding it. Ask what they see first.';
 
 final hiddenActivityProvider = Provider<String?>((ref) {
   if (isDesktopPlatform) return null;
@@ -156,7 +161,7 @@ class ServerTrustCards extends ConsumerWidget {
         if (trouble != null) ...[
           AlertCard(
             kPaused,
-            body: '${trouble.why} $kCancelStillWorks',
+            body: '$kFundsSafe ${trouble.why} $kCancelStillWorks',
             onTap: () => context.push('/status'),
           ),
           const SizedBox(height: AppSpacing.md),

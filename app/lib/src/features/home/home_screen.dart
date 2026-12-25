@@ -274,11 +274,11 @@ class HomeView extends ConsumerWidget {
     } else if (trouble != null) {
       syncLabel = trouble.label;
     } else if (hidden != null) {
-      syncLabel = 'Check server';
+      syncLabel = 'Don\'t approve';
     } else if (vault.syncing) {
       syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
     } else if (clock != null && clock.behind) {
-      syncLabel = 'Server behind';
+      syncLabel = kBehind;
     } else if (vault.balance != null) {
       syncLabel = notYet ? 'Connected' : 'Synced';
     } else {
@@ -294,12 +294,12 @@ class HomeView extends ConsumerWidget {
             MobileTopNav.account(
               accountName: ref.watch(activeVaultNameProvider) ?? summary.name,
               syncLabel: syncLabel,
-              syncLabelColor: failing || syncLabel == 'Server behind'
+              syncLabelColor: failing
                   ? colors.sync.textError
                   : tor.enabled
                   ? colors.sync.torText
                   : colors.sync.text,
-              syncIndicatorColor: failing || syncLabel == 'Server behind'
+              syncIndicatorColor: failing
                   ? colors.sync.glowError
                   : tor.enabled
                   ? colors.sync.torGlow

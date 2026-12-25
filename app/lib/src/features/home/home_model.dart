@@ -60,7 +60,7 @@ class HomeNotice {
 String? heldLine(rust.Balance? balance) =>
     balance == null || balance.heldZat <= BigInt.zero
     ? null
-    : '${ZecAmount.fromZatoshi(balance.spendableZat).activity.amountText} to spend now';
+    : '${ZecAmount.fromZatoshi(balance.spendableZat).activity.amountText} to spend now. Payments hold ${ZecAmount.fromZatoshi(balance.heldZat).activity.amountText}.';
 
 String payeeLine(rust.ProposalInfo p) {
   if (p.payments.isEmpty) return 'Back to the vault';
@@ -70,13 +70,21 @@ String payeeLine(rust.ProposalInfo p) {
   return payment.memo.isEmpty ? to : '$to · "${payment.memo}"';
 }
 
-String rowLabel(rust.ProposalInfo p) {
+Map<String, String> lastMemos(List<rust.ProposalInfo> items) => {
+  for (final known in paidBefore(items))
+    if (known.memo.isNotEmpty) known.address: known.memo,
+};
+
+String rowLabel(rust.ProposalInfo p, {Map<String, String> memos = const {}}) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return '${p.payments.length} recipients';
   final payment = p.payments.first;
   return payment.memo.isNotEmpty
       ? payment.memo
-      : 'To ${compactAddress(payment.address)}';
+      : [
+          'To ${compactAddress(payment.address)}',
+          if (memos[payment.address] case final memo?) '"$memo" before',
+        ].join(' · ');
 }
 
 bool needsMe(rust.ProposalInfo p, ChainClock? clock) =>
@@ -332,11 +340,14 @@ BigInt? recentTime(rust.ProposalInfo p) {
   return p.createdAt > BigInt.zero ? p.createdAt : null;
 }
 
-String recentDetail(rust.ProposalInfo p) {
+String recentDetail(
+  rust.ProposalInfo p, {
+  Map<String, String> memos = const {},
+}) {
   final at = recentTime(p);
   final hasMessage = p.payments.length == 1 && p.payments.first.memo.isNotEmpty;
   return [
-    rowLabel(p),
+    rowLabel(p, memos: memos),
     if (at != null) momentOfSeconds(at),
   ].join(hasMessage ? ' · ' : '\n');
 }

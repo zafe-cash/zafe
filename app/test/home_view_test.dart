@@ -118,7 +118,7 @@ void main() {
       shown.indexOf('Money left without approval in Zafe'),
       lessThan(shown.indexOf('Vault balance')),
     );
-    expect(shown, contains('Ask Maya and Ravi now.'));
+    expect(shown, contains('Call Maya and Ravi now.'));
     await tester.tap(find.text('Money left without approval in Zafe'));
     await settleTaps(tester);
     expect(find.text('UNAPPROVED'), findsOneWidget);
@@ -285,7 +285,7 @@ void main() {
       clockNow: now.add(const Duration(hours: 2)),
     );
     final shown = shownText(tester);
-    expect(shown, contains('Server behind'));
+    expect(shown, contains('A bit behind'));
     expect(shown, contains('Goes out about $out'));
   });
 }

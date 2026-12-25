@@ -121,6 +121,20 @@ class MobileTopNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final label = syncLabel;
+    if (_variant == _MobileTopNavVariant.account &&
+        label != null &&
+        label.length + accountName.length > _oneRow &&
+        MediaQuery.textScalerOf(context).scale(10) > 13) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(height: height, child: _buildAccount(context, sync: false)),
+          Align(alignment: Alignment.centerRight, child: _sync(context)),
+        ],
+      );
+    }
     return SizedBox(
       height: height,
       child: switch (_variant) {
@@ -131,7 +145,24 @@ class MobileTopNav extends StatelessWidget {
     );
   }
 
-  Widget _buildAccount(BuildContext context) {
+  static const _oneRow = 14;
+
+  Widget _sync(BuildContext context) {
+    final colors = context.colors;
+    return _tappableSync(
+      _SyncStatus(
+        label: syncLabel!,
+        baseColor: syncLabelColor ?? colors.sync.text,
+        highlightColor:
+            syncHighlightColor ?? syncLabelColor ?? colors.sync.text,
+        indicatorColor: syncIndicatorColor ?? colors.sync.glow,
+        indicatorSize: _syncIndicatorSize,
+        animated: syncAnimated,
+      ),
+    );
+  }
+
+  Widget _buildAccount(BuildContext context, {bool sync = true}) {
     final colors = context.colors;
     final account = GestureDetector(
       key: const ValueKey('mobile_top_nav_account'),
@@ -182,20 +213,10 @@ class MobileTopNav extends StatelessWidget {
           Expanded(
             child: Align(alignment: Alignment.centerLeft, child: account),
           ),
-          if (syncLabel != null)
+          if (sync && syncLabel != null)
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.6),
-              child: _tappableSync(
-                _SyncStatus(
-                  label: syncLabel!,
-                  baseColor: syncLabelColor ?? colors.sync.text,
-                  highlightColor:
-                      syncHighlightColor ?? syncLabelColor ?? colors.sync.text,
-                  indicatorColor: syncIndicatorColor ?? colors.sync.glow,
-                  indicatorSize: _syncIndicatorSize,
-                  animated: syncAnimated,
-                ),
-              ),
+              child: _sync(context),
             )
           else
             const SizedBox(width: AppSpacing.sm),

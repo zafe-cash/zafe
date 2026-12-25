@@ -64,7 +64,7 @@ class SyncFailure {
     SyncFailureKind.relayUnreachable => 'Can\'t reach server',
     SyncFailureKind.tls => 'Connection not secure',
     SyncFailureKind.timeout => 'Server not responding',
-    SyncFailureKind.serverBehind => 'Server behind',
+    SyncFailureKind.serverBehind => 'Server too far behind',
     SyncFailureKind.wrongNetwork => 'Wrong network',
     SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update needed',
@@ -112,17 +112,17 @@ class SyncFailure {
       'Neither the Zcash server nor the vault\'s server answers. Check $thisDevice\'s '
           'internet connection. Zafe keeps trying.',
     SyncFailureKind.lightwalletdUnreachable =>
-      'Can\'t reach the Zcash server. Zafe keeps trying; if it lasts, check its address in Settings.',
+      'Your funds are safe. Paying and approving wait until the Zcash server answers. If it lasts, pick another in Settings.',
     SyncFailureKind.relayUnreachable =>
       isDesktopPlatform
           ? 'Payments can\'t be approved until the server is back. Your funds are safe.'
           : 'Payments can\'t be approved until the server is back. A waiting payment can still be cancelled. Your funds are safe.',
     SyncFailureKind.tls =>
-      'The server\'s security certificate isn\'t valid. Check its address in Settings.',
+      'Your funds are safe. Zafe won\'t use a server it can\'t verify. Check its address in Settings.',
     SyncFailureKind.timeout =>
-      'The server is too slow to answer. Zafe keeps trying.',
+      'Your funds are safe. The server is too slow to answer, and Zafe keeps trying.',
     SyncFailureKind.serverBehind =>
-      'The Zcash server is behind this wallet. Wait, or pick another server in Settings.',
+      'Your funds are safe. The Zcash server is behind this wallet. Wait, or pick another server in Settings.',
     SyncFailureKind.wrongNetwork =>
       'The Zcash server serves a different network than this vault. Pick a server '
           'for the right network in Settings.',

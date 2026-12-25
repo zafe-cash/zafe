@@ -74,7 +74,7 @@ void main() {
         others: const [rust.HeardFrom(signer: maya, knowsOtherEntries: true)],
       ),
     );
-    expect(shownText(tester), contains('Check server'));
+    expect(shownText(tester), contains('Don\'t approve'));
     expect(shownText(tester), isNot(contains('Server busy')));
   });
 
@@ -102,13 +102,15 @@ void main() {
     final clock = serverClock(rust.HeightCheck.ahead);
     await _open(tester, '/home', clock: clock);
     expect(shownText(tester), contains(kCancelStillWorks));
-    expect(shownText(tester), contains('Server ahead'));
+    expect(shownText(tester), contains('Paused'));
     expect(newPayment(tester).onPressed, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await _open(tester, '/status', clock: clock);
     expect(
       shownText(tester),
-      contains('It is further ahead than it should be. Payments stop until'),
+      contains(
+        'It is further ahead than it should be. Your funds are safe. Payments stop until',
+      ),
     );
     expect(shownText(tester), contains('${tipHeight + 90000}'));
     expect(shownText(tester), contains('${tipHeight + 40}'));
