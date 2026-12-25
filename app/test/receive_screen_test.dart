@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/features/home/unapproved_spend.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
+import 'package:zafe/src/providers/member_changes_provider.dart'
+    show PastChange;
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
@@ -98,6 +101,20 @@ void main() {
     await tester.tap(find.text('Don\'t receive here'));
     await settleTaps(tester);
     expect(find.text('MONEY LEFT ROUTE'), findsOneWidget);
+  });
+
+  test('money that left before the last switch warns differently', () {
+    final switched = PastChange(at: DateTime(2026, 12, 10), text: 'x');
+    UnapprovedSpendDetail left(int day) => spent(
+      '9f' * 32,
+      blockTimeSecs: DateTime(2026, 12, day).millisecondsSinceEpoch ~/ 1000,
+    );
+    expect(sameKeysStill([left(5)], [switched]), isFalse);
+    expect(sameKeysStill([left(12)], [switched]), isTrue);
+    expect(sameKeysStill([left(5), left(12)], [switched]), isTrue);
+    expect(sameKeysStill([left(5)], const []), isTrue);
+    expect(sameKeysStill([spent('9f' * 32)], [switched]), isTrue);
+    expect(sameKeysStill(const [], const []), isFalse);
   });
 
   testWidgets('before the switch opens, no button that can\'t work', (

@@ -11,7 +11,14 @@ String callOthers(List<String> others) => others.isEmpty || others.length > 3
     : 'Call ${joinAnd(others)}';
 
 const kUnapprovedOldKeys =
-    'It left before the signers changed. The keys that sent it no longer open this vault.';
+    'It left before this phone switched to the new signers. Keys from before the change can\'t move what is here now.';
+
+UnapprovedStep checkWhenItLeft(List<String> others) => (
+  icon: AppIcons.users,
+  title: callOthers(others),
+  body:
+      'Ask when they switched. If it left after the vault moved, treat this vault as unsafe.',
+);
 
 String unapprovedMeaning({required int threshold, required int members}) =>
     threshold >= members

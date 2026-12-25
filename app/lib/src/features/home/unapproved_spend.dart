@@ -129,8 +129,10 @@ class UnapprovedScreen extends ConsumerWidget {
     final policy = ref.watch(policyProvider).value?.now;
     final proposals = ref.watch(proposalsProvider).items;
     final atRisk = moneyAtRisk(ref);
-    final steps = summary == null || !atRisk
+    final steps = summary == null
         ? const <UnapprovedStep>[]
+        : !atRisk
+        ? [checkWhenItLeft(_others(ref))]
         : unapprovedSteps(
             others: _others(ref),
             threshold: summary.threshold,
