@@ -1,4 +1,5 @@
 import '../../rust/api/error.dart';
+import '../../rust/api/vault_ops.dart' show CancelResult;
 import '../security/desktop_secrets.dart';
 import '../storage/old_vault.dart';
 
@@ -12,6 +13,23 @@ class UserFacingError implements Exception {
 
 bool needsBackup(Object? error) =>
     error is ZafeError && error.kind == ZafeErrorKind.backupFirst;
+
+const kCancelNotSent = 'The cancel wasn\'t sent';
+const _kTriesAgain = 'Zafe keeps trying while the app is open.';
+const _kMostOfWhatItSaid = 80;
+
+String? cancelProblem(CancelResult cancel) {
+  if (cancel.refused == null) return null;
+  final said = (cancel.networkSaid ?? '')
+      .replaceAll(RegExp(r'[^A-Za-z0-9_.:()-]+'), ' ')
+      .trim();
+  final short = said.length > _kMostOfWhatItSaid
+      ? said.substring(0, _kMostOfWhatItSaid)
+      : said;
+  return short.isEmpty
+      ? 'No Zcash server has taken it yet. $_kTriesAgain'
+      : 'The Zcash server refused it: "$short". $_kTriesAgain';
+}
 
 String zafeErrorMessage(
   Object error, {
@@ -28,7 +46,8 @@ String zafeErrorMessage(
           ? 'Network error. Check your connection and try again.'
           : 'Can\'t reach the ${_server(error.endpoint)}. Check your connection '
                 'and try again.',
-    ZafeErrorKind.notReady => _sentence(error.message),
+    ZafeErrorKind.notReady ||
+    ZafeErrorKind.serverBusy => _sentence(error.message),
     ZafeErrorKind.inviteExpired =>
       'This invite expired. Ask the vault\'s creator to share it again.',
     ZafeErrorKind.timeout =>

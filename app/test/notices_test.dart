@@ -306,11 +306,14 @@ void main() {
       final asked = phone.check(
         _facts(proposals: [cancel(ProposalStage.cancelling)]),
       );
-      expect(asked.post.single.locked.title, 'A signer cancelled a payment');
+      expect(
+        asked.post.single.locked.title,
+        'A signer asked to cancel a payment',
+      );
       expect(asked.post.single.locked.body, contains('can still go out'));
       expect(
         asked.post.single.full.body,
-        startsWith('Ravi cancelled 1.5 TAZ to $_short.'),
+        startsWith('Ravi asked to cancel 1.5 TAZ to $_short.'),
       );
       final done = phone.check(
         _facts(proposals: [cancel(ProposalStage.cancelled)]),

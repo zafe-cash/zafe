@@ -6125,12 +6125,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CancelResult dco_decode_cancel_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return CancelResult(
       replacedBy: dco_decode_opt_String(arr[0]),
       missingSignatures: dco_decode_u_32(arr[1]),
       refused: dco_decode_opt_String(arr[2]),
+      networkSaid: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -7084,8 +7085,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ProposalInfo dco_decode_proposal_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 30)
-      throw Exception('unexpected arr length: expect 30 but see ${arr.length}');
+    if (arr.length != 31)
+      throw Exception('unexpected arr length: expect 31 but see ${arr.length}');
     return ProposalInfo(
       id: dco_decode_String(arr[0]),
       author: dco_decode_String(arr[1]),
@@ -7117,6 +7118,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       nobodyAskedToCancel: dco_decode_bool(arr[27]),
       isAtTheOldAddress: dco_decode_bool(arr[28]),
       stillHeld: dco_decode_opt_box_autoadd_still_held(arr[29]),
+      mayGoOutUntilHeight: dco_decode_opt_box_autoadd_u_32(arr[30]),
     );
   }
 
@@ -7896,10 +7898,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_replacedBy = sse_decode_opt_String(deserializer);
     var var_missingSignatures = sse_decode_u_32(deserializer);
     var var_refused = sse_decode_opt_String(deserializer);
+    var var_networkSaid = sse_decode_opt_String(deserializer);
     return CancelResult(
       replacedBy: var_replacedBy,
       missingSignatures: var_missingSignatures,
       refused: var_refused,
+      networkSaid: var_networkSaid,
     );
   }
 
@@ -9253,6 +9257,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_nobodyAskedToCancel = sse_decode_bool(deserializer);
     var var_isAtTheOldAddress = sse_decode_bool(deserializer);
     var var_stillHeld = sse_decode_opt_box_autoadd_still_held(deserializer);
+    var var_mayGoOutUntilHeight = sse_decode_opt_box_autoadd_u_32(deserializer);
     return ProposalInfo(
       id: var_id,
       author: var_author,
@@ -9284,6 +9289,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       nobodyAskedToCancel: var_nobodyAskedToCancel,
       isAtTheOldAddress: var_isAtTheOldAddress,
       stillHeld: var_stillHeld,
+      mayGoOutUntilHeight: var_mayGoOutUntilHeight,
     );
   }
 
@@ -10116,6 +10122,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.replacedBy, serializer);
     sse_encode_u_32(self.missingSignatures, serializer);
     sse_encode_opt_String(self.refused, serializer);
+    sse_encode_opt_String(self.networkSaid, serializer);
   }
 
   @protected
@@ -11240,6 +11247,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.nobodyAskedToCancel, serializer);
     sse_encode_bool(self.isAtTheOldAddress, serializer);
     sse_encode_opt_box_autoadd_still_held(self.stillHeld, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.mayGoOutUntilHeight, serializer);
   }
 
   @protected

@@ -7,6 +7,8 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/storage/member_names.dart';
+import '../../core/errors/sync_failure.dart'
+    show kServerBusyBody, kServerBusyTitle;
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/seen_gate.dart';
@@ -1288,6 +1290,14 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       children: [
         const ChangeWatch(),
         const SizedBox(height: AppSpacing.s),
+        if (changes.isServerBusy) ...[
+          const InfoStrip(
+            kServerBusyTitle,
+            body: kServerBusyBody,
+            icon: AppIcons.renew,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         if (c.action != rust.MemberChangeAction.left) ...[
           Text(
             '${c.proposer == me ? 'You' : memberLabel(c.proposer, me: me, names: names)} ${c.proposer != me && changeOpen(c) && !changeEnded(c) ? 'asks' : 'asked'} to change signers',

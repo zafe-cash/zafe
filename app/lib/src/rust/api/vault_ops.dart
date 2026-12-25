@@ -9,7 +9,7 @@ import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `overview`, `past_payment`, `payees`, `person`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
+// These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `network_said`, `overview`, `past_payment`, `payees`, `person`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Viewing`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `sent_before_in`
@@ -318,16 +318,21 @@ class CancelResult {
   final String? replacedBy;
   final int missingSignatures;
   final String? refused;
+  final String? networkSaid;
 
   const CancelResult({
     this.replacedBy,
     required this.missingSignatures,
     this.refused,
+    this.networkSaid,
   });
 
   @override
   int get hashCode =>
-      replacedBy.hashCode ^ missingSignatures.hashCode ^ refused.hashCode;
+      replacedBy.hashCode ^
+      missingSignatures.hashCode ^
+      refused.hashCode ^
+      networkSaid.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -336,7 +341,8 @@ class CancelResult {
           runtimeType == other.runtimeType &&
           replacedBy == other.replacedBy &&
           missingSignatures == other.missingSignatures &&
-          refused == other.refused;
+          refused == other.refused &&
+          networkSaid == other.networkSaid;
 }
 
 class ChainClockInfo {
@@ -795,6 +801,7 @@ class ProposalInfo {
   final bool nobodyAskedToCancel;
   final bool isAtTheOldAddress;
   final StillHeld? stillHeld;
+  final int? mayGoOutUntilHeight;
 
   const ProposalInfo({
     required this.id,
@@ -827,6 +834,7 @@ class ProposalInfo {
     required this.nobodyAskedToCancel,
     this.isAtTheOldAddress = false,
     this.stillHeld,
+    this.mayGoOutUntilHeight,
   });
 
   @override
@@ -860,7 +868,8 @@ class ProposalInfo {
       approveByHeight.hashCode ^
       nobodyAskedToCancel.hashCode ^
       isAtTheOldAddress.hashCode ^
-      stillHeld.hashCode;
+      stillHeld.hashCode ^
+      mayGoOutUntilHeight.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -896,7 +905,8 @@ class ProposalInfo {
           approveByHeight == other.approveByHeight &&
           nobodyAskedToCancel == other.nobodyAskedToCancel &&
           isAtTheOldAddress == other.isAtTheOldAddress &&
-          stillHeld == other.stillHeld;
+          stillHeld == other.stillHeld &&
+          mayGoOutUntilHeight == other.mayGoOutUntilHeight;
 }
 
 enum ProposalStage {

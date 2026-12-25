@@ -270,6 +270,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       replacesOld: quote?.replaces.contains(p.id),
       cancelFirst: quote?.cancelFirst,
       earlier: proposals.earlierPayments,
+      hasLimit:
+          p.mayGoOutUntilHeight != null && ref.watch(policyNowProvider) != null,
       unapproved: isDesktopPlatform
           ? null
           : ref
@@ -510,17 +512,16 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           .read(proposalsProvider.notifier)
           .cancelPayment(widget.id);
       if (!mounted) return false;
-      _showCancelFailed(
-        result.refused == null ? null : 'The network refused it.',
-      );
-      if (result.refused == null) {
+      final problem = cancelProblem(result);
+      _showCancelFailed(problem);
+      if (problem == null) {
         unawaited(HapticFeedback.lightImpact());
       }
       if (result.replacedBy case final cancelId?) {
         openProposal(context, cancelId);
         return false;
       }
-      return result.refused == null;
+      return problem == null;
     } catch (e) {
       if (mounted) {
         _showCancelFailed(

@@ -5600,10 +5600,12 @@ impl SseDecode for crate::api::vault_ops::CancelResult {
         let mut var_replacedBy = <Option<String>>::sse_decode(deserializer);
         let mut var_missingSignatures = <u32>::sse_decode(deserializer);
         let mut var_refused = <Option<String>>::sse_decode(deserializer);
+        let mut var_networkSaid = <Option<String>>::sse_decode(deserializer);
         return crate::api::vault_ops::CancelResult {
             replaced_by: var_replacedBy,
             missing_signatures: var_missingSignatures,
             refused: var_refused,
+            network_said: var_networkSaid,
         };
     }
 }
@@ -7088,6 +7090,7 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
         let mut var_isAtTheOldAddress = <bool>::sse_decode(deserializer);
         let mut var_stillHeld =
             <Option<crate::api::vault_ops::StillHeld>>::sse_decode(deserializer);
+        let mut var_mayGoOutUntilHeight = <Option<u32>>::sse_decode(deserializer);
         return crate::api::vault_ops::ProposalInfo {
             id: var_id,
             author: var_author,
@@ -7119,6 +7122,7 @@ impl SseDecode for crate::api::vault_ops::ProposalInfo {
             nobody_asked_to_cancel: var_nobodyAskedToCancel,
             is_at_the_old_address: var_isAtTheOldAddress,
             still_held: var_stillHeld,
+            may_go_out_until_height: var_mayGoOutUntilHeight,
         };
     }
 }
@@ -7952,6 +7956,7 @@ impl SseDecode for crate::api::error::ZafeErrorKind {
             70 => crate::api::error::ZafeErrorKind::OldBackup,
             71 => crate::api::error::ZafeErrorKind::OldInvite,
             72 => crate::api::error::ZafeErrorKind::OldVaultUnreadable,
+            73 => crate::api::error::ZafeErrorKind::ServerBusy,
             _ => unreachable!("Invalid variant for ZafeErrorKind: {}", inner),
         };
     }
@@ -8374,6 +8379,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::CancelResult {
             self.replaced_by.into_into_dart().into_dart(),
             self.missing_signatures.into_into_dart().into_dart(),
             self.refused.into_into_dart().into_dart(),
+            self.network_said.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -9568,6 +9574,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ProposalInfo {
             self.nobody_asked_to_cancel.into_into_dart().into_dart(),
             self.is_at_the_old_address.into_into_dart().into_dart(),
             self.still_held.into_into_dart().into_dart(),
+            self.may_go_out_until_height.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -10676,6 +10683,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeErrorKind {
             Self::OldBackup => 70.into_dart(),
             Self::OldInvite => 71.into_dart(),
             Self::OldVaultUnreadable => 72.into_dart(),
+            Self::ServerBusy => 73.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -10755,6 +10763,7 @@ impl SseEncode for crate::api::vault_ops::CancelResult {
         <Option<String>>::sse_encode(self.replaced_by, serializer);
         <u32>::sse_encode(self.missing_signatures, serializer);
         <Option<String>>::sse_encode(self.refused, serializer);
+        <Option<String>>::sse_encode(self.network_said, serializer);
     }
 }
 
@@ -11869,6 +11878,7 @@ impl SseEncode for crate::api::vault_ops::ProposalInfo {
         <bool>::sse_encode(self.nobody_asked_to_cancel, serializer);
         <bool>::sse_encode(self.is_at_the_old_address, serializer);
         <Option<crate::api::vault_ops::StillHeld>>::sse_encode(self.still_held, serializer);
+        <Option<u32>>::sse_encode(self.may_go_out_until_height, serializer);
     }
 }
 
@@ -12532,6 +12542,7 @@ impl SseEncode for crate::api::error::ZafeErrorKind {
                 crate::api::error::ZafeErrorKind::OldBackup => 70,
                 crate::api::error::ZafeErrorKind::OldInvite => 71,
                 crate::api::error::ZafeErrorKind::OldVaultUnreadable => 72,
+                crate::api::error::ZafeErrorKind::ServerBusy => 73,
                 _ => {
                     unimplemented!("");
                 }

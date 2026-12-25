@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
 import '../../core/errors/zafe_error_copy.dart';
+import 'set_aside.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/theme/app_theme.dart';
@@ -217,6 +218,7 @@ class ActivityScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
+                    const SetAsideLine(),
                   ],
                 ),
               ),

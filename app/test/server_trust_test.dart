@@ -19,6 +19,7 @@ Future<List<String>> _open(
   String location, {
   rust.ChainClockInfo? clock,
   rust.ContactInfo? contact,
+  Object? relayError,
 }) async {
   final calls = <String>[];
   await pumpRoute(
@@ -38,6 +39,7 @@ Future<List<String>> _open(
         calls: calls,
         serverClock: clock,
         contact: contact,
+        relayError: relayError,
         policy: rust.PolicyInfo(
           height: tipHeight,
           now: policyOf(50),
@@ -54,6 +56,24 @@ Future<List<String>> _open(
 
 void main() {
   setUpAll(mockBridge);
+
+  testWidgets('a busy server never hides what a signer has to look at', (
+    tester,
+  ) async {
+    await _open(tester, '/home', relayError: relayBusyError);
+    expect(shownText(tester), contains('Server busy'));
+    await _open(
+      tester,
+      '/home',
+      relayError: relayBusyError,
+      contact: rust.ContactInfo(
+        readAt: secs(now),
+        others: const [rust.HeardFrom(signer: maya, knowsOtherEntries: true)],
+      ),
+    );
+    expect(shownText(tester), contains('Check server'));
+    expect(shownText(tester), isNot(contains('Server busy')));
+  });
 
   AppButton newPayment(WidgetTester tester) =>
       tester.widget(find.widgetWithText(AppButton, 'New payment'));

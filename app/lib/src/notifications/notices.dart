@@ -534,10 +534,17 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
         notice: expected
             ? null
             : says(
-                NoticeText('A signer cancelled a payment', note),
-                'payment cancelled',
+                NoticeText(
+                  isSettled
+                      ? 'A signer cancelled a payment'
+                      : 'A signer asked to cancel a payment',
+                  note,
+                ),
+                isSettled ? 'payment cancelled' : 'payment is being cancelled',
                 [
-                  '$who cancelled $object.',
+                  isSettled
+                      ? '$who cancelled $object.'
+                      : '$who asked to cancel $object.',
                   if (note.isNotEmpty) note,
                 ].join(' '),
               ),

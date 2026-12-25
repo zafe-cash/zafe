@@ -79,7 +79,9 @@ rust.ProposalInfo pay(
   String? txid,
   num holds = 100,
   List<rust.PaymentInfo>? payments,
+  int? mayGoOutUntil,
 }) => rust.ProposalInfo(
+  mayGoOutUntilHeight: mayGoOutUntil,
   id: id,
   author: author,
   isMine: author == me,
@@ -189,7 +191,9 @@ PaymentPageInput inputOf(
   ChainClock? clock,
   rust.EarlierPayments? earlier,
   rust.UnapprovedSpendDetail? unapproved,
+  bool hasLimit = false,
 }) => PaymentPageInput(
+  hasLimit: hasLimit,
   proposal: p,
   me: me,
   members: members3,

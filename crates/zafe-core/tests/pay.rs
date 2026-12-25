@@ -3653,6 +3653,35 @@ async fn a_cancel_goes_out_even_when_a_server_calls_the_payment_over() {
 }
 
 #[tokio::test]
+async fn an_approved_payment_that_ran_out_counts_for_a_while_and_locks_no_money() {
+    let mut world = world(738, Some(policy()), &[30 * ZEC, 30 * ZEC]).await;
+    let free = |desk: &Desk<'_, TestChain>| desk.balance().unwrap().available;
+    let before = world.members[0].at(async |desk| free(desk)).await.unwrap();
+    world.chain.set(|node| node.swallows = true);
+    let id = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.members[1].approve(id).await.unwrap();
+    let expiry = world.members[1].files.ready(&id).unwrap().unwrap().expiry;
+    let mut seen_at = async |height: u32| {
+        world.chain.mine_to(height);
+        world.members[0]
+            .at(async |desk| {
+                let payment = desk.state().payment(&id).unwrap();
+                (
+                    desk.may_go_out_until(payment),
+                    free(desk),
+                    desk.counted().unwrap() >= 5 * ZEC,
+                )
+            })
+            .await
+            .unwrap()
+    };
+    let ends = expiry + 31;
+    assert_eq!(seen_at(expiry).await, (Some(ends), before, true));
+    assert_eq!(seen_at(ends - 1).await, (Some(ends), before, true));
+    assert_eq!(seen_at(ends).await, (None, before, false));
+}
+
+#[tokio::test]
 async fn a_member_doesnt_approve_a_payee_whose_cancel_is_running() {
     let mut world = world(737, Some(policy()), &[30 * ZEC, 30 * ZEC]).await;
     let mistake = world.members[0].pay(20 * ZEC).await.unwrap();

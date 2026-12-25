@@ -74,7 +74,7 @@ Still open:
     find out which payment it waits for.
 19. **A cancel at the old address isn't seen by the quote.** Bound in the app; fixed 2026-12-25: quoting and proposing read the old
     log again and refuse with the payment's ID (`cancel_first`, `blocking_payment`) until the cancel is in a
-    block. `waitingForOldCancel` in the app can go. Cancelling an old payment through the bridge also works
+    block. The app's own `waitingForOldCancel` is gone. Cancelling an old payment through the bridge also works
     without a sync before it. Before: `cancelling()` looks at the current
     vault's log only. After a switch, a payment being cancelled at the old address and a new one to
     the same payee can both go out. The app holds the new one back itself (`waitingForOldCancel` in

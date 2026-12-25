@@ -672,6 +672,7 @@ class VaultNotifier extends Notifier<VaultState> {
     ZafeErrorKind.network ||
     ZafeErrorKind.networkTimeout ||
     ZafeErrorKind.notReady ||
+    ZafeErrorKind.serverBusy ||
     ZafeErrorKind.torConnecting => true,
     _ => false,
   };

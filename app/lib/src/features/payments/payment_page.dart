@@ -109,6 +109,13 @@ class PaymentPageBody extends ConsumerWidget {
           label: 'Held with it',
           value: heldUntil(held, clock, hide: hide),
         ),
+      if (countedStill(input) case final counted?)
+        DetailRow(
+          label: 'Counts to the limit',
+          value: counted == ''
+              ? zec(p.totalZat)
+              : '${zec(p.totalZat)}, for $counted',
+        ),
       if (checked?.feeZat ?? past?.feeZat case final fee?)
         DetailRow(
           label: 'Network fee',

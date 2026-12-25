@@ -115,6 +115,7 @@ class _Api extends FakeApi {
   rust.HeightCheck check = rust.HeightCheck.fits;
   List<members_api.JoinerInfo> joiners = const [];
   bool relayDown = false;
+  bool serverBusy = false;
 
   void reset() {
     held.clear();
@@ -205,6 +206,7 @@ class _Api extends FakeApi {
     required String lightwalletdUrl,
   }) => _of(source.bytes, (n) {
     if (relayDown) throw relayDownError;
+    if (serverBusy) throw relayBusyError;
     return [pay('p$n', stage: rust.ProposalStage.sent)];
   });
 
@@ -260,7 +262,10 @@ class _Api extends FakeApi {
   Future<List<members_api.MemberChangeInfo>> crateApiMembersMemberChanges({
     required rust.VaultSource source,
     required String lightwalletdUrl,
-  }) => _of(source.bytes, (n) => [change('c$n', joiners: joiners)]);
+  }) => _of(source.bytes, (n) {
+    if (serverBusy) throw relayBusyError;
+    return [change('c$n', joiners: joiners)];
+  });
 
   @override
   Future<List<members_api.LateCoinsInfo>> crateApiMembersLateCoins({
@@ -743,6 +748,26 @@ void main() {
     api.relayDown = false;
     await c.read(proposalsProvider.notifier).refresh();
     expect(c.read(proposalsProvider).error, isNull);
+  });
+
+  test('a busy server keeps the list and says so', () async {
+    final c = await open();
+    final before = c.read(proposalsProvider).items;
+    expect(before, isNotEmpty);
+    await c.read(memberChangesProvider.notifier).refresh();
+    expect(c.read(memberChangesProvider).changes, isNotEmpty);
+    api.serverBusy = true;
+    await c.read(proposalsProvider.notifier).refresh();
+    await c.read(memberChangesProvider.notifier).refresh();
+    expect(c.read(proposalsProvider).items, before);
+    expect(c.read(proposalsProvider).error, relayBusyError);
+    expect(c.read(memberChangesProvider).changes, isNotEmpty);
+    expect(c.read(memberChangesProvider).isServerBusy, isTrue);
+    api.serverBusy = false;
+    await c.read(proposalsProvider.notifier).refresh();
+    await c.read(memberChangesProvider.notifier).refresh();
+    expect(c.read(proposalsProvider).error, isNull);
+    expect(c.read(memberChangesProvider).isServerBusy, isFalse);
   });
 
   test(

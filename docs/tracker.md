@@ -29,11 +29,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 7 (2026-12-25): a stranger's coin that carries our script, cancels under a wrong clock or
       height, false ways out, the limit under old heights, paying again after "Expired". Rules in `spec.md`
       "What strangers can put on the chain" and "Cancelling"; `tests/pay.rs` has seeded runs aimed at each.
-- [ ] Screens for round 7: transactions set aside (`set_aside_transactions`), and why a cancel hasn't gone
-      out (`refused` is now filled whenever no server took it).
+- [x] Screens for round 7 (2026-12-25): why a cancel hasn't gone out, how long an expired payment still counts
+      to the limit (`may_go_out_until_height`), the server is busy, and transactions set aside (the last line
+      of Activity). An expired payment holds no money: only the limit still counts it.
+- [ ] An offline copy counts to the limit without the payments approved before a member change
+      (`facts_from_copy`).
 - [x] Built 2026-12-25 (phone; the desktop has the facts but no screens for the height check and contact yet). Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
-      a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted` (the app still
-      calls `propose_payment`, which isn't tied to the quote).
+      a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted`.
 - [ ] A vault address with more than 256 MB of transactions can't be read by a new phone
       (`lightwalletd::MAX_HISTORY_BYTES`). An outsider can cause it, for the fees of 256 MB of
       transactions. Read in pages by height instead of one answer.
@@ -48,7 +50,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       (`say_my_name`, `joiner_names`), the start of a seat (`seat_since_height`), what an unapproved spend
       took (`unapproved_spend_details`), payments from before a member change
       (`payments_before_member_changes`; "this phone doesn't know" when `is_known` is false). And 17-19, 22:
-      `is_at_the_old_address`, `blocking_payment`, the old payment's review; `waitingForOldCancel` can go.
+      `is_at_the_old_address`, `blocking_payment`, the old payment's review.
 - [ ] Notifications, left: a run on a real phone (lock screen, overnight sleep, a due payment sent by the
       background check, a push in a signer change's room, taps into a second vault); a fuller line after
       unlock needs a public version, which `flutter_local_notifications` 22 lacks; what core and the

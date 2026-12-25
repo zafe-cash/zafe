@@ -1,5 +1,6 @@
 use zafe_bonsai::{
     keys::{MemberKey, MemberSeed},
+    spending::REORG_MARGIN_BLOCKS,
     vault::Vault,
 };
 use zafe_proto::{Identity, MailboxId};
@@ -13,7 +14,7 @@ use crate::{
         Facts, PayError, VaultKeys,
     },
     state_dir,
-    vault::{MemberInfo, VaultState},
+    vault::{LoggedPayment, MemberInfo, VaultState},
 };
 
 pub(crate) trait OwnKey {
@@ -88,6 +89,17 @@ pub struct Reading {
 }
 
 impl Reading {
+    pub fn may_go_out_until(&self, payment: &LoggedPayment) -> Option<u32> {
+        let after_the_line = payment
+            .live
+            .expiry
+            .saturating_add(REORG_MARGIN_BLOCKS + 1)
+            .saturating_sub(self.facts.view.surely_reached);
+        self.facts
+            .may_have_run_out(payment)
+            .then(|| self.facts.tip().saturating_add(after_the_line))
+    }
+
     pub(crate) async fn open<S: ChainServer>(
         server: &mut S,
         keys: VaultKeys<'_>,

@@ -86,6 +86,7 @@ pub enum ZafeErrorKind {
     OldBackup,
     OldInvite,
     OldVaultUnreadable,
+    ServerBusy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,7 +195,7 @@ impl From<NodeError> for ZafeError {
             NodeError::Relay(RelayClientError::Status { status: 410, .. }) => {
                 ZafeErrorKind::InviteExpired
             }
-            NodeError::Relay(RelayClientError::RateLimited { .. }) => ZafeErrorKind::NotReady,
+            NodeError::Relay(RelayClientError::RateLimited { .. }) => ZafeErrorKind::ServerBusy,
             NodeError::Relay(RelayClientError::StorageFull { detail })
                 if detail == zafe_proto::relay::LOG_FULL =>
             {
