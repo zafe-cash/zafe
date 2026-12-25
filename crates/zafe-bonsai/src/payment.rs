@@ -821,6 +821,7 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     let replaced = [replaces, instead_of].concat();
     let chosen = one_coin_of_each(&free, holds.live, &replaced)?;
     free.retain(|coin| !chosen.iter().any(|other| other.id == coin.id));
+    let free = worth_moving(chain, vault, &free, timing.tip.height.saturating_add(1))?;
     let unclaimed: Vec<Coin> = free
         .iter()
         .filter(|coin| {

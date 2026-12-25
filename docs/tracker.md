@@ -26,6 +26,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 5 (2026-12-25): the height line, false cancels, cancelling without the relay, a lying
       chain server's leftovers, notes from the other members, a payment only as quoted. Rules in
       `spec.md` "The height" and "Cancelling"; tests in `tests/pay.rs`.
+- [x] Review round 7 (2026-12-25): a stranger's coin that carries our script, cancels under a wrong clock or
+      height, false ways out, the limit under old heights, paying again after "Expired". Rules in `spec.md`
+      "What strangers can put on the chain" and "Cancelling"; `tests/pay.rs` has seeded runs aimed at each.
+- [ ] Screens for round 7: transactions set aside (`set_aside_transactions`), and why a cancel hasn't gone
+      out (`refused` is now filled whenever no server took it).
 - [ ] Screens for round 5: the height check and "confirm height" (`chain_clock`, `confirm_height`), silence and
       a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted` (the app still
       calls `propose_payment`, which isn't tied to the quote).

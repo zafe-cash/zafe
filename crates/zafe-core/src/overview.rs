@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use zafe_bonsai::{
     chain::Tip,
-    history::PaidOut,
+    history::{PaidOut, SetAside},
     payment::Balance,
     rules::{last_approval_height, leaves_full_delay, Rules, Starts, SEND_BLOCKS},
     TxId,
@@ -139,6 +139,7 @@ pub struct Overview {
     pub stuck: Vec<LateCoins>,
     pub on_chain: Vec<(TxId, ChainFacts)>,
     pub rows: Vec<HistoryRow>,
+    pub set_aside: Vec<SetAside>,
 }
 
 pub fn stage(
@@ -486,6 +487,7 @@ impl Overview {
                 .collect(),
             on_chain,
             rows,
+            set_aside: chain.history.set_aside.clone(),
         })
     }
 

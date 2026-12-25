@@ -395,8 +395,10 @@ fn a_ready_cancel_only_returns_one_coin_of_its_payment() {
         .unwrap()
         .pczt
     };
+    let values: Vec<u64> = world.coins.iter().map(|coin| coin.value).collect();
     let cancels = Cancels {
         coins: &payment.coins,
+        values: &values,
         expiry: payment.expiry,
     };
     let refusals = |pczt: &[u8]| check_cancel(&world.view(), pczt, cancels).unwrap_err();
@@ -414,7 +416,7 @@ fn a_ready_cancel_only_returns_one_coin_of_its_payment() {
         .collect();
     assert_eq!(
         refusals(&build(&unrelated, blocks)),
-        [Refusal::CancelsNothing]
+        [Refusal::UnknownCoin(0)]
     );
     let pays_someone = pay(&world, 1, &payees[..1], None);
     assert!(refusals(&pays_someone)

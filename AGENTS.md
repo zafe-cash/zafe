@@ -149,10 +149,20 @@ either. The ones that lose money when broken:
   height"): moved at most once a day and within 3%, slack never added up. `Ahead` cuts the tip to the line
   and refuses payments and change approvals; `Behind` (a halt or a low lie) only makes waits longer. **Every
   new wait counts from `wait_from`, never from the tip**; anything dated by a height needs
-  `Clock::is_sure`. Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
+  `ChainView::is_sure` (a copy is never sure). Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
   Regtest is exempt (`NotChecked`).
 - **One server's history never outlives it**: `read_chain` reads everything again after a change of server, a
-  history error (once), a big drop in height, and once a day; the copy isn't written when `Ahead`.
+  history error (once), a lower height with a later time, a big drop, and once a day; the copy is written only
+  while the clock is sure.
+- **Strangers write part of the history** (`zafe_bonsai::history`; spec "What strangers can put on the
+  chain"): an input is ours only if its scanned `body()` equals our script, never by searching bytes. What
+  can't be read goes to `History.set_aside`; only what no honest server could show is an error.
+- **Only `ChainView::is_surely_past` ends a cancel**: `send_kept`, `back_cancels` and `cancel` never
+  forget or skip one by a server's height or history. `check_cancel` judges it against the payment
+  (`Cancels`), not the tip. `refused: None` means a server took it.
+- **Reuse a logged way out only if this phone's check passes** (`Desk::way_out_of`), else propose a new one.
+- **The limit reads `Facts::left`**, which dates a payment by its own evidence (`Movement::at_least_at`) and
+  adds approved ones of the earlier log.
 - **One member's entry may block the others only while it is real**: `Desk::is_worth_waiting_for` (possible,
   its cancel signable, signed by others or the author's first in a day). A new rule that refuses because of
   someone's entry needs the same bound.

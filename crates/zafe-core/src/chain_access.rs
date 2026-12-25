@@ -76,7 +76,7 @@ pub trait ChainServer: Send {
 }
 
 pub struct Lightwalletd {
-    client: lightwalletd::Client,
+    client: Option<lightwalletd::Client>,
     endpoint: String,
     network: String,
 }
@@ -84,7 +84,7 @@ pub struct Lightwalletd {
 impl Lightwalletd {
     pub async fn connect(endpoint: &str, network: &str) -> Result<Self, ServerError> {
         Ok(Self {
-            client: lightwalletd::connect(endpoint).await?,
+            client: Some(lightwalletd::connect(endpoint).await?),
             endpoint: endpoint.to_owned(),
             network: network.to_owned(),
         })
@@ -92,10 +92,29 @@ impl Lightwalletd {
 
     pub async fn connect_pooled(endpoint: &str, network: &str) -> Result<Self, ServerError> {
         Ok(Self {
-            client: lightwalletd::connect_pooled(endpoint).await?,
+            client: Some(lightwalletd::connect_pooled(endpoint).await?),
             endpoint: endpoint.to_owned(),
             network: network.to_owned(),
         })
+    }
+
+    pub async fn connect_if_it_answers(endpoint: &str, network: &str) -> Self {
+        Self::connect_pooled(endpoint, network)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!("going on without the Zcash server: {error}");
+                Self {
+                    client: None,
+                    endpoint: endpoint.to_owned(),
+                    network: network.to_owned(),
+                }
+            })
+    }
+
+    fn client(&mut self) -> Result<&mut lightwalletd::Client, ServerError> {
+        self.client
+            .as_mut()
+            .ok_or_else(|| unreachable("the Zcash server doesn't answer"))
     }
 }
 
@@ -105,8 +124,10 @@ impl ChainServer for Lightwalletd {
     }
 
     async fn tip(&mut self) -> Result<ServerTip, ServerError> {
-        lightwalletd::check_server(&mut self.client, &self.network, None).await?;
-        lightwalletd::tip_with_time(&mut self.client).await
+        let network = self.network.clone();
+        let client = self.client()?;
+        lightwalletd::check_server(client, &network, None).await?;
+        lightwalletd::tip_with_time(client).await
     }
 
     async fn transactions(
@@ -115,11 +136,11 @@ impl ChainServer for Lightwalletd {
         from: u32,
         to: u32,
     ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
-        lightwalletd::address_transactions(&mut self.client, address, from, to).await
+        lightwalletd::address_transactions(self.client()?, address, from, to).await
     }
 
     async fn block_time(&mut self, height: u32) -> Result<u64, ServerError> {
-        lightwalletd::block_time(&mut self.client, height).await
+        lightwalletd::block_time(self.client()?, height).await
     }
 
     async fn send(&mut self, transaction: &[u8]) -> Result<(), SendError> {
@@ -127,7 +148,7 @@ impl ChainServer for Lightwalletd {
             data: transaction.to_vec(),
             height: 0,
         };
-        let answer = lightwalletd::send_transaction(&mut self.client, request).await?;
+        let answer = lightwalletd::send_transaction(self.client()?, request).await?;
         read_answer(answer.error_code, answer.error_message)
     }
 }
@@ -370,6 +391,39 @@ pub struct ChainView {
     pub clock: Clock,
     pub wait_from: u32,
     pub server_height: u32,
+    pub surely_reached: u32,
+    pub is_a_copy: bool,
+}
+
+impl ChainView {
+    pub fn is_sure(&self) -> bool {
+        !self.is_a_copy && self.clock.is_sure()
+    }
+
+    pub fn is_surely_past(&self, height: u32) -> bool {
+        self.is_sure() && self.surely_reached > height
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.server_height == 0
+    }
+
+    pub fn nothing_known(network: ZafeNetwork) -> Self {
+        Self {
+            chain: Chain::new(network, None),
+            tip: Tip {
+                height: 0,
+                time_secs: 0,
+            },
+            history: History::default(),
+            times: BTreeMap::new(),
+            clock: Clock::NotChecked,
+            wait_from: 0,
+            server_height: 0,
+            surely_reached: 0,
+            is_a_copy: true,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -389,11 +443,15 @@ impl Clock {
 
 pub struct NoServer;
 
-fn no_server() -> ServerError {
+fn unreachable(message: &str) -> ServerError {
     ServerError::Remote {
         failure: crate::net::NetFailure::Unreachable,
-        message: "this is the phone's own copy".into(),
+        message: message.into(),
     }
+}
+
+fn no_server() -> ServerError {
+    unreachable("this is the phone's own copy")
 }
 
 impl ChainServer for NoServer {
@@ -451,6 +509,8 @@ pub fn chain_from_copy(
         clock: Clock::NotChecked,
         wait_from: copy.height,
         server_height: copy.height,
+        surely_reached: copy.height,
+        is_a_copy: true,
     }))
 }
 
@@ -458,6 +518,7 @@ struct Reading {
     tip: Tip,
     clock: Clock,
     wait_from: u32,
+    surely_reached: u32,
 }
 
 fn hold_against_the_clock(
@@ -470,17 +531,24 @@ fn hold_against_the_clock(
         tip: told,
         clock,
         wait_from: told.height,
+        surely_reached: told.height,
     };
     if matches!(network, ZafeNetwork::Regtest(_)) {
         return Ok(plain(Clock::NotChecked));
-    }
-    if !told.is_fresh(now_secs) {
-        return Ok(plain(Clock::WrongTime));
     }
     let kept = files.clock().unwrap_or_else(|error| {
         tracing::warn!("the chain clock starts again: {error}");
         None
     });
+    if !told.is_fresh(now_secs) {
+        return Ok(match kept {
+            Some(line) => within(told, line, Clock::WrongTime, now_secs),
+            None => Reading {
+                surely_reached: 0,
+                ..plain(Clock::WrongTime)
+            },
+        });
+    }
     let line = kept.unwrap_or(Line {
         height: told.height,
         at_secs: now_secs,
@@ -495,12 +563,18 @@ fn hold_against_the_clock(
         height if height < lowest => Clock::Behind,
         _ => Clock::Fits,
     };
+    Ok(within(told, line, clock, now_secs))
+}
+
+fn within(told: Tip, line: Line, clock: Clock, now_secs: u64) -> Reading {
+    let (lowest, highest) = (line.lowest(now_secs), line.highest(now_secs));
     let height = told.height.min(highest);
-    Ok(Reading {
+    Reading {
         tip: Tip { height, ..told },
         clock,
         wait_from: height.max(lowest),
-    })
+        surely_reached: lowest.min(told.height),
+    }
 }
 
 pub async fn confirm_height<A: ChainServer, B: ChainServer>(
@@ -585,16 +659,18 @@ pub async fn read_chain<S: ChainServer>(
         }
     };
     let is_a_short_lag = copy.height.saturating_sub(told.height) <= PACE_BLOCKS;
-    if is_a_short_lag {
+    let was_told_too_much = told.height < copy.height && told.time_secs > copy.time_secs;
+    if is_a_short_lag && !was_told_too_much {
         lightwalletd::check_server_tip(told.height, Some(copy.height))?;
     }
-    if !is_a_short_lag || copy.whole_at.abs_diff(now_secs) >= WHOLE_READ_SECS {
+    if !is_a_short_lag || was_told_too_much || copy.whole_at.abs_diff(now_secs) >= WHOLE_READ_SECS {
         copy = ChainCopy::default();
     }
     let Reading {
         tip,
         clock,
         wait_from,
+        surely_reached,
     } = hold_against_the_clock(told, network, files, now_secs)?;
     let first = birthday.min(told.height);
     let again = copy
@@ -616,7 +692,7 @@ pub async fn read_chain<S: ChainServer>(
     let mut times = copy.times;
     times.retain(|height, _| *height < from);
     read_times(server, &history, &mut times).await;
-    if clock != Clock::Ahead {
+    if clock.is_sure() {
         let whole_at = match from == first {
             true => now_secs,
             false => copy.whole_at,
@@ -646,6 +722,8 @@ pub async fn read_chain<S: ChainServer>(
         clock,
         wait_from,
         server_height: told.height,
+        surely_reached,
+        is_a_copy: false,
     })
 }
 

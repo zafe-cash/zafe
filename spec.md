@@ -162,6 +162,16 @@ this one or has the approval of someone other than its proposer, declined or not
 - Payments that waited don't count: they had their delay, and counting them would make every payment wait
   for the next period. A phone reads this from the mined transaction, not from the log: a lock time, an
   expiry exactly 2 days after it, and `0xFFFFFFFE` on every input.
+- A payment counts from the highest height the evidence allows: the one the server gives, the heights of the
+  coins it spends, and its expiry less the vault's window. So a server can't make a payment look older than
+  its own transaction says.
+- A fully approved payment within the limit from before a change of members counts too, while it can still
+  be mined.
+- A payment that is over by the server's height, but not yet by the app's own line, still holds its coins.
+  Paying the same person again spends one of them, so only one of the two can be mined.
+- What a server can still do: show the phones that sign no trace of a payment that was mined, until it is past
+  its expiry. If the period is longer than the vault's window, that payment then no longer counts. Another
+  server shows it.
 - The period is the one of the policy in force at the tip, also for payments made under an earlier policy.
 - A payment in the log counts, and holds coins, only if this phone knows its coins with those values, and
   if it expires no later than an app would accept. Otherwise a few members could log a payment from
@@ -215,7 +225,24 @@ more than 3% of the time passed, so a lie moves it by 43 minutes a day at most, 
   tree state holds only a hash and a time. A header doesn't state its height either: checking one means
   checking the work of every block before it, about 5 MB a day.
 - The network enforces the wait itself. A wrong height can only make an app agree to a lock that is too
-  early, forget what was spent this period, or refuse.
+  early, or refuse.
+- An app keeps what it read from a server only while the height fits. What it kept, and a server with a wrong
+  time, never prove that something is over: only the lowest height the app's own line allows does.
+
+### What strangers can put on the chain
+
+Anyone can pay the vault, with any transaction, and after the vault's first payment its script is public. So
+the history an app reads is partly written by strangers.
+
+- A transaction counts as a payment of ours only if the last item of an input's script, read the way the
+  network reads it, is exactly our script. A stranger's coin can carry our script inside its own.
+- What an app can't read, what has nothing to do with the vault, and a waiting payment shown before its date
+  are set aside and counted for the user. They stop nothing. If such a transaction did pay the vault, that
+  money isn't shown until the app can read it.
+- A history stops an app only when it can't be true: a spend of a coin the server never showed, one coin
+  spent twice, the same transaction twice. Only a server can cause that, so the way out is another server.
+  Cancelling works meanwhile.
+- Coins worth less than spending them costs are never moved and hold up no change of members.
 
 ### Cancelling
 
@@ -234,6 +261,18 @@ more than 3% of the time passed, so a lie moves it by 43 minutes a day at most, 
   afterwards, also when our server is down, refuses, or the log is full, and when the chain server's
   history or height doesn't add up. Sending a payment that is due works from the copy too. A cancel that
   still lacks signatures, and taking back a payment that doesn't wait, need the log.
+- **Nothing a server says makes an app forget, refuse or delay a cancel** while the payment could still be
+  mined. The app checks a cancel against the payment itself, not against the server's height, history or
+  announced upgrades. It keeps a cancel, and never sends the payment, until its own line is past the
+  payment's expiry. With no Zcash server and no copy of the chain it still signs the cancel and logs it, and the
+  next phone sends it.
+- The app says "sent" only when a server took the cancel or shows it mined. Otherwise it says why not. A server
+  that takes a cancel and drops it can't be told apart from an honest one, so every phone that reads the
+  log sends it again until it is mined.
+- A cancel that takes k members (a payment that doesn't wait, a change of members) is one payment back to
+  ourselves. An app joins one that is already in the log only if it passes its own check and lasts long enough,
+  and proposes a new one otherwise, so a false entry by one member stops nobody. If other payments hold every
+  coin of the cancelled one, it names those too: one coin can only go out once anyway.
 - Until the cancel is mined, the payment keeps its coins. A new payment that needs them, or that pays the same
   address, is refused: the cancel would win and the new payment would be lost. Finishing the cancel takes no
   more members than approving the new payment.
@@ -248,7 +287,8 @@ more than 3% of the time passed, so a lie moves it by 43 minutes a day at most, 
   approved. (An earlier version let them propose again at once; the first payment could then still go out.)
 - The hold also covers the address before a change of members. A payment still being cancelled there keeps
   the new vault from paying the same address until the cancel is in a block, if k members approved it or
-  this phone did. The app reads the old log again before it quotes or proposes.
+  this phone did. The app reads the old log again before it quotes, proposes or approves, so a new member's
+  app, which has no old log, can propose such a payment but not complete it.
 - It has to be mined before the payment goes out.
 
 **What it doesn't stop.** The network needs only the k payment signatures, so someone on modified

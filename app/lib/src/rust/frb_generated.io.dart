@@ -272,6 +272,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ScannedPayment> dco_decode_list_scanned_payment(dynamic raw);
 
   @protected
+  List<SetAsideInfo> dco_decode_list_set_aside_info(dynamic raw);
+
+  @protected
   List<SignerName> dco_decode_list_signer_name(dynamic raw);
 
   @protected
@@ -440,6 +443,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ScannedRequest dco_decode_scanned_request(dynamic raw);
+
+  @protected
+  SetAsideInfo dco_decode_set_aside_info(dynamic raw);
+
+  @protected
+  SetAsideReason dco_decode_set_aside_reason(dynamic raw);
 
   @protected
   SetupProgress dco_decode_setup_progress(dynamic raw);
@@ -811,6 +820,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<SetAsideInfo> sse_decode_list_set_aside_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SignerName> sse_decode_list_signer_name(SseDeserializer deserializer);
 
   @protected
@@ -1021,6 +1035,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ScannedRequest sse_decode_scanned_request(SseDeserializer deserializer);
+
+  @protected
+  SetAsideInfo sse_decode_set_aside_info(SseDeserializer deserializer);
+
+  @protected
+  SetAsideReason sse_decode_set_aside_reason(SseDeserializer deserializer);
 
   @protected
   SetupProgress sse_decode_setup_progress(SseDeserializer deserializer);
@@ -1487,6 +1507,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_set_aside_info(
+    List<SetAsideInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_signer_name(
     List<SignerName> self,
     SseSerializer serializer,
@@ -1765,6 +1791,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_scanned_request(
     ScannedRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_set_aside_info(SetAsideInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_set_aside_reason(
+    SetAsideReason self,
     SseSerializer serializer,
   );
 

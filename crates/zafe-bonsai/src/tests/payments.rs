@@ -208,6 +208,40 @@ fn coins_are_chosen_largest_first_unless_the_payment_waits() {
 }
 
 #[test]
+fn a_flood_of_dust_never_enters_a_payment_or_raises_what_it_needs() {
+    let world = World::new();
+    let real = [coin(1, 5 * ZEC), coin(2, 3 * ZEC)];
+    let mut flooded = real.to_vec();
+    flooded.extend((0..20_000).map(|index| {
+        let mut dust = coin(3, 5_000);
+        dust.id.index = index;
+        dust
+    }));
+    let holds = Holds {
+        live: &[],
+        me: &world.me.public_key,
+        tip: TIP,
+    };
+    for delay in [None, Some(Delay::OneDay)] {
+        let choose = |coins: &[Coin], amount| {
+            coins_for_payment(
+                &world.chain,
+                &world.vault,
+                coins,
+                &holds,
+                &[],
+                &[],
+                &[legacy_payee(amount)],
+                &timing(delay),
+            )
+        };
+        for amount in [ZEC, 7 * ZEC, 8 * ZEC - 100_000, 8 * ZEC, 9 * ZEC] {
+            assert_eq!(choose(&flooded, amount), choose(&real, amount));
+        }
+    }
+}
+
+#[test]
 fn coins_worth_less_than_their_fee_stay_behind() {
     let world = World::new();
     let coins = [coin(1, 20_056), coin(2, 20_057), coin(3, 5)];

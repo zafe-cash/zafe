@@ -172,6 +172,14 @@ Future<int> confirmHeight({
   secondUrl: secondUrl,
 );
 
+Future<List<SetAsideInfo>> setAsideTransactions({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsSetAsideTransactions(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
+
 Future<ContactInfo?> vaultContact({
   required VaultSource source,
   required BigInt nowSecs,
@@ -990,6 +998,28 @@ class ReviewInfo {
           isPublic == other.isPublic &&
           waits == other.waits;
 }
+
+class SetAsideInfo {
+  final int height;
+  final String? txId;
+  final SetAsideReason reason;
+
+  const SetAsideInfo({required this.height, this.txId, required this.reason});
+
+  @override
+  int get hashCode => height.hashCode ^ txId.hashCode ^ reason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SetAsideInfo &&
+          runtimeType == other.runtimeType &&
+          height == other.height &&
+          txId == other.txId &&
+          reason == other.reason;
+}
+
+enum SetAsideReason { unreadable, notForThisVault, shownTooEarly }
 
 class SpendPayee {
   final String? address;

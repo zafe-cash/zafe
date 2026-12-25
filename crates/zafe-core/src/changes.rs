@@ -323,7 +323,7 @@ impl Facts {
         let sends_at = payments.first().and_then(|payment| date(payment));
         let is_settled = taken.iter().all(|at| self.is_deep(*at))
             && sends_at.is_none_or(|at| self.tip() >= at)
-            && self.view.clock.is_sure();
+            && self.view.is_sure();
         match is_settled {
             true => Standing::Done(None),
             false => Standing::Waiting(sends_at),
@@ -2328,31 +2328,21 @@ impl<S: ChainServer> Desk<'_, S> {
         for part in alive.chunks(most) {
             let replaces: Vec<TxId> = part.iter().map(|(id, _)| *id).collect();
             let coins: Vec<Coin> = part.iter().map(|(_, coin)| *coin).collect();
-            let known = self
-                .state
-                .payments
-                .values()
-                .find(|other| {
-                    other.purpose == Purpose::ToOurselves
-                        && other.replaces.len() == replaces.len()
-                        && replaces.iter().all(|id| other.replaces.contains(id))
-                        && self.status(other) == PaymentStatus::Open
-                })
-                .map(|known| known.live.id);
-            let called_off = match known {
+            let also = self.others_holding(&replaces, &coins)?;
+            let called_off = match self.way_out_of(&replaces, &also) {
                 Some(known) => {
-                    Box::pin(self.approve(&known, rng)).await?;
+                    Box::pin(self.back_way_out(&known, rng)).await?;
                     known
                 }
                 None => {
                     let timing = Timing {
                         tip: self.facts.view.tip,
-                        window: self.facts.window,
+                        window: self.a_window_nobody_guessed(rng),
                         delay: None,
                     };
                     let vault = self.facts.vault();
                     let proposal = payment::propose_transfer(
-                        &self.facts.view.chain,
+                        &self.facts.view.chain.without_announcements(),
                         vault,
                         vault,
                         &coins,
@@ -2360,6 +2350,7 @@ impl<S: ChainServer> Desk<'_, S> {
                         &mut zrng(),
                     )?;
                     let purpose = Purpose::ToOurselves;
+                    let replaces = [replaces, also].concat();
                     Box::pin(self.propose(proposal.pczt, purpose, replaces, rng))
                         .await?
                         .0
@@ -2371,7 +2362,7 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 
     pub async fn follow(&self) -> Result<Option<VaultMaterial>, PayError> {
-        if !self.facts.view.clock.is_sure() {
+        if !self.facts.view.is_sure() {
             return Err(PayError::OffTheClock);
         }
         let Some((change, ChangeStatus::Done { height })) = self.facts.busy(&self.state) else {

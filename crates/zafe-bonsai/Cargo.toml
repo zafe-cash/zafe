@@ -24,6 +24,7 @@ zcash_keys = { version = "=0.18.1", features = ["orchard", "pq-transparent", "tr
 zcash_note_encryption = "0.5"
 zcash_primitives = { version = "=0.32.1", features = ["transparent-inputs"] }
 zcash_protocol = "=0.12.1"
+zcash_script = { version = "=0.7.1", default-features = false }
 zeroize = "1"
 zip32 = "0.3"
 zpq-blake2-160 = { version = "=0.4.0", features = ["sign"] }
