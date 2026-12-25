@@ -3498,43 +3498,137 @@ async fn an_unfinished_way_out_never_blocks_the_next_one() {
     ));
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Planted {
+    WithoutAName,
+    TakenBack,
+    AsAPayment,
+}
+
 #[tokio::test]
-async fn a_way_out_logged_under_a_false_name_blocks_nobody() {
-    let mut world = world(733, None, &[20 * ZEC]).await;
-    let id = world.members[0].pay(ZEC).await.unwrap();
-    let coins = world.members[2]
-        .at(async |desk| desk.chain().history.coins_of(0))
-        .await
+async fn a_way_out_logged_first_under_a_false_name_blocks_nobody() {
+    for (seed, planted) in [
+        (733, Planted::WithoutAName),
+        (734, Planted::TakenBack),
+        (735, Planted::AsAPayment),
+    ] {
+        let mut world = world(seed, None, &[20 * ZEC]).await;
+        world.chain.set(|node| node.swallows = true);
+        let id = world.members[0].pay(ZEC).await.unwrap();
+        world.members[1].approve(id).await.unwrap();
+        let coins = world.members[2]
+            .at(async |desk| desk.chain().history.coins_of(0))
+            .await
+            .unwrap();
+        let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
+        let descriptor = &world.members[2].material.descriptor;
+        let guessed = zafe_bonsai::payment::propose_cancel(
+            &chain,
+            &descriptor.vault().unwrap(),
+            &[coins[0].id],
+            &coins,
+            Tip {
+                height: world.chain.height(),
+                time_secs: NOW,
+            },
+            descriptor.proposal_expiry_blocks,
+            &mut zrng(),
+        )
         .unwrap();
-    let chain = Chain::new(ZafeNetwork::from_name("regtest").unwrap(), None);
-    let vault = world.members[2].material.descriptor.vault().unwrap();
-    let tip = Tip {
-        height: world.chain.height(),
-        time_secs: NOW,
-    };
-    let window = world.members[2].material.descriptor.proposal_expiry_blocks;
-    let guessed = zafe_bonsai::payment::propose_cancel(
-        &chain,
-        &vault,
-        &[coins[0].id],
-        &coins,
-        tip,
-        window,
-        &mut zrng(),
-    )
-    .unwrap();
-    world.members[2]
-        .log(&VaultEvent::Payment {
+        let entry = VaultEvent::Payment {
             pczt: guessed.pczt,
-            purpose: Purpose::ToOurselves,
+            purpose: match planted {
+                Planted::AsAPayment => Purpose::Pay(vec![payee(ZEC)]),
+                Planted::WithoutAName | Planted::TakenBack => Purpose::ToOurselves,
+            },
             replaces: Vec::new(),
             cancel: None,
             at: NOW,
-        })
+        };
+        world.members[2].log(&entry).await.unwrap();
+        if matches!(planted, Planted::TakenBack) {
+            let event = VaultEvent::TakeBack {
+                payment: *guessed.id.as_ref(),
+                at: NOW,
+            };
+            world.members[2].log(&event).await.unwrap();
+        }
+        for who in [1, 0] {
+            let answer = world.members[who].cancel(id).await;
+            assert_eq!(
+                answer.unwrap(),
+                Cancelled::Replaced(guessed.id),
+                "{planted:?}"
+            );
+        }
+        world.chain.set(|node| node.swallows = false);
+        for who in [0, 1] {
+            world.members[who].sync().await;
+        }
+        world.chain.mine(1);
+        assert!(matches!(
+            world.members[0].status(id).await,
+            PaymentStatus::CoinsSpentElsewhere { .. }
+        ));
+        assert!(matches!(
+            world.members[0].status(guessed.id).await,
+            PaymentStatus::Mined { .. }
+        ));
+    }
+}
+
+#[tokio::test]
+async fn a_payment_a_server_calls_over_still_counts_for_every_payee() {
+    let coins = [30 * ZEC, 30 * ZEC];
+    let mut world = world(736, Some(policy()), &coins).await;
+    let most = LIMIT - ZEC;
+    world.chain.set(|node| node.swallows = true);
+    let first = world.members[0].pay(most).await.unwrap();
+    world.members[1].approve(first).await.unwrap();
+    let kept = world.members[1].files.ready(&first).unwrap().unwrap();
+    world.chain.mine_to(kept.expiry - 200);
+    let secs = u64::from(world.chain.height() - START) * 25;
+    world.chain.set(|node| {
+        node.later_secs = secs;
+        node.tip_lead = 350;
+    });
+    for member in &mut world.members {
+        member.now = NOW + secs;
+    }
+    let mut other = payee(most);
+    other.address = ZcashAddress::from_transparent_p2pkh(NetworkType::Regtest, [8; 20]).encode();
+    let (checked, _) = world.members[0]
+        .at(async |desk| desk.quote(vec![other.clone()]))
         .await
+        .unwrap()
         .unwrap();
-    let answer = world.members[1].cancel(id).await;
-    assert!(answer.is_ok(), "{answer:?}");
+    assert!(
+        checked.wait.is_some()
+            || checked
+                .coins
+                .iter()
+                .any(|coin| { kept.coins.contains(&(coin.txid, coin.index)) }),
+        "both could go out at once"
+    );
+}
+
+#[tokio::test]
+async fn a_member_doesnt_approve_a_payee_whose_cancel_is_running() {
+    let mut world = world(737, Some(policy()), &[30 * ZEC, 30 * ZEC]).await;
+    let mistake = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[1].approve(mistake).await.unwrap();
+    let right = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.chain.set(|node| node.swallows = true);
+    world.members[2].cancel(mistake).await.unwrap();
+    let refused = world.members[1].approve(right).await;
+    assert!(
+        matches!(refused, Err(PayError::CancelFirst(id)) if id == mistake),
+        "{refused:?}"
+    );
+    world.chain.set(|node| node.swallows = false);
+    world.members[2].sync().await;
+    world.chain.mine(1);
+    world.members[1].approve(right).await.unwrap();
 }
 
 #[tokio::test]

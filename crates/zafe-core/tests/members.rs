@@ -6557,3 +6557,101 @@ async fn approved_and_mined_without(world: &mut World, change: [u8; 32], held_ba
     });
     world.chain.mine(1);
 }
+
+#[tokio::test]
+async fn a_move_logged_first_under_a_false_name_blocks_no_change() {
+    let mut world = world((2, 3), 747, None, &[30 * ZEC]).await;
+    let (change, _, _) = world.replace_the_third(748).await;
+    let state = world.members[2].state().await;
+    let next = state.change(&change).unwrap().formed.clone().unwrap();
+    let coins = world.members[2]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await
+        .unwrap();
+    let chain = zafe_bonsai::chain::Chain::new(
+        zafe_core::network::ZafeNetwork::from_name("regtest").unwrap(),
+        None,
+    );
+    let planted = zafe_bonsai::payment::propose_move(
+        &chain,
+        &state.vault,
+        next.next.vault(),
+        &coins,
+        &Timing {
+            tip: zafe_bonsai::chain::Tip {
+                height: world.chain.height(),
+                time_secs: NOW,
+            },
+            window: state
+                .descriptor
+                .proposal_expiry_blocks
+                .min(zafe_bonsai::rules::APPROVAL_BLOCKS),
+            delay: None,
+        },
+        &mut zafe_core::zrng::zrng(),
+    )
+    .unwrap()
+    .remove(0);
+    world.members[2]
+        .log(&VaultEvent::Payment {
+            pczt: planted.pczt,
+            purpose: Purpose::Pay(vec![payee(ZEC)]),
+            replaces: Vec::new(),
+            cancel: None,
+            at: NOW,
+        })
+        .await
+        .unwrap();
+    for member in &mut world.members[0..2] {
+        member.approve_change(change).await.unwrap();
+    }
+    let state = world.members[0].state().await;
+    let moves = &state.change(&change).unwrap().moves[0];
+    assert_eq!(moves.payments, [planted.id]);
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].change(change).await,
+        ChangeStatus::Done { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_flood_of_small_coins_slows_nothing_and_stops_no_change() {
+    let mut world = world((2, 2), 749, Some(policy()), &[100 * ZEC, 60 * ZEC]).await;
+    let chain = zafe_bonsai::chain::Chain::new(
+        zafe_core::network::ZafeNetwork::from_name("regtest").unwrap(),
+        None,
+    );
+    let vault = world.members[0].state().await.vault.clone();
+    let height = world.chain.height();
+    let cost = zafe_bonsai::payment::cost_of_spending_a_coin(&chain, &vault, height).unwrap();
+    world.chain.fund(&world.address, &[cost + 1_000; 100]);
+    let started = std::time::Instant::now();
+    let (checked, _) = world.members[0]
+        .at(async |desk| desk.quote(vec![payee(80 * ZEC)]))
+        .await
+        .unwrap()
+        .unwrap();
+    let took = started.elapsed();
+    println!(
+        "a coin costs {cost}; opened and planned in {took:?}, {} coins, fee {}",
+        checked.coins.len(),
+        checked.fee
+    );
+    assert!(checked.wait.is_some());
+    world.chain.mine(100);
+    let leaver = world.members[1].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let joiner = Newcomer::new(&world.relay, &invite, 750);
+    world.compare(change, &[0, 1], &joiner).await;
+    world.admit(0, &joiner).await;
+    world.members[0].ready(change).await.unwrap();
+    for member in &mut world.members {
+        member.approve_change(change).await.unwrap();
+    }
+    assert!(matches!(
+        world.members[0].change(change).await,
+        ChangeStatus::Approved { .. }
+    ));
+}

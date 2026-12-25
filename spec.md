@@ -169,6 +169,9 @@ this one or has the approval of someone other than its proposer, declined or not
   be mined.
 - A payment that is over by the server's height, but not yet by the app's own line, still holds its coins.
   Paying the same person again spends one of them, so only one of the two can be mined.
+- While an approved payment may only look expired, because of a height the app can't prove, it keeps counting
+  and holding its coins. After a real expiry that lasts about 3 to 4 hours. Paying the same person again, or
+  a payment that needs those coins, replaces it.
 - What a server can still do: show the phones that sign no trace of a payment that was mined, until it is past
   its expiry. If the period is longer than the vault's window, that payment then no longer counts. Another
   server shows it.
@@ -242,7 +245,10 @@ the history an app reads is partly written by strangers.
 - A history stops an app only when it can't be true: a spend of a coin the server never showed, one coin
   spent twice, the same transaction twice. Only a server can cause that, so the way out is another server.
   Cancelling works meanwhile.
-- Coins worth less than spending them costs are never moved and hold up no change of members.
+- Coins worth less than spending them costs are never moved and hold up no change of members. Coins worth a
+  little more pay their own fee, and may stay behind in a change of members while they are at most 1% of the
+  money. Someone who sends more than that in small coins can make a change with leavers wait for a combining
+  payment. That money is then the vault's.
 
 ### Cancelling
 
@@ -271,7 +277,9 @@ the history an app reads is partly written by strangers.
   log sends it again until it is mined.
 - A cancel that takes k members (a payment that doesn't wait, a change of members) is one payment back to
   ourselves. An app joins one that is already in the log only if it passes its own check and lasts long enough,
-  and proposes a new one otherwise, so a false entry by one member stops nobody. If other payments hold every
+  and proposes a new one otherwise, so a false entry by one member stops nobody. It never relies on what the
+  entry says it replaces: it lists that itself. A payment back to ourselves, or a move to new members, can be
+  logged again when the first entry for that transaction was taken back or called it a payment. If other payments hold every
   coin of the cancelled one, it names those too: one coin can only go out once anyway.
 - Until the cancel is mined, the payment keeps its coins. A new payment that needs them, or that pays the same
   address, is refused: the cancel would win and the new payment would be lost. Finishing the cancel takes no
@@ -289,6 +297,8 @@ the history an app reads is partly written by strangers.
   the new vault from paying the same address until the cancel is in a block, if k members approved it or
   this phone did. The app reads the old log again before it quotes, proposes or approves, so a new member's
   app, which has no old log, can propose such a payment but not complete it.
+- An app doesn't approve a payment either while an earlier one to the same address is being cancelled, unless
+  both spend the same coin.
 - It has to be mined before the payment goes out.
 
 **What it doesn't stop.** The network needs only the k payment signatures, so someone on modified

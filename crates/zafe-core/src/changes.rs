@@ -2015,6 +2015,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 replaces.push(id);
             }
         }
+        replaces.retain(|id| proposals.iter().all(|proposal| proposal.id != *id));
         let pczts = proposals
             .into_iter()
             .map(|proposal| proposal.pczt)
@@ -2330,14 +2331,14 @@ impl<S: ChainServer> Desk<'_, S> {
             let coins: Vec<Coin> = part.iter().map(|(_, coin)| *coin).collect();
             let also = self.others_holding(&replaces, &coins)?;
             let called_off = match self.way_out_of(&replaces, &also) {
-                Some(known) => {
-                    Box::pin(self.back_way_out(&known, rng)).await?;
+                Some((known, replaces)) => {
+                    Box::pin(self.back_way_out(&known, &replaces, rng)).await?;
                     known
                 }
                 None => {
                     let timing = Timing {
                         tip: self.facts.view.tip,
-                        window: self.a_window_nobody_guessed(rng),
+                        window: self.facts.window,
                         delay: None,
                     };
                     let vault = self.facts.vault();

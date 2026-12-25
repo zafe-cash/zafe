@@ -160,7 +160,10 @@ either. The ones that lose money when broken:
 - **Only `ChainView::is_surely_past` ends a cancel**: `send_kept`, `back_cancels` and `cancel` never
   forget or skip one by a server's height or history. `check_cancel` judges it against the payment
   (`Cancels`), not the tip. `refused: None` means a server took it.
-- **Reuse a logged way out only if this phone's check passes** (`Desk::way_out_of`), else propose a new one.
+- **Reuse a logged way out only if this phone's check passes against its own list of what is replaced**
+  (`Desk::way_out_of`, `StillFine::Backing`), else propose a new one. Ways home and moves are the same bytes
+  on every phone, so a member can log one first: `add_payment`/`add_move` let it be logged again when the first
+  entry was taken back or called it a payment. Never make a rule that a guessed transaction ID can use up.
 - **The limit reads `Facts::left`**, which dates a payment by its own evidence (`Movement::at_least_at`) and
   adds approved ones of the earlier log.
 - **One member's entry may block the others only while it is real**: `Desk::is_worth_waiting_for` (possible,
