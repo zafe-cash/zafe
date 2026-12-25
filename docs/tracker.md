@@ -48,13 +48,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       a member who knows more (`vault_contact`), and Send through `propose_payment_as_quoted`.
 - [x] Hardening of the server and linked computers (2026-12-25): bounded inbox reads, silence kept from the first
       sync, no plain http to another machine, IPv6 clients counted by /64, short refusals.
-- [ ] *(idea)* Easiest before release, since it needs a `RELAY_API` bump: signed requests don't say which request they are or for which
-      server, so one can pass for another of the same shape (`CancelSetup`/`RenewInvite`,
-      `MembersRead`/`ForgetPush`/`ReaderList`). Only a server sees them, and it could pass them to another server.
-- [ ] A server that refuses the notes is kept as silence in core, but the app shows "no news" only when notes were
-      read in the last 6 hours and someone was heard before (`quietSince` in `server_trust.dart`).
-- [ ] *(check)* `payments::open_from_copies` has no overall time limit on reading the log before it uses the copy: can
-      a slow server hold up a cancel?
+- [x] Hardening, second round (2026-12-25): signed requests name their route and server (`ZAFE_RELAY_NAMES`),
+      "no news" after 3 synced days even when a server refuses the notes, a damaged log copy is said and read
+      again after a check, a linking computer reads at most 16 mailboxes, no vault names in the system log.
+- [ ] The new server's Compose file (`infra/relay/bonsai/`) must set `ZAFE_RELAY_NAMES` to its address before it
+      is deployed: without it every app gets 421.
+- [ ] *(check)* A server that refuses or forks the history stops the background check, and nothing tells the
+      person until they open the app, not even that money came in or left. Notify after a few days of failed checks?
 - [x] Review round 8, the log (2026-12-25): records in the log are never replaced and a transaction ID names none of
       them; the chain's history is read in ranges and the old copy serves meanwhile.
       [log-records.md](log-records.md); tests in `tests/log_records/`.
@@ -428,6 +428,8 @@ Never checked on a real phone:
 - [ ] Launcher icon (themed), splash and notification tint.
 
 ## iOS (never built)
+- [ ] **Needed before an iOS release (macOS too):** keep the vault files and the log out of iCloud, device and Time Machine
+      backups (`isExcludedFromBackup` on `ZafePaths`' folders). Nothing sets it yet; Android's backup is off.
 
 - [ ] Build and run at all.
 - [ ] Associated Domains (`applinks:<host>`) and the team's app ID in the AASA

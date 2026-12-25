@@ -7,7 +7,7 @@ x-relay: &relay
   security_opt: [no-new-privileges:true]
   mem_limit: 768m
   pids_limit: 256
-  environment:
+  environment: &relay-env
     RUST_LOG: zafe_relay=info
     ZAFE_RELAY_CLIENT_IP_HEADER: x-forwarded-for
     ZAFE_RELAY_MAX_DB_MB: "1536"
@@ -60,6 +60,9 @@ services:
   relay-testnet:
     <<: *relay
     image: ${RELAY_TESTNET_IMAGE:?set in .env}
+    environment:
+      <<: *relay-env
+      ZAFE_RELAY_NAMES: ${RELAY_TESTNET_DOMAIN:?set in .env}
     env_file:
       - path: secrets.env
         required: false
@@ -85,6 +88,9 @@ services:
     profiles: [mainnet]
     image: ${RELAY_MAINNET_IMAGE:-zafe-relay-mainnet-not-deployed}
     networks: [mainnet]
+    environment:
+      <<: *relay-env
+      ZAFE_RELAY_NAMES: ${RELAY_MAINNET_DOMAIN:-mainnet.invalid}
     env_file:
       - path: secrets-mainnet.env
         required: false

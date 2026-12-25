@@ -34,14 +34,15 @@ use zafe_proto::{
     log::GENESIS_PREV_HASH,
     relay::{
         encode_body, join_token_hash, AppendResult, CancelSetup, CreateMailbox, ForgetPush,
-        InboxAck, InboxAckResponse, InboxRead, InboxResponse, Join, LabelledAppend, LeaveNote,
-        LogRead, LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse, MembersRead,
-        MembersResponse, NotesResponse, PostEnvelope, PushPlatform, RegisterPush, RelayExpiry,
-        RelayInfo, RelayLimits, RelayVersions, Remove, RenewInvite, Reseed, ReseedResponse, Seal,
-        SetThreshold, Signed, WaitRequest, WaitResponse, CREATE_TOKEN_HEADER, MAX_ACK_CURSORS,
-        MAX_REQUEST_SKEW_SECS, MAX_WAIT_SECS, UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
+        InboxAck, InboxAckResponse, InboxRead, InboxResponse, InfoRead, Join, LabelledAppend,
+        LeaveNote, LogRead, LogResponse, MailboxInfo, MailboxesRead, MailboxesResponse,
+        MembersRead, MembersResponse, NotesRead, NotesResponse, PostEnvelope, PushPlatform,
+        RegisterPush, RelayExpiry, RelayInfo, RelayLimits, RelayRequest, RelayVersions, Remove,
+        RenewInvite, Reseed, ReseedResponse, Seal, ServerName, SetThreshold, Signed, WaitRequest,
+        WaitResponse, CREATE_TOKEN_HEADER, MAX_ACK_CURSORS, MAX_REQUEST_SKEW_SECS, MAX_WAIT_SECS,
+        UNKNOWN_MAILBOX, UNSUPPORTED_VERSION_HEADER,
     },
-    relay::{READER_REVOKED, TOO_MANY_READERS},
+    relay::{ReaderGrant, ReaderList, ReaderRevoke, READER_REVOKED, TOO_MANY_READERS},
     version::{self, UnsupportedVersion},
     Envelope, IdentityPublic, LogEntry, MailboxId, ProtoError, Recipient,
 };
@@ -99,6 +100,7 @@ pub struct Relay {
     quotas: Quotas,
     expiry: Expiry,
     create_token: Option<[u8; 32]>,
+    names: Arc<[ServerName]>,
     waiters: Arc<Waiters>,
     pushes: Arc<push::Pushes>,
 }
@@ -110,6 +112,8 @@ struct ClientIp(Option<std::net::IpAddr>);
 pub enum RelayError {
     #[error("malformed request")]
     BadRequest,
+    #[error("this server doesn't go by the name this request was signed for")]
+    OtherServer,
     #[error("invalid signature")]
     Unauthenticated,
     #[error("not allowed")]
@@ -193,6 +197,7 @@ impl IntoResponse for RelayError {
             RelayError::Unauthenticated | RelayError::CreateTokenRequired => {
                 StatusCode::UNAUTHORIZED
             }
+            RelayError::OtherServer => StatusCode::MISDIRECTED_REQUEST,
             RelayError::Forbidden | RelayError::ReaderRevoked => StatusCode::FORBIDDEN,
             RelayError::NotFound => StatusCode::NOT_FOUND,
             RelayError::InviteExpired => StatusCode::GONE,
@@ -369,6 +374,7 @@ impl Relay {
             quotas: Quotas::none(),
             expiry: Expiry::none(),
             create_token: None,
+            names: Arc::new([]),
             waiters: Arc::new(Waiters::new(
                 wait::DEFAULT_WAITS_PER_KEY,
                 wait::DEFAULT_WAITS_TOTAL,
@@ -498,6 +504,18 @@ impl Relay {
         }
     }
 
+    pub fn with_names(mut self, names: impl IntoIterator<Item = ServerName>) -> Self {
+        self.names = names.into_iter().collect();
+        self
+    }
+
+    fn goes_by(&self, name: &ServerName) -> bool {
+        match self.names.is_empty() {
+            true => name.is_this_machine(),
+            false => self.names.contains(name),
+        }
+    }
+
     pub fn with_notifier(mut self, notifier: Arc<dyn Notifier>) -> Self {
         self.notifier = notifier;
         self
@@ -507,30 +525,30 @@ impl Relay {
         Router::new()
             .route("/health", get(health))
             .route("/v1/info", get(info))
-            .route("/v1/mailbox/create", post(create))
-            .route("/v1/mailbox/join", post(join))
-            .route("/v1/mailbox/seal", post(seal))
-            .route("/v1/mailbox/remove", post(remove))
-            .route("/v1/mailbox/cancel", post(cancel_setup))
-            .route("/v1/mailbox/renew", post(renew_invite))
-            .route("/v1/mailbox/members", post(members))
-            .route("/v1/mailbox/info", post(mailbox_info))
-            .route("/v1/mailbox/threshold", post(set_threshold))
-            .route("/v1/mailbox/reseed", post(reseed))
-            .route("/v1/notes/leave", post(leave_note))
-            .route("/v1/notes/read", post(notes))
-            .route("/v1/mailboxes", post(mailboxes))
-            .route("/v1/push/register", post(register_push))
-            .route("/v1/push/forget", post(forget_push))
-            .route("/v1/envelope/send", post(post_envelope))
-            .route("/v1/inbox", post(inbox))
-            .route("/v1/inbox/ack", post(inbox_ack))
-            .route("/v1/log/append-labelled", post(log_append_labelled))
-            .route("/v1/log/read", post(log_read))
-            .route("/v1/wait", post(wait))
-            .route("/v1/reader/grant", post(readers::grant))
-            .route("/v1/reader/revoke", post(readers::revoke))
-            .route("/v1/reader/list", post(readers::list))
+            .route(CreateMailbox::ROUTE, post(create))
+            .route(Join::ROUTE, post(join))
+            .route(Seal::ROUTE, post(seal))
+            .route(Remove::ROUTE, post(remove))
+            .route(CancelSetup::ROUTE, post(cancel_setup))
+            .route(RenewInvite::ROUTE, post(renew_invite))
+            .route(MembersRead::ROUTE, post(members))
+            .route(InfoRead::ROUTE, post(mailbox_info))
+            .route(SetThreshold::ROUTE, post(set_threshold))
+            .route(Reseed::ROUTE, post(reseed))
+            .route(LeaveNote::ROUTE, post(leave_note))
+            .route(NotesRead::ROUTE, post(notes))
+            .route(MailboxesRead::ROUTE, post(mailboxes))
+            .route(RegisterPush::ROUTE, post(register_push))
+            .route(ForgetPush::ROUTE, post(forget_push))
+            .route(PostEnvelope::ROUTE, post(post_envelope))
+            .route(InboxRead::ROUTE, post(inbox))
+            .route(InboxAck::ROUTE, post(inbox_ack))
+            .route(LabelledAppend::ROUTE, post(log_append_labelled))
+            .route(LogRead::ROUTE, post(log_read))
+            .route(WaitRequest::ROUTE, post(wait))
+            .route(ReaderGrant::ROUTE, post(readers::grant))
+            .route(ReaderRevoke::ROUTE, post(readers::revoke))
+            .route(ReaderList::ROUTE, post(readers::list))
             .layer(middleware::from_fn_with_state(self.clone(), limit_ip))
             .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
             .with_state(self)
@@ -962,9 +980,12 @@ fn member(
 
 fn verified<T>(relay: &Relay, body: &Bytes) -> Result<Signed<T>, RelayError>
 where
-    T: serde::Serialize + serde::de::DeserializeOwned,
+    T: RelayRequest,
 {
     let signed = Signed::<T>::from_bytes(body).map_err(bad_request)?;
+    if !relay.goes_by(&signed.server) {
+        return Err(RelayError::OtherServer);
+    }
     signed.verify().map_err(|_| RelayError::Unauthenticated)?;
     relay.limit_key(&signed.signer.sig_pk)?;
     Ok(signed)
@@ -1173,7 +1194,7 @@ async fn members(State(relay): State<Relay>, body: Bytes) -> RelayResult {
 }
 
 async fn mailbox_info(State(relay): State<Relay>, body: Bytes) -> RelayResult {
-    let req = verified::<MembersRead>(&relay, &body)?;
+    let req = verified::<InfoRead>(&relay, &body)?;
     relay.check_fresh(req.payload.timestamp)?;
     let db = relay.db.lock().expect("lock");
     let mb = mailbox(&db, &req.payload.mailbox)?;
@@ -1209,7 +1230,7 @@ async fn leave_note(State(relay): State<Relay>, body: Bytes) -> RelayResult {
 }
 
 async fn notes(State(relay): State<Relay>, body: Bytes) -> RelayResult {
-    let req = verified::<MembersRead>(&relay, &body)?;
+    let req = verified::<NotesRead>(&relay, &body)?;
     relay.check_fresh(req.payload.timestamp)?;
     let who = &req.signer.sig_pk;
     let db = relay.db.lock().expect("lock");

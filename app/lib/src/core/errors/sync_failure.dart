@@ -141,7 +141,7 @@ class SyncFailure {
     SyncFailureKind.relayForked =>
       'The server shows a different history than $thisDevice saw, so Zafe won\'t use it. Check with the other signers. If they agree the server is right, you can follow it.',
     SyncFailureKind.logCopyInvalid =>
-      '$thisDeviceTitle\'s saved history is damaged. Your funds are safe. If another signer\'s app works normally, follow the server to replace it.',
+      'Your funds are safe. Get the history again from the server: Zafe checks it against what $thisDevice and the other signers last saw.',
     SyncFailureKind.relayMembership =>
       'The server\'s signers or approval rule don\'t match this vault, so Zafe won\'t use it. Your funds are safe. Agree on a new server with the other signers.',
     SyncFailureKind.torConnecting =>
@@ -156,9 +156,9 @@ class SyncFailure {
       kind == SyncFailureKind.relayRolledBack ||
       kind == SyncFailureKind.relayLostVault;
 
-  bool get canFollowRelay =>
-      kind == SyncFailureKind.relayForked ||
-      kind == SyncFailureKind.logCopyInvalid;
+  bool get canReloadHistory => kind == SyncFailureKind.logCopyInvalid;
+
+  bool get canFollowRelay => kind == SyncFailureKind.relayForked;
 
   bool get canMoveRelay => switch (kind) {
     SyncFailureKind.relayUnreachable ||
@@ -299,6 +299,19 @@ String formatSince(DateTime at, {DateTime? now}) {
 DateTime? fromUnixSeconds(BigInt? secs) => secs == null
     ? null
     : DateTime.fromMillisecondsSinceEpoch(secs.toInt() * 1000);
+
+const reloadHistoryLabel = 'Get history again';
+
+String get reloadHistoryDone =>
+    '$thisDeviceTitle has the vault\'s history again.';
+
+bool showsOtherHistory(Object error) =>
+    error is ZafeError &&
+    (error.kind == ZafeErrorKind.relayForked ||
+        error.kind == ZafeErrorKind.relayRolledBack);
+
+const relinkForHistory =
+    'The server shows a different history than this computer or a signer saw. Unlink this computer, then link it again.';
 
 const followRelayTitle = 'Follow the server\'s history?';
 

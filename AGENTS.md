@@ -314,7 +314,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   apart.
   2026-12-25, pair words: `JOIN_INVITE` 2 (pair terms v2, six words: an older build must not join),
   `MOVE_MESSAGE` 2 (sealed under ML-KEM like setup's log key, since it carries the create token).
-  2026-12-25: `CHAIN_COPY` 4 (what the vault needs of each transaction, with the one address a payment
+  2026-12-25: `RELAY_API` 3 changed in place (route and server in every signature; an older signature is
+  refused). `CHAIN_COPY` 4 (what the vault needs of each transaction, with the one address a payment
   left for; 3 was a branch without that; older ones are read again from the
   chain; also the format of `chain-check.bin`), records in the log under `VAULT_EVENT` 17 (`Approval`, `Cancel`
   and `TakeBack` name a record, `moves_id` hashes records), `CHAIN_CLOCK` 1
@@ -330,6 +331,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   need no `RELAY_API` bump (404 = older relay).
 
 ### Relay and client
+- **A signed request names its route and its server** (`relay::RelayRequest::ROUTE`, `Signed.server`): one payload
+  type per route, never one for two. The name is the vault's own address before any alias (`RelayClient::name`),
+  never something the server said; the relay checks it against `ZAFE_RELAY_NAMES` (421; unset = loopback and
+  `10.0.2.2` only). Members compare it too, in the notes they read (`contact.rs`).
 - **Relay is blind**: it sees public keys, ciphertext, metadata. Clients drop envelopes for
   another mailbox, from non-members, badly signed, or with non-increasing seq. **One
   exception, `link::read`**: exactly one sender (the phone: its own granted reader; the
@@ -404,8 +409,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Rollback and loss** (spec §6.3, `log_cache`): each device keeps the verified log
   (`<dir>/<vault id>.log`, keyed by vault id, never the label; grows only). `load_log`
   rebuilds from it and refuses a relay missing our last entry (`RelayRolledBack`), with
-  another one (`RelayForked`) or no mailbox (`RelayLostVault`). A copy that doesn't verify is
-  `LogCopyInvalid`, never a silent first load. Call `log_cache::configure` once per
+  another one (`RelayForked`) or no mailbox (`RelayLostVault`). `<vault id>.head` keeps the last length and hash.
+  A copy that doesn't verify, is damaged, gone or behind that is `LogCopyInvalid`, never a silent first load:
+  `node::reload_log` replaces it only with a log holding the readable part, the head and the members' notes;
+  delete both files together (`LogCache::remove`, `ZafePaths.deleteVault`). Call `log_cache::configure` once per
   process/isolate (the bridge's `identity()` fails closed otherwise). Restore with
   `reseed_relay`; leave a fork only via `node::follow_relay` (behind a dialog + unlock).
   Don't build anything that changes replay of existing entries without a gate.

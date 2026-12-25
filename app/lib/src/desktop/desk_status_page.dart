@@ -205,6 +205,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                 ),
               ),
             if (_repaired != null) DeskNote(_repaired!),
+            if (!canSign && _otherHistory) const DeskNote(relinkForHistory),
             const SizedBox(height: 18),
             Wrap(
               spacing: 10,
@@ -225,7 +226,15 @@ extension _DeskStatus on _SyncStatusScreenState {
                     errorFallback: 'Couldn\'t restore the vault on the server.',
                     onPressed: _restore,
                   ),
-                if (canSign && (failure?.canFollowRelay ?? false))
+                if (failure?.canReloadHistory ?? false)
+                  DeskActionButton(
+                    alignStart: true,
+                    label: reloadHistoryLabel,
+                    busyLabel: 'Getting history...',
+                    errorFallback: 'Couldn\'t get the history.',
+                    onPressed: _reload,
+                  ),
+                if (canSign && _canFollow(failure))
                   DeskActionButton(
                     alignStart: true,
                     label: 'Follow the server instead',

@@ -316,7 +316,9 @@ dishonest approvers can hide a payment from the others for the whole wait. The a
   saw, and when. Only the latest per member is kept; it isn't in the log. The server learns nothing it
   didn't know: who synced, and a hash of entries it stores.
 - A note that names entries this phone wasn't shown is reported with its author's name. No note from anyone
-  else for 3 days is reported as "not heard from the others".
+  else for 3 days is reported as "not heard from the others", also when the server refuses to show notes or
+  nobody was ever heard. Only days on which this phone synced count, so time offline is not silence. A note
+  names its server like every request; one left on another server says nothing.
 - A server that hides entries has to hide the notes too, or show old ones, so the phone goes quiet after 3
   days. **That is longer than a 1-day wait**, and a dishonest member can sign fresh notes for a server they
   work with. A dishonest member alone can only claim to know more than they do, under their own name.
@@ -477,8 +479,20 @@ words, and a phone starts at most 256 pairs with people the change doesn't name.
 the server gets at most 2^16 combinations against 2^66: about 2^-50 per change
 ([the sum](docs/member-changes.md#odds-of-faking-the-words)).
 
+**Requests.** Every request to the server is signed over its kind (the route), the server it is for and its
+content, so it does nothing as another kind or on another server. The server is named by the address in the
+vault, without `https://`: the phone knows it from the invite and its certificate check, and a server knows
+the addresses it was set up under (`ZAFE_RELAY_NAMES`). A name a server says about itself isn't used, since it
+could name another one. A server with two addresses lists both; one that lists none answers only to apps on
+the same machine.
+
 **Log.** A hash chain of signed entries, encrypted under the vault's log key. Every phone keeps its own
-copy and refuses a server that is missing its last entry, holds a different one or lost the vault.
+copy and refuses a server that is missing its last entry, holds a different one or lost the vault. Beside
+the copy it keeps the length and hash it last saw. A copy that is damaged, gone or older than that is said on
+screen and never treated as a first load. One tap reads the history again from the server, and it is taken
+only if it holds everything left on the phone, that last hash and what the members' notes name. If it doesn't,
+the phone says the server shows another history, and following it anyway takes a warning and an unlock. Until
+then a waiting payment can still be cancelled from the part that is readable.
 Replaying the same log gives every phone the same state; invalid entries are skipped the same way by all.
 
 **Server.** It stores and forwards sealed messages and the encrypted log, and sends pushes with no

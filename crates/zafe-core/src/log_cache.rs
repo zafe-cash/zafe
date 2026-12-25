@@ -19,6 +19,37 @@ pub enum LogCacheError {
     Io(#[from] io::Error),
     #[error(transparent)]
     UnsupportedVersion(#[from] UnsupportedVersion),
+    #[error("log copy on this device: damaged")]
+    Damaged,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LastSeen {
+    pub len: u64,
+    pub head: [u8; 32],
+}
+
+impl LastSeen {
+    fn of(entries: &[LogEntry]) -> Option<Self> {
+        Some(Self {
+            len: entries.len() as u64,
+            head: entries.last()?.hash().ok()?,
+        })
+    }
+
+    fn is_in(&self, entries: &[LogEntry]) -> bool {
+        usize::try_from(self.len)
+            .ok()
+            .and_then(|len| Self::of(entries.get(..len)?))
+            .is_some_and(|there| there == *self)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Remains {
+    pub entries: Vec<LogEntry>,
+    pub last_seen: Option<LastSeen>,
+    is_whole: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -38,6 +69,56 @@ pub fn configured() -> Option<LogCache> {
     DEFAULT.read().expect("lock").clone()
 }
 
+enum Found<T> {
+    Nothing,
+    Damaged(Vec<u8>),
+    Readable(T),
+}
+
+impl<T> Found<T> {
+    fn readable(self) -> Option<T> {
+        match self {
+            Found::Readable(value) => Some(value),
+            Found::Nothing | Found::Damaged(_) => None,
+        }
+    }
+}
+
+fn decoded<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Found<T>, LogCacheError> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Found::Nothing),
+        Err(e) => return Err(e.into()),
+    };
+    match version::decode(Format::LogCache, &bytes) {
+        Ok(value) => Ok(Found::Readable(value)),
+        Err(DecodeError::Unsupported(v)) if v.is_newer() => Err(v.into()),
+        Err(DecodeError::Unsupported(_) | DecodeError::Malformed(_)) => Ok(Found::Damaged(bytes)),
+    }
+}
+
+fn first_entries(damaged: &[u8]) -> Vec<Vec<u8>> {
+    let mut found = Vec::new();
+    let Some((_, mut rest)) = damaged
+        .get(2..)
+        .and_then(|bytes| postcard::take_from_bytes::<u64>(bytes).ok())
+    else {
+        return found;
+    };
+    while let Ok((entry, after)) = postcard::take_from_bytes(rest) {
+        found.push(entry);
+        rest = after;
+    }
+    found
+}
+
+fn forget(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 impl LogCache {
     pub fn in_dir(dir: impl Into<PathBuf>) -> Self {
         Self { dir: dir.into() }
@@ -47,30 +128,55 @@ impl LogCache {
         self.dir.join(format!("{}.log", hex::encode(mailbox)))
     }
 
+    fn last_seen_file(&self, mailbox: &MailboxId) -> PathBuf {
+        self.dir.join(format!("{}.head", hex::encode(mailbox)))
+    }
+
     pub fn read(&self, mailbox: &MailboxId) -> Result<Vec<LogEntry>, LogCacheError> {
-        let bytes = match fs::read(self.file(mailbox)) {
-            Ok(b) => b,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e.into()),
-        };
-        let raw: Vec<Vec<u8>> = match version::decode(Format::LogCache, &bytes) {
-            Ok(raw) => raw,
-            Err(DecodeError::Unsupported(v)) => return Err(v.into()),
-            Err(DecodeError::Malformed(_)) => return Ok(Vec::new()),
-        };
-        let mut entries = Vec::with_capacity(raw.len());
-        for bytes in raw {
-            match LogEntry::from_bytes(&bytes) {
-                Ok(e) => entries.push(e),
-                Err(_) => break,
-            }
+        let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        self.read_locked(mailbox)
+    }
+
+    fn read_locked(&self, mailbox: &MailboxId) -> Result<Vec<LogEntry>, LogCacheError> {
+        let found = self.remains_locked(mailbox)?;
+        match found.is_whole {
+            true => Ok(found.entries),
+            false => Err(LogCacheError::Damaged),
         }
-        Ok(entries)
+    }
+
+    pub fn remains(&self, mailbox: &MailboxId) -> Result<Remains, LogCacheError> {
+        let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        self.remains_locked(mailbox)
+    }
+
+    fn remains_locked(&self, mailbox: &MailboxId) -> Result<Remains, LogCacheError> {
+        let raw = decoded::<Vec<Vec<u8>>>(&self.file(mailbox))?;
+        let last_seen = decoded::<LastSeen>(&self.last_seen_file(mailbox))?;
+        let mut is_whole =
+            !matches!(raw, Found::Damaged(_)) && !matches!(last_seen, Found::Damaged(_));
+        let raw = match raw {
+            Found::Readable(raw) => raw,
+            Found::Damaged(bytes) => first_entries(&bytes),
+            Found::Nothing => Vec::new(),
+        };
+        let last_seen = last_seen.readable();
+        let entries: Vec<LogEntry> = raw
+            .iter()
+            .map_while(|bytes| LogEntry::from_bytes(bytes).ok())
+            .collect();
+        is_whole &= entries.len() == raw.len();
+        is_whole &= last_seen.is_none_or(|seen| seen.is_in(&entries));
+        Ok(Remains {
+            entries,
+            last_seen,
+            is_whole,
+        })
     }
 
     pub fn write(&self, mailbox: &MailboxId, entries: &[LogEntry]) -> Result<bool, LogCacheError> {
         let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
-        if self.read(mailbox)?.len() >= entries.len() {
+        if self.read_locked(mailbox)?.len() >= entries.len() {
             return Ok(false);
         }
         self.write_locked(mailbox, entries)?;
@@ -82,7 +188,34 @@ impl LogCache {
         self.write_locked(mailbox, entries)
     }
 
+    pub fn mend(&self, mailbox: &MailboxId, entries: &[LogEntry]) -> Result<(), LogCacheError> {
+        let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let left = self.remains_locked(mailbox)?;
+        if left.entries.len() < entries.len() {
+            self.write_entries(mailbox, entries)?;
+        }
+        Ok(())
+    }
+
     fn write_locked(&self, mailbox: &MailboxId, entries: &[LogEntry]) -> Result<(), LogCacheError> {
+        self.write_entries(mailbox, entries)?;
+        let path = self.last_seen_file(mailbox);
+        match LastSeen::of(entries) {
+            Some(seen) => {
+                let bytes = version::encode(Format::LogCache, &seen)
+                    .map_err(|_| io::Error::other("encoding"))?;
+                crate::durable::write(&path, &bytes)?;
+            }
+            None => forget(&path)?,
+        }
+        Ok(())
+    }
+
+    fn write_entries(
+        &self,
+        mailbox: &MailboxId,
+        entries: &[LogEntry],
+    ) -> Result<(), LogCacheError> {
         let raw = entries
             .iter()
             .map(|e| e.to_bytes().map_err(|_| io::Error::other("encoding")))
@@ -106,6 +239,8 @@ impl LogCache {
     }
 
     pub fn remove(&self, mailbox: &MailboxId) {
+        let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = fs::remove_file(self.last_seen_file(mailbox));
         let _ = fs::remove_file(self.file(mailbox));
     }
 

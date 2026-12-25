@@ -14,7 +14,7 @@ use tower::ServiceExt;
 use zafe_proto::{
     relay::{
         join_token_hash, CreateMailbox, Join, LabelledAppend, LogRead, PostEnvelope, PushPlatform,
-        RegisterPush, RenewInvite, Reseed, Seal, Signed,
+        RegisterPush, RelayRequest, RenewInvite, Reseed, Seal, ServerName, Signed,
     },
     Envelope, Identity, Kind, LogEntry, LogKey, MailboxId,
 };
@@ -37,7 +37,7 @@ async fn call(app: &Router, path: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) 
     (status, body.to_vec())
 }
 
-async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+async fn signed<T: RelayRequest>(
     app: &Router,
     path: &str,
     who: &Identity,
@@ -46,7 +46,10 @@ async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
     call(
         app,
         path,
-        Signed::new(who, payload).unwrap().to_bytes().unwrap(),
+        Signed::new(who, &ServerName::of("localhost"), payload)
+            .unwrap()
+            .to_bytes()
+            .unwrap(),
     )
     .await
     .0

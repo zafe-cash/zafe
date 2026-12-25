@@ -14,8 +14,8 @@ use tower::ServiceExt;
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, AppendResult, CreateMailbox, InboxRead, Join, LabelledAppend,
-        LogRead, PostEnvelope, PushPlatform, RegisterPush, Reseed, ReseedResponse, Seal,
-        SetThreshold, Signed,
+        LogRead, PostEnvelope, PushPlatform, RegisterPush, RelayRequest, Reseed, ReseedResponse,
+        Seal, ServerName, SetThreshold, Signed,
     },
     Envelope, Identity, Kind, LogEntry, LogKey, MailboxId,
 };
@@ -37,7 +37,7 @@ async fn call(app: &Router, path: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) 
     (status, body.to_vec())
 }
 
-async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
+async fn signed<T: RelayRequest>(
     app: &Router,
     path: &str,
     who: &Identity,
@@ -46,7 +46,10 @@ async fn signed<T: serde::Serialize + serde::de::DeserializeOwned>(
     call(
         app,
         path,
-        Signed::new(who, payload).unwrap().to_bytes().unwrap(),
+        Signed::new(who, &ServerName::of("localhost"), payload)
+            .unwrap()
+            .to_bytes()
+            .unwrap(),
     )
     .await
 }
@@ -180,10 +183,14 @@ async fn an_append_does_not_cost_more_on_a_long_log() {
             from = decode_body::<ReseedResponse>(&body).unwrap().len;
         }
         let stale = &entries[0];
-        let body = Signed::new(&ids[0], LabelledAppend::new(VAULT, stale, NOW).unwrap())
-            .unwrap()
-            .to_bytes()
-            .unwrap();
+        let body = Signed::new(
+            &ids[0],
+            &ServerName::of("localhost"),
+            LabelledAppend::new(VAULT, stale, NOW).unwrap(),
+        )
+        .unwrap()
+        .to_bytes()
+        .unwrap();
         let start = Instant::now();
         for _ in 0..50 {
             let (status, _) = call(&app, "/v1/log/append-labelled", body.clone()).await;

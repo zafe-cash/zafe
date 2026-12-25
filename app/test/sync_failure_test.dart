@@ -178,11 +178,16 @@ void main() {
     },
   );
 
-  test('only a fork or a damaged copy offers to follow the relay', () {
+  test('only a fork offers to follow the server, a damaged copy a new one', () {
     for (final k in SyncFailureKind.values) {
       expect(
         SyncFailure(kind: k).canFollowRelay,
-        k == SyncFailureKind.relayForked || k == SyncFailureKind.logCopyInvalid,
+        k == SyncFailureKind.relayForked,
+        reason: '$k',
+      );
+      expect(
+        SyncFailure(kind: k).canReloadHistory,
+        k == SyncFailureKind.logCopyInvalid,
         reason: '$k',
       );
     }

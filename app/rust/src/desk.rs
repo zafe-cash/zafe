@@ -11,7 +11,7 @@ use zafe_core::{
     changes::claimed_names,
     contact::Contact,
     file_key::FileKey,
-    node::VaultMaterial,
+    node::{self, VaultMaterial},
     payments::{self, Desk},
 };
 use zafe_proto::Identity;
@@ -147,6 +147,25 @@ impl Seat {
 
     pub fn joiner_names(&self, change: &[u8; 32]) -> Result<Vec<([u8; 32], String)>, ZafeError> {
         Ok(claimed_names(&self.files, change)?.into_iter().collect())
+    }
+
+    pub fn reload_history(&self) -> Result<(), ZafeError> {
+        let material = &self.material;
+        runtime().block_on(async {
+            let turn = turn(self.key);
+            let _turn = turn.lock().await;
+            forget(&self.key);
+            node::reload_log(
+                &vault_relay(material),
+                &self.me,
+                material.ids(),
+                &material.descriptor,
+                &material.log_key(),
+                system_time(),
+            )
+            .await
+            .map_err(ZafeError::from)
+        })
     }
 
     pub fn contact(&self) -> Result<Option<Contact>, ZafeError> {

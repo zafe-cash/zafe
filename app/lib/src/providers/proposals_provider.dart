@@ -467,6 +467,11 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     return restored;
   }
 
+  Future<void> reloadHistory() async {
+    await rust_relay_log.reloadHistory(source: _vault.source!);
+    await refreshFresh();
+  }
+
   Future<int> followRelay() async {
     final vault = _vault;
     final dropped = await rust_relay_log.followRelay(

@@ -19,6 +19,7 @@ use zcash_protocol::consensus::Parameters;
 
 use crate::{
     file_key::FileKey,
+    log_cache::{LogCache, LogCacheError},
     member_keys::{KeyRecord, PolicyTerms},
     network::ZafeNetwork,
     pq::{PqKeys, PqPublic},
@@ -66,7 +67,7 @@ pub enum NodeError {
     #[error("the relay's member list doesn't match the vault: {0}")]
     RelayMembership(String),
     #[error(transparent)]
-    LogCopy(#[from] crate::log_cache::LogCacheError),
+    LogCopy(LogCacheError),
     #[error(transparent)]
     UnsupportedVersion(#[from] UnsupportedVersion),
     #[error("the vault moved to {url}: move to continue")]
@@ -93,6 +94,15 @@ pub enum NodeError {
 
 fn proto(e: impl core::fmt::Debug) -> NodeError {
     NodeError::Protocol(format!("{e:?}"))
+}
+
+impl From<LogCacheError> for NodeError {
+    fn from(error: LogCacheError) -> Self {
+        match error {
+            LogCacheError::Damaged => NodeError::LogCopyInvalid(error.to_string()),
+            error => NodeError::LogCopy(error),
+        }
+    }
 }
 
 impl From<DecodeError> for NodeError {
@@ -1049,6 +1059,26 @@ pub(crate) fn keep_copy(relay: &RelayClient, chain: &Chain) {
     }
 }
 
+fn readable_part(
+    cache: &LogCache,
+    vault_id: MailboxId,
+    key: &LogKey,
+) -> Result<Option<(Chain, VaultState)>, NodeError> {
+    let left = cache.remains(&vault_id)?.entries;
+    let Some((first, rest)) = left.split_first() else {
+        return Ok(None);
+    };
+    let Ok((mut chain, mut state)) = start_chain(first, vault_id, key) else {
+        return Ok(None);
+    };
+    for entry in rest {
+        if extend_chain(&mut chain, &mut state, [entry.clone()], key).is_err() {
+            break;
+        }
+    }
+    Ok(Some((chain, state)))
+}
+
 fn start_chain(
     first: &LogEntry,
     vault_id: MailboxId,
@@ -1094,7 +1124,7 @@ fn load_copy(
 }
 
 fn copy_in(
-    cache: &crate::log_cache::LogCache,
+    cache: &LogCache,
     vault_id: MailboxId,
     key: &LogKey,
 ) -> Result<Option<(Chain, VaultState)>, NodeError> {
@@ -1118,7 +1148,11 @@ pub(crate) fn log_from_copy(
     let Some(cache) = relay.log_cache() else {
         return Ok(None);
     };
-    copy_in(cache, material.descriptor.vault_id, &material.log_key())
+    let (vault, key) = (material.descriptor.vault_id, material.log_key());
+    match copy_in(cache, vault, &key) {
+        Err(NodeError::LogCopyInvalid(_)) => readable_part(cache, vault, &key),
+        copy => copy,
+    }
 }
 
 pub(crate) fn state_in_copy(
@@ -1149,7 +1183,7 @@ pub fn state_from_copy(
 }
 
 pub fn install_log_copy(
-    cache: &crate::log_cache::LogCache,
+    cache: &LogCache,
     material: &VaultMaterial,
     entries: &[Vec<u8>],
 ) -> Result<u64, NodeError> {
@@ -1158,7 +1192,7 @@ pub fn install_log_copy(
         .map(|b| LogEntry::from_bytes(b).map_err(proto))
         .collect::<Result<Vec<_>, _>>()?;
     let Some((first, rest)) = parsed.split_first() else {
-        return Ok(cache.read(&material.descriptor.vault_id)?.len() as u64);
+        return Ok(cache.remains(&material.descriptor.vault_id)?.entries.len() as u64);
     };
     let key = material.log_key();
     let (mut chain, mut state) = start_chain(first, material.descriptor.vault_id, &key)?;
@@ -1168,8 +1202,13 @@ pub fn install_log_copy(
             "the log copy belongs to another vault".into(),
         ));
     }
-    cache.write(&material.descriptor.vault_id, chain.entries())?;
-    Ok(cache.read(&material.descriptor.vault_id)?.len() as u64)
+    match cache.write(&material.descriptor.vault_id, chain.entries()) {
+        Err(LogCacheError::Damaged) => {
+            cache.mend(&material.descriptor.vault_id, chain.entries())?
+        }
+        written => drop(written?),
+    }
+    Ok(cache.remains(&material.descriptor.vault_id)?.entries.len() as u64)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1407,7 +1446,7 @@ pub async fn follow_relay(
                 "this device has no copy to discard".into(),
             ))
         }
-        Err(NodeError::LogCopyInvalid(_)) => cache.read(&ids.vault)?,
+        Err(NodeError::LogCopyInvalid(_)) => cache.remains(&ids.vault)?.entries,
         Err(e) => return Err(e),
     };
     let bare = relay.clone().with_log_cache(None);
@@ -1423,6 +1462,47 @@ pub async fn follow_relay(
         dropped: ours.len() as u64 - common,
         entries: theirs.len(),
     })
+}
+
+pub async fn reload_log(
+    relay: &RelayClient,
+    me: &Identity,
+    ids: VaultIds,
+    descriptor: &VaultDescriptor,
+    key: &LogKey,
+    now_secs: u64,
+) -> Result<(), NodeError> {
+    let Some(cache) = relay.log_cache() else {
+        return Ok(());
+    };
+    match load_copy(relay, ids.vault, key) {
+        Err(NodeError::LogCopyInvalid(_)) => {}
+        copy => return copy.map(drop),
+    }
+    let bare = relay.clone().with_log_cache(None);
+    let (mut log, mut state) = Box::pin(load_log(&bare, me, ids, key)).await?;
+    if state.descriptor != *descriptor {
+        return Err(NodeError::Protocol(
+            "the vault log belongs to another vault".into(),
+        ));
+    }
+    Box::pin(check_relay_membership(&bare, me, ids.label, &state)).await?;
+    let vouched = crate::contact::vouched_for(&bare, me, ids, &state, now_secs).await?;
+    if vouched.iter().any(|anchor| anchor.check(&log).is_err()) {
+        (log, state) = Box::pin(load_log(&bare, me, ids, key)).await?;
+        Box::pin(check_relay_membership(&bare, me, ids.label, &state)).await?;
+    }
+    let left = readable_part(cache, ids.vault, key)?.map(|(chain, _)| LogAnchor::of(&chain));
+    let last_seen = cache.remains(&ids.vault)?.last_seen.map(|seen| LogAnchor {
+        vault_id: ids.vault,
+        len: seen.len,
+        head: seen.head,
+    });
+    for anchor in left.iter().chain(&last_seen).chain(&vouched) {
+        anchor.check(&log)?;
+    }
+    cache.replace(&ids.vault, log.entries())?;
+    Ok(())
 }
 
 pub async fn load_log(
