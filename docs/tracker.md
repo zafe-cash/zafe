@@ -38,7 +38,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       them; the chain's history is read in ranges and the old copy serves meanwhile.
       [log-records.md](log-records.md); tests in `tests/log_records/`.
 - [ ] Screens for round 8: say when the history is behind (`ChainView::read_to` below `server_height`), and
-      show progress while a new phone reads a large one.
+      show progress while a new phone reads a large one (`ChainError::StillReading`), and say when a
+      full check doesn't finish (`ChainView::unchecked`), with another server as the way out. `Overview` and
+      the bridge don't carry these yet, so nobody is told today.
 - [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
       can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
