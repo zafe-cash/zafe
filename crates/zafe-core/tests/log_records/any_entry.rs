@@ -19,6 +19,7 @@ const LIAR: usize = 0;
 const HONEST: [usize; 2] = [1, 2];
 const LIMIT: u64 = 10 * ZEC;
 const TIPS_GUESSED: u32 = 3;
+const BLOCKS_UNTIL_DEEP: u32 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Story {
@@ -594,6 +595,16 @@ async fn removes_the_liar(world: &mut World, lies: &mut Lies, model: &mut Model,
     lies.some(world, 1).await;
     for who in HONEST {
         world.members[who].sync().await;
+    }
+    world.chain.mine(1);
+    let is_lapsed = world.members[proposer].change(change).await == ChangeStatus::Lapsed;
+    if is_signable && is_lapsed {
+        world.chain.mine(BLOCKS_UNTIL_DEEP);
+        for who in HONEST {
+            if let Err(error) = world.members[who].approve_change(change).await {
+                model.refused.push(error.to_string());
+            }
+        }
     }
     let status = world.members[proposer].change(change).await;
     if let ChangeStatus::Approved {

@@ -159,6 +159,9 @@ It doesn't put an entry between an honest phone's reading of the log and its wri
 taking back is tested on its own
 (`a_copy_of_someones_payment_cant_be_logged_and_taken_back_against_them`).
 
+One case needs a second approval. When too few old members stay, a cancel that phones can sign makes the
+whole move lapse (member-changes.md); the test then requires that approving again completes the change.
+
 Every test has fixed seeds. For more of them:
 
 ```bash
