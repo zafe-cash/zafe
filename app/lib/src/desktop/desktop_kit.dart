@@ -788,9 +788,10 @@ class DeskWordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
+    final text = MediaQuery.textScalerOf(context);
     return Container(
-      width: 180,
-      padding: const EdgeInsets.symmetric(vertical: 22),
+      width: text.scale(180),
+      padding: EdgeInsets.symmetric(vertical: text.scale(22)),
       decoration: BoxDecoration(
         color: d.surface,
         borderRadius: BorderRadius.circular(20),
@@ -801,14 +802,17 @@ class DeskWordCard extends StatelessWidget {
         children: [
           Positioned(
             left: 14,
-            top: -12,
+            top: -text.scale(12),
             child: Text(
               '$index',
               style: DesktopType.body.copyWith(color: d.muted),
             ),
           ),
           Center(
-            child: Text(word, style: DesktopType.word.copyWith(color: d.ink)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(word, style: DesktopType.word.copyWith(color: d.ink)),
+            ),
           ),
         ],
       ),

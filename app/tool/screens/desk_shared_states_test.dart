@@ -17,6 +17,8 @@ const _path = '/signers/change/c1';
 const _newPhone = '/signers/change?leave=$ravi&join=1&phone=1';
 
 Future<void> _press(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label).last);
+  await tester.pump();
   await tester.tap(find.text(label).last);
   await tester.pump(const Duration(seconds: 1));
   await tester.pump(const Duration(seconds: 1));

@@ -10,6 +10,7 @@ import 'support/desk_change.dart';
 import 'support/desk_states.dart';
 import 'support/desktop.dart';
 import 'support/fakes.dart';
+import 'support/fonts.dart';
 import 'support/payments.dart';
 import 'support/setup.dart';
 
@@ -29,7 +30,8 @@ void desk(String what, Future<void> Function(WidgetTester tester) body) =>
 String _where(GoRouter router) => router.state.uri.toString();
 
 void main() {
-  setUpAll(() {
+  setUpAll(() async {
+    await loadAppFonts();
     mockBridge();
     emptyPreferences();
   });
@@ -134,5 +136,26 @@ void main() {
     for (final start in ['a3f09c', '5e17b2', 'c84d1e']) {
       expect(find.textContaining(start), findsOneWidget);
     }
+  });
+
+  desk('at twice the text size a safety word never breaks in two', (
+    tester,
+  ) async {
+    const words = 'regular fancy about business';
+    await pumpDesk(
+      tester,
+      overrides: deskWith(
+        vault: SetupState(
+          setupProgress(members: members3, sealed: true, words: words),
+        ),
+      ),
+      path: '/setup',
+      textScale: 2,
+    );
+    final heights = {
+      for (final word in words.split(' '))
+        word: tester.getSize(find.text(word)).height,
+    };
+    expect(heights.values.toSet(), hasLength(1), reason: '$heights');
   });
 }

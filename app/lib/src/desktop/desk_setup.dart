@@ -560,12 +560,13 @@ class _StepDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
+    final dot = MediaQuery.textScalerOf(context).scale(22);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 22,
-          height: 22,
+          width: dot,
+          height: dot,
           decoration: BoxDecoration(
             color: done ? d.primary.bg : d.surface,
             shape: BoxShape.circle,
