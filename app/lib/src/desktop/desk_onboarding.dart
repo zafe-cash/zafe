@@ -31,29 +31,6 @@ class DeskSplit extends StatelessWidget {
   final bool showBack;
   final bool muted;
 
-  static const _grey = <double>[
-    0.3307,
-    0.6079,
-    0.0614,
-    0,
-    0,
-    0.1807,
-    0.7579,
-    0.0614,
-    0,
-    0,
-    0.1807,
-    0.6079,
-    0.2114,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0.8,
-    0,
-  ];
-
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
@@ -90,12 +67,7 @@ class DeskSplit extends StatelessWidget {
                   bottom: 0,
                   width: artWidth,
                   child: ExcludeSemantics(
-                    child: muted
-                        ? ColorFiltered(
-                            colorFilter: const ColorFilter.matrix(_grey),
-                            child: picture,
-                          )
-                        : picture,
+                    child: muted ? DeskMutedArt(child: picture) : picture,
                   ),
                 ),
                 Positioned.fill(
@@ -162,6 +134,39 @@ class DeskSplit extends StatelessWidget {
       ),
     );
   }
+}
+
+class DeskMutedArt extends StatelessWidget {
+  const DeskMutedArt({super.key, required this.child});
+
+  final Widget child;
+
+  static const _grey = <double>[
+    0.3307,
+    0.6079,
+    0.0614,
+    0,
+    0,
+    0.1807,
+    0.7579,
+    0.0614,
+    0,
+    0,
+    0.1807,
+    0.6079,
+    0.2114,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.8,
+    0,
+  ];
+
+  @override
+  Widget build(BuildContext context) =>
+      ColorFiltered(colorFilter: const ColorFilter.matrix(_grey), child: child);
 }
 
 class DeskHeading extends StatelessWidget {
@@ -557,7 +562,9 @@ class DeskSteps extends StatelessWidget {
     final d = context.desk;
     final dot = MediaQuery.textScalerOf(context).scale(22);
     return Semantics(
-      label: 'Step ${current + 1} of ${steps.length}: ${steps[current]}',
+      label: current < steps.length
+          ? 'Step ${current + 1} of ${steps.length}: ${steps[current]}'
+          : 'All ${steps.length} steps done',
       child: ExcludeSemantics(
         child: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,

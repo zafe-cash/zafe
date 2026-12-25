@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_theme.dart';
-import 'desk_onboarding.dart' show DeskRasterArt;
+import 'desk_onboarding.dart' show DeskMutedArt, DeskRasterArt;
 import 'desktop_kit.dart';
 
 const kDeskColumn = 580.0;
@@ -149,72 +149,98 @@ class DeskArtScene extends StatelessWidget {
     super.key,
     required this.art,
     required this.child,
-    this.artSize = const Size(1080, 560),
-    this.artShare = 0.5,
     this.alignment = Alignment.center,
     this.maxWidth = 720,
+    this.muted = false,
   });
+
+  static const _overlap = 30.0;
 
   final String art;
   final Widget child;
-  final Size artSize;
-  final double artShare;
   final Alignment alignment;
   final double maxWidth;
+  final bool muted;
 
   @override
   Widget build(BuildContext context) {
+    final d = context.desk;
     final dark = context.appTheme == AppThemeData.dark;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final picture = DeskRasterArt(
+      asset: 'assets/illustrations/${art}_${dark ? 'dark' : 'light'}.svg',
+      size: const Size(1080, 560),
+      alignment: alignment,
+    );
     return LayoutBuilder(
       builder: (context, box) {
-        final artHeight = box.maxHeight * artShare;
-        return Stack(
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: artHeight,
-              child: ExcludeSemantics(
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (rect) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [0, 0.6, 1],
-                    colors: [
-                      Color(0xFF000000),
-                      Color(0xFF000000),
-                      Color(0x00000000),
-                    ],
-                  ).createShader(rect),
-                  child: DeskRasterArt(
-                    asset:
-                        'assets/illustrations/${art}_${dark ? 'dark' : 'light'}.svg',
-                    size: artSize,
-                    alignment: alignment,
+        final artHeight =
+            box.maxHeight *
+            (large
+                ? 0.3
+                : deskIsShort(context)
+                ? 0.36
+                : 0.46);
+        return SingleChildScrollView(
+          primary: true,
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: artHeight,
+                child: ExcludeSemantics(
+                  child: ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (rect) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0, 0.58, 1],
+                      colors: [
+                        Color(0xFF000000),
+                        Color(0xFF000000),
+                        Color(0x00000000),
+                      ],
+                    ).createShader(rect),
+                    child: muted ? DeskMutedArt(child: picture) : picture,
                   ),
                 ),
               ),
-            ),
-            Positioned.fill(
-              child: SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: box.maxHeight),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(40, artHeight, 40, 28),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: maxWidth),
-                        child: child,
+              Positioned(
+                left: 0,
+                top: 0,
+                width: 260,
+                height: 96,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(-0.6, -0.6),
+                        radius: 1.5,
+                        stops: const [0, 0.45, 1],
+                        colors: [
+                          d.window.withValues(alpha: 0.94),
+                          d.window.withValues(alpha: 0.8),
+                          d.window.withValues(alpha: 0),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+              Padding(
+                padding: EdgeInsets.fromLTRB(40, artHeight - _overlap, 40, 32),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxWidth),
+                    child: child,
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
