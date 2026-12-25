@@ -131,27 +131,28 @@ void main() {
     expect(calls, ['unlock']);
   });
 
-  testWidgets('a cancel that fails says so and Try again skips the dialog', (
-    tester,
-  ) async {
-    final calls = await _open(
-      tester,
-      _waiting,
-      failCancel: StateError('offline'),
-    );
-    await tester.tap(find.text('Cancel for everyone'));
-    await settleTaps(tester);
-    await tester.tap(find.text('Cancel for everyone').last);
-    await settleTaps(tester);
-    await tester.pump(const Duration(seconds: 4));
-    expect(shownText(tester), contains('The cancel wasn\'t sent'));
-    expect(find.text('Try again'), findsOneWidget);
-    calls.clear();
-    await tester.tap(find.text('Try again'));
-    await settleTaps(tester);
-    expect(find.text('Cancel this payment?'), findsNothing);
-    expect(calls, ['unlock', 'cancel a1']);
-  });
+  testWidgets(
+    'a cancel that fails says so first and sending it again skips the dialog',
+    (tester) async {
+      final calls = await _open(
+        tester,
+        _waiting,
+        failCancel: StateError('offline'),
+      );
+      await tester.tap(find.text('Cancel for everyone'));
+      await settleTaps(tester);
+      await tester.tap(find.text('Cancel for everyone').last);
+      await settleTaps(tester);
+      await tester.pump(const Duration(seconds: 4));
+      expect(shownText(tester), contains('The cancel wasn\'t sent'));
+      expect(find.text('Send the cancel again'), findsOneWidget);
+      calls.clear();
+      await tester.tap(find.text('Send the cancel again'));
+      await settleTaps(tester);
+      expect(find.text('Cancel this payment?'), findsNothing);
+      expect(calls, ['unlock', 'cancel a1']);
+    },
+  );
 
   testWidgets('a request within the limit: Approve and send, once', (
     tester,

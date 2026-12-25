@@ -19,16 +19,8 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/unapproved_spends_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
-import '../payments/payment_page_model.dart' show joinAnd;
 import '../payments/payment_widgets.dart';
-
-const kUnapprovedTitle = 'Money left without approval';
-
-String askOthersNow(List<String> others) => others.isEmpty
-    ? 'No signer approved this in Zafe.'
-    : others.length > 3
-    ? 'Ask the other signers now.'
-    : 'Ask ${joinAnd(others)} now.';
+import '../payments/unapproved_words.dart';
 
 String unapprovedWhen(
   rust.UnapprovedSpendDetail spend, {
@@ -50,15 +42,6 @@ rust.ProposalInfo? paymentLostTo(
   }
   return null;
 }
-
-String unapprovedSummary({required String amount, required String when}) =>
-    amount.isEmpty
-    ? when.isEmpty
-          ? ''
-          : 'It left $when.'
-    : when.isEmpty
-    ? '$amount left.'
-    : '$amount left $when.';
 
 String _when(WidgetRef ref, rust.UnapprovedSpendDetail spend) =>
     unapprovedWhen(spend, clock: ref.watch(chainClockProvider));

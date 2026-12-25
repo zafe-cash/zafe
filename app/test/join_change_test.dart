@@ -167,7 +167,7 @@ void main() {
         ],
       );
       await settleTaps(tester);
-      expect(shownText(tester), contains('says this change is over'));
+      expect(shownText(tester), contains('A signer says the change is over.'));
       expect(find.text('They match'), findsOneWidget);
       expect(find.text('Leave'), findsOneWidget);
       await _close(tester);

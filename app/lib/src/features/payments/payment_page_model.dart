@@ -1,11 +1,15 @@
 import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
+import '../../core/formatting/joined.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/vault.dart' show SpendingPolicy;
 import '../../rust/api/vault_ops.dart' as rust;
+import 'unapproved_words.dart';
+
+export '../../core/formatting/joined.dart';
 
 enum PageAct {
   approve,
@@ -38,7 +42,7 @@ class PageButton {
     PageAct.approve => 'Approve',
     PageAct.approveInstead => 'Approve instead',
     PageAct.cancel => 'Cancel payment',
-    PageAct.retryCancel => 'Try again',
+    PageAct.retryCancel => 'Send the cancel again',
     PageAct.takeBack => 'Take back',
     PageAct.proposeAgain => 'Propose again',
     PageAct.tellThem => 'Tell them',
@@ -60,7 +64,18 @@ class PageButton {
 }
 
 class PageAlert {
-  const PageAlert(this.title, this.body, {this.opens});
+  const PageAlert(
+    this.title,
+    this.body, {
+    this.opens,
+    this.isFirst = false,
+    this.isUrgent = false,
+  });
+
+  const PageAlert.cancelNotSent(String body)
+    : this(kCancelNotSent, body, isFirst: true);
+  final bool isFirst;
+  final bool isUrgent;
   final String title;
   final String body;
   final String? opens;
@@ -114,6 +129,7 @@ class PaymentPageModel {
 String cancelLabel(rust.ProposalInfo p) =>
     p.oneMemberCancels ? 'Cancel for everyone' : 'Ask to cancel';
 
+const kCancelNotSent = 'The cancel wasn\'t sent';
 const kReplacesNote = 'Proposing again replaces this one.';
 const kAgainAfterCancel =
     'You can propose it again once the cancel confirms, usually within a minute or two.';
@@ -123,18 +139,6 @@ bool paymentWaits(rust.ProposalInfo p) => p.sendsAtHeight != null;
 
 String zecText(BigInt zat) =>
     '${ZecAmount.fromZatoshi(zat).activity.amountText} $kZcashDefaultCurrencyTicker';
-
-String joinOr(List<String> names) => names.isEmpty
-    ? ''
-    : names.length == 1
-    ? names.single
-    : '${names.sublist(0, names.length - 1).join(', ')} or ${names.last}';
-
-String joinAnd(List<String> names) => names.isEmpty
-    ? ''
-    : names.length == 1
-    ? names.single
-    : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 
 String nameSome(List<String> names) =>
     names.length > 3 ? 'another signer' : joinOr(names);
@@ -156,7 +160,10 @@ class PaymentPageInput {
     this.hideAmounts = false,
     this.earlier,
     this.isServerDown = false,
+    this.unapproved,
   });
+
+  final rust.UnapprovedSpendDetail? unapproved;
 
   final bool isServerDown;
 
@@ -367,7 +374,7 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
   };
   final failed = input.cancelFailed;
   if (failed != null && model.alert == null) {
-    return model.copyWith(alert: PageAlert('The cancel wasn\'t sent', failed));
+    return model.copyWith(alert: PageAlert.cancelNotSent(failed));
   }
   if (cancel == null || !live || model.alert != null) return model;
   return model.copyWith(
@@ -521,8 +528,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         ring: _waitShare(input) ?? 0,
         alert: failed == null
             ? null
-            : PageAlert(
-                'The cancel wasn\'t sent',
+            : PageAlert.cancelNotSent(
                 day.isEmpty ? failed : '$failed It still goes out $day.',
               ),
         buttons: [
@@ -569,9 +575,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
             'The other signers see the cancel once the server is back.',
         ].join(' '),
         icon: AppIcons.renew,
-        alert: failed == null
-            ? null
-            : PageAlert('The cancel wasn\'t sent', failed),
+        alert: failed == null ? null : PageAlert.cancelNotSent(failed),
         note: p.isMine && failed == null ? kAgainAfterCancel : null,
         buttons: [
           if (failed != null)
@@ -614,8 +618,14 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
           icon: AppIcons.cross,
           struck: true,
           alert: PageAlert(
-            'The ${input.amount(p.holdsZat > BigInt.zero ? p.holdsZat : p.totalZat)} this payment held was spent outside Zafe',
-            [if (when.isNotEmpty) '$when.', _ask(input, now: true)].join(' '),
+            kUnapprovedTitle,
+            [
+              _leftInstead(input, when),
+              askOthersNow(input.others(input.members)),
+            ].join(' '),
+            opens: input.unapproved?.txid,
+            isFirst: true,
+            isUrgent: true,
           ),
         );
       }
@@ -671,6 +681,14 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
             : null,
       );
   }
+}
+
+String _leftInstead(PaymentPageInput input, String when) {
+  final left = input.unapproved?.leftZat ?? BigInt.zero;
+  final what = left > BigInt.zero && !input.hideAmounts
+      ? input.amount(left)
+      : 'Money';
+  return '$what left${when.isEmpty ? '' : ' $when'}, so this payment can\'t go out.';
 }
 
 String _ask(PaymentPageInput input, {required bool now}) {

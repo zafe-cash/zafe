@@ -4,7 +4,7 @@ import '../signers/change_model.dart';
 import '../signers/change_screens.dart'
     show ChangeWatch, LeftCard, MovedCard, SwitchedCard, changeInputOf;
 import '../signers/join_change_screen.dart'
-    show JoinBackupCard, JoinWaitingStrip, notASignerYet;
+    show JoinBackupCard, JoinWaitingCard, notASignerYet;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -255,6 +255,7 @@ class HomeView extends ConsumerWidget {
     );
     final trouble = ref.watch(clockTroubleProvider);
     final hidden = ref.watch(hiddenActivityProvider);
+    final notYet = notASignerYet(ref);
     final tor = ref.watch(torProvider);
     final torLabel = tor.homeLabel;
     final failing =
@@ -277,7 +278,7 @@ class HomeView extends ConsumerWidget {
     } else if (clock != null && clock.behind) {
       syncLabel = 'Server behind';
     } else if (vault.balance != null) {
-      syncLabel = 'Synced';
+      syncLabel = notYet ? 'Connected' : 'Synced';
     } else {
       syncLabel = 'Connecting...';
     }
@@ -346,6 +347,8 @@ class HomeView extends ConsumerWidget {
                       const UnapprovedAlert(),
                       if (left case final change?)
                         LeftCard(change: change)
+                      else if (notYet)
+                        const JoinWaitingCard()
                       else ...[
                         if (moved case final change?) ...[
                           MovedCard(change: change),
@@ -380,9 +383,7 @@ class HomeView extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: AppSpacing.s),
-                        if (notASignerYet(ref))
-                          const SizedBox.shrink()
-                        else if (vault.balance?.totalZat == BigInt.zero &&
+                        if (vault.balance?.totalZat == BigInt.zero &&
                             held == null)
                           AppButton(
                             expand: true,
@@ -454,7 +455,6 @@ class HomeView extends ConsumerWidget {
                       const ChangeWatch(),
                       const SwitchedCard(),
                       const JoinBackupCard(),
-                      const JoinWaitingStrip(),
                       if (held case final change? when !over) ...[
                         AppTappable(
                           onTap: () =>
@@ -583,17 +583,19 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      _Payments(
-                        proposals: proposals,
-                        received: ref.watch(receivedProvider),
-                        hideAmounts: hide,
-                        clock: clock,
-                        policy: policy,
-                        funded: funded,
-                        changes: changes.changes,
-                        quiet: held != null || notASignerYet(ref),
-                        past: ref.watch(pastChangesProvider).value ?? const [],
-                      ),
+                      if (!notYet)
+                        _Payments(
+                          proposals: proposals,
+                          received: ref.watch(receivedProvider),
+                          hideAmounts: hide,
+                          clock: clock,
+                          policy: policy,
+                          funded: funded,
+                          changes: changes.changes,
+                          quiet: held != null,
+                          past:
+                              ref.watch(pastChangesProvider).value ?? const [],
+                        ),
                     ],
                   ),
                 ),

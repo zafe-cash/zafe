@@ -81,10 +81,14 @@ SeatStep seatStep(WidgetRef ref) {
   };
 }
 
+const kNotASigner = 'You\'re not a signer';
+const kNotASignerYet = 'You\'re not a signer yet';
+
 bool notASignerYet(WidgetRef ref) => seatStep(ref) != SeatStep.signer;
 
-String saysOver(List<String> keys) =>
-    '${keys.map(shortKey).join(', ')} ${keys.length == 1 ? 'says' : 'say'} this change is over';
+String saysOver(List<String> keys) => keys.length == 1
+    ? 'A signer says the change is over.'
+    : '${keys.length} signers say the change is over.';
 
 class NotASignerYet extends ConsumerWidget {
   const NotASignerYet({super.key, required this.title, required this.body});
@@ -122,12 +126,12 @@ class NotASignerYet extends ConsumerWidget {
           )
         else if (over.isNotEmpty)
           InfoStrip(
-            saysOver(over),
-            body: 'You are not a signer. Ask the signer who invited you.',
+            kNotASigner,
+            body: '${saysOver(over)} Check with the person who invited you.',
             icon: AppIcons.warningCircle,
           )
         else
-          InfoStrip('Not a signer yet', body: body, icon: AppIcons.users),
+          InfoStrip(kNotASignerYet, body: body, icon: AppIcons.users),
       ],
     );
   }
@@ -535,14 +539,14 @@ class _PeerWords extends StatelessWidget {
   }
 }
 
-class JoinWaitingStrip extends ConsumerStatefulWidget {
-  const JoinWaitingStrip({super.key});
+class JoinWaitingCard extends ConsumerStatefulWidget {
+  const JoinWaitingCard({super.key});
 
   @override
-  ConsumerState<JoinWaitingStrip> createState() => _JoinWaitingStripState();
+  ConsumerState<JoinWaitingCard> createState() => _JoinWaitingCardState();
 }
 
-class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
+class _JoinWaitingCardState extends ConsumerState<JoinWaitingCard> {
   Timer? _poll;
 
   @override
@@ -579,40 +583,69 @@ class _JoinWaitingStripState extends ConsumerState<JoinWaitingStrip> {
   @override
   Widget build(BuildContext context) {
     final seat = seatStep(ref);
-    if (seat == SeatStep.signer || seat == SeatStep.checking) {
-      return const SizedBox.shrink();
-    }
-    if (seat == SeatStep.unknown) {
-      return const Padding(
-        padding: EdgeInsets.only(bottom: AppSpacing.md),
-        child: InfoStrip(
-          kSeatUnknown,
-          body: 'Zafe tries again by itself.',
-          icon: AppIcons.warningCircle,
-        ),
-      );
-    }
     final over = ref.watch(seatProvider).value?.over ?? const <String>[];
-    if (over.isNotEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.md),
-        child: InfoStrip(
-          saysOver(over),
-          body:
-              'You are not a signer. Ask the signer who invited you before removing this vault.',
-          icon: AppIcons.warningCircle,
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppTappable(
-        onTap: () => context.push('/join-words'),
-        child: const InfoStrip(
-          'The change of signers isn\'t done yet',
-          body: 'Signers may still ask for your safety words.',
-          icon: AppIcons.users,
-        ),
+    return switch (seat) {
+      SeatStep.signer => const SizedBox.shrink(),
+      SeatStep.checking => const _SeatCard(kNotASignerYet),
+      SeatStep.unknown => const _SeatCard(
+        kSeatUnknown,
+        body: 'Zafe tries again by itself.',
+      ),
+      SeatStep.notYet when over.isNotEmpty => _SeatCard(
+        kNotASigner,
+        body:
+            '${saysOver(over)} Check with the person who invited you before removing this vault.',
+      ),
+      SeatStep.notYet => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _SeatCard(
+            kNotASignerYet,
+            body:
+                'The balance shows here once the others approve and the money moves.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppTappable(
+            onTap: () => context.push('/join-words'),
+            child: const InfoStrip(
+              'Signers may still ask for your safety words',
+              icon: AppIcons.users,
+            ),
+          ),
+        ],
+      ),
+    };
+  }
+}
+
+class _SeatCard extends StatelessWidget {
+  const _SeatCard(this.title, {this.body});
+  final String title;
+  final String? body;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = context.colors.vaultCard;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: card.background,
+        borderRadius: BorderRadius.circular(AppRadii.large),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: AppTypography.heading.copyWith(color: card.text)),
+          if (body case final text?) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              text,
+              style: AppTypography.bodyMedium.copyWith(
+                color: card.textSecondary,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

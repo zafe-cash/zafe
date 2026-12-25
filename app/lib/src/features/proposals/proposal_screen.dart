@@ -30,6 +30,7 @@ import '../../core/formatting/member_label.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../providers/policy_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
+import '../../providers/unapproved_spends_provider.dart';
 import '../payments/payment_page.dart';
 import '../payments/payment_page_model.dart';
 import '../payments/payment_widgets.dart';
@@ -271,6 +272,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       replacesOld: quote?.replaces.contains(p.id),
       cancelFirst: quote?.cancelFirst,
       earlier: proposals.earlierPayments,
+      unapproved: isDesktopPlatform
+          ? null
+          : ref
+                .watch(unapprovedSpendsProvider)
+                .where((s) => s.txid == p.spender?.id)
+                .firstOrNull,
       isServerDown:
           !isDesktopPlatform &&
           proposals.error != null &&
@@ -364,6 +371,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           ],
         ),
         children: [
+          if (_cancelFailed case final failed?) ...[
+            AlertCard(kCancelNotSent, body: failed),
+            const SizedBox(height: AppSpacing.s),
+          ],
           PaymentRequestBody(input: input(), model: model),
           if (large) ...[
             if (note != null) ...[const SizedBox(height: AppSpacing.s), note],
@@ -371,10 +382,6 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               const SizedBox(height: AppSpacing.s),
               cancel,
             ],
-          ],
-          if (_cancelFailed case final failed?) ...[
-            const SizedBox(height: AppSpacing.s),
-            AlertCard('The cancel wasn\'t sent', body: failed),
           ],
         ],
       );
@@ -395,6 +402,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         title: sending ? 'Sending...' : model.title,
         showBack: !sending,
         commits: asks,
+        pinAtLargeText: _cancelFailed != null,
         bottom: actions.isEmpty
             ? null
             : Column(
@@ -410,6 +418,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             asks: asks,
             onAlert: model.alert?.opens == null
                 ? null
+                : model.alert!.isUrgent
+                ? () => context.push('/unapproved')
                 : () => openProposal(context, model.alert!.opens!),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -462,6 +472,27 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
 
   bool _cancelling = false;
 
+  void _showCancelFailed(String? why) {
+    setState(() => _cancelFailed = why);
+    if (why == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final scroll = PrimaryScrollController.maybeOf(context);
+      if (scroll == null || !scroll.hasClients) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        scroll.jumpTo(0);
+      } else {
+        unawaited(
+          scroll.animateTo(
+            0,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeInOutCubic,
+          ),
+        );
+      }
+    });
+  }
+
   Future<bool> _cancelPayment(String action) async {
     if (_cancelling) return false;
     _cancelling = true;
@@ -479,10 +510,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           .read(proposalsProvider.notifier)
           .cancelPayment(widget.id);
       if (!mounted) return false;
-      setState(
-        () => _cancelFailed = result.refused == null
-            ? null
-            : 'The network refused it.',
+      _showCancelFailed(
+        result.refused == null ? null : 'The network refused it.',
       );
       if (result.refused == null) {
         unawaited(HapticFeedback.lightImpact());
@@ -494,11 +523,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       return result.refused == null;
     } catch (e) {
       if (mounted) {
-        setState(
-          () => _cancelFailed = zafeErrorMessage(
-            e,
-            fallback: 'Couldn\'t reach the server.',
-          ),
+        _showCancelFailed(
+          zafeErrorMessage(e, fallback: 'Couldn\'t reach the server.'),
         );
       }
       return false;

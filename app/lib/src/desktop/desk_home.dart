@@ -40,6 +40,7 @@ import 'desktop_dialog.dart' show showDeskConfirm;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
+import '../features/payments/unapproved_words.dart';
 
 class DeskHome extends ConsumerWidget {
   const DeskHome({super.key});
@@ -669,7 +670,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final cards = <Widget>[
       if (unapproved.isNotEmpty)
         DeskAsk(
-          who: 'Money left without approval',
+          who: kUnapprovedTitle,
           memo: kUnapprovedSpendText,
           action: 'See activity',
           onAction: () => context.go('/activity'),
@@ -767,7 +768,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
     final asks = <Widget>[
       if (unapproved.isNotEmpty)
         DeskAsk(
-          who: 'Money left without approval',
+          who: kUnapprovedTitle,
           memo: kUnapprovedSpendText,
           action: 'See activity',
           onAction: () => context.go('/activity'),

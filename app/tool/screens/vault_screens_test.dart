@@ -445,7 +445,7 @@ List<_Case> _cases() => [
     '/proposal/w',
     held: 100,
     items: [_waiting],
-    after: (t) => _tap(t, 'Cancel payment'),
+    after: (t) => _tap(t, 'Cancel for everyone'),
   ),
   _Case(
     'pay-cancel-failed',
@@ -454,9 +454,9 @@ List<_Case> _cases() => [
     items: [_waiting],
     failCancel: StateError('offline'),
     after: (t) async {
-      await _tap(t, 'Cancel payment');
+      await _tap(t, 'Cancel for everyone');
       await settleTaps(t);
-      await _tap(t, 'Cancel payment');
+      await _tap(t, 'Cancel for everyone');
       await settleTaps(t);
       await t.pump(const Duration(seconds: 5));
     },
@@ -585,6 +585,7 @@ List<_Case> _cases() => [
   _Case(
     'pay-money-gone',
     '/proposal/a',
+    unapproved: [spent('x', left: 100.0001)],
     items: [
       pay(
         'a',

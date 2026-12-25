@@ -126,6 +126,15 @@ class PaymentPageBody extends ConsumerWidget {
         ),
       if (txid != null) TxIdRow(txid: txid),
     ];
+    final alert = switch (model.alert) {
+      null => null,
+      final a => AlertCard(
+        a.title,
+        body: a.body.isEmpty ? null : a.body,
+        urgent: a.isUrgent,
+        onTap: a.opens == null ? null : onAlert,
+      ),
+    };
     final next = NextLine(
       model.nextTitle,
       body: model.nextBody,
@@ -136,6 +145,10 @@ class PaymentPageBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (alert != null && model.alert!.isFirst) ...[
+          alert,
+          const SizedBox(height: AppSpacing.s),
+        ],
         if (payment == null) ...[
           const SweepCard(),
           const SizedBox(height: AppSpacing.s),
@@ -174,13 +187,9 @@ class PaymentPageBody extends ConsumerWidget {
               ),
             ),
           ),
-        if (model.alert case final alert?) ...[
+        if (alert != null && !model.alert!.isFirst) ...[
           const SizedBox(height: AppSpacing.s),
-          AlertCard(
-            alert.title,
-            body: alert.body.isEmpty ? null : alert.body,
-            onTap: alert.opens == null ? null : onAlert,
-          ),
+          alert,
         ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),

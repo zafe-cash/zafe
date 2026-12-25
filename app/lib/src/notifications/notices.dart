@@ -338,10 +338,10 @@ ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendDetail s) {
       f,
       item,
       locked: const NoticeText(
-        'Money left a vault without approval',
+        'Money left a vault without approval in Zafe',
         kUnapprovedSpendText,
       ),
-      title: 'money left without approval',
+      title: 'money left without approval in Zafe',
       body: kUnapprovedSpendText,
     ),
   );

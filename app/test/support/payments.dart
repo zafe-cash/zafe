@@ -155,6 +155,7 @@ PaymentPageInput inputOf(
   String? cancelFirst,
   ChainClock? clock,
   rust.EarlierPayments? earlier,
+  rust.UnapprovedSpendDetail? unapproved,
 }) => PaymentPageInput(
   proposal: p,
   me: me,
@@ -166,6 +167,7 @@ PaymentPageInput inputOf(
   replacesOld: replacesOld,
   cancelFirst: cancelFirst,
   earlier: earlier,
+  unapproved: unapproved,
 );
 
 rust.UnapprovedSpendDetail spent(

@@ -27,6 +27,8 @@ Future<void> _open(
 );
 
 void main() {
+  _cancelFails();
+
   setUpAll(() async {
     mockBridge();
     await loadAppFonts();
@@ -79,4 +81,37 @@ void main() {
       },
     );
   }
+}
+
+void _cancelFails() {
+  testWidgets('a cancel that was not sent is on screen with its retry', (
+    tester,
+  ) async {
+    await pumpRoute(
+      tester,
+      location: '/proposal/w',
+      routes: {
+        '/proposal/:id': (s) => ProposalScreen(id: s.pathParameters['id']!),
+      },
+      size: const Size(360, 640),
+      textScale: 2,
+      overrides: vaultOverrides(
+        items: [
+          pay('w', approvals: [maya, me], stage: rust.ProposalStage.waiting),
+        ],
+        calls: [],
+        failCancel: StateError('offline'),
+      ),
+    );
+    final cancel = find.text('Cancel for everyone');
+    await tester.scrollUntilVisible(cancel, 200);
+    await settleTaps(tester);
+    await tester.tap(cancel);
+    await settleTaps(tester);
+    await tester.tap(cancel.last);
+    await settleTaps(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('The cancel wasn\'t sent').hitTestable(), findsOneWidget);
+    expect(find.text('Send the cancel again').hitTestable(), findsOneWidget);
+  });
 }

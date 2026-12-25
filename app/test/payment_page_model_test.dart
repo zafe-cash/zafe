@@ -455,11 +455,15 @@ void main() {
             id: 'x',
           ),
         ),
+        unapproved: spent('x', left: 100),
       ),
     );
-    expect(m.alert!.title, startsWith('The 100'));
-    expect(m.alert!.title, endsWith('was spent outside Zafe'));
-    expect(m.alert!.body, endsWith('Ask Maya and Ravi now.'));
+    expect(m.alert!.title, 'Money left without approval in Zafe');
+    expect(
+      m.alert!.body,
+      '100 TAZ left Dec\u00a023, 14:31, so this payment can\'t go out. Ask Maya and Ravi now.',
+    );
+    expect(m.alert!.isFirst && m.alert!.isUrgent, isTrue);
     expect(m.buttons, isEmpty);
   });
 
@@ -611,8 +615,9 @@ void main() {
       names: names,
       clock: clockAt(),
       hideAmounts: true,
+      unapproved: spent('x', left: 100),
     );
-    expect(paymentPage(gone).alert!.title, isNot(contains('100')));
+    expect(paymentPage(gone).alert!.body, isNot(contains('100')));
   });
 
   test('a declined payment that waits can still be cancelled', () {

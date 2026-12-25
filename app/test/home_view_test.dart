@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -30,6 +32,7 @@ Future<void> _home(
   VaultState? vault,
   DateTime? clockNow,
   List<rust.UnapprovedSpendDetail> unapproved = const [],
+  List<Override> extra = const [],
 }) async {
   SharedPreferences.setMockInitialValues({});
   await pumpRoute(
@@ -46,6 +49,7 @@ Future<void> _home(
         clockNow: clockNow,
       ),
       ...homeOverrides(unapproved: unapproved),
+      ...extra,
     ],
   );
   await settleTaps(tester);
@@ -111,13 +115,34 @@ void main() {
     );
     final shown = shownText(tester);
     expect(
-      shown.indexOf('Money left without approval'),
+      shown.indexOf('Money left without approval in Zafe'),
       lessThan(shown.indexOf('Vault balance')),
     );
     expect(shown, contains('Ask Maya and Ravi now.'));
-    await tester.tap(find.text('Money left without approval'));
+    await tester.tap(find.text('Money left without approval in Zafe'));
     await settleTaps(tester);
     expect(find.text('UNAPPROVED'), findsOneWidget);
+  });
+
+  testWidgets('someone who is not a signer yet sees no empty balance', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      vault: JoinedVaultState(total: 0),
+      extra: [
+        ...joinOverrides(),
+        seatProvider.overrideWith(
+          (_) async => const SeatState(inEffect: false),
+        ),
+      ],
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('You\'re not a signer yet'));
+    expect(shown, isNot(contains('0.00')));
+    expect(shown, isNot(contains('Vault balance')));
+    expect(shown, isNot(contains('Synced')));
+    expect(shown, isNot(contains('Recent activity')));
   });
 
   testWidgets('both sections at once, and finished ones in Recent activity', (
