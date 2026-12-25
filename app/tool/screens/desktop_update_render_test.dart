@@ -202,109 +202,111 @@ void main() {
       errors.add(details);
     };
     try {
-    for (final MapEntry(key: name, value: (path, update, wait))
-        in _cases.entries) {
-      if (only != null && !name.startsWith(only)) continue;
-      for (final (size, scale, tag) in [
-        (const Size(1280, 800), 1.0, ''),
-        (const Size(940, 560), 1.0, '-min'),
-        (const Size(940, 560), 2.0, '-min-200'),
-      ]) {
-        for (final (theme, data) in [
-          ('light', AppThemeData.light),
-          ('dark', AppThemeData.dark),
+      for (final MapEntry(key: name, value: (path, update, wait))
+          in _cases.entries) {
+        if (only != null && !name.startsWith(only)) continue;
+        for (final (size, scale, tag) in [
+          (const Size(1280, 800), 1.0, ''),
+          (const Size(940, 560), 1.0, '-min'),
+          (const Size(940, 560), 2.0, '-min-200'),
         ]) {
-          tester.view.devicePixelRatio = 1;
-          tester.view.physicalSize = size;
-          await tester.pumpWidget(const SizedBox());
-          final boundary = GlobalKey();
-          final seen = errors.length;
-          final guard = RelaunchGuard();
-          final work = Completer<void>();
-          if (wait != null) unawaited(guard.hold(wait, () => work.future));
-          final router = GoRouter(
-            initialLocation: path,
-            routes: desktopRoutes([
-              StatefulShellRoute.indexedStack(
-                builder: (_, _, shell) => shell,
-                branches: [
-                  for (final (path, screen) in const [
-                    ('/home', DeskHome()),
-                    ('/settings', SettingsScreen()),
-                  ])
-                    StatefulShellBranch(
-                      routes: [GoRoute(path: path, builder: (_, _) => screen)],
-                    ),
-                ],
-              ),
-            ]),
-          );
-          await tester.pumpWidget(
-            ProviderScope(
-              key: ValueKey('$name$tag$theme'),
-              overrides: [
-                vaultProvider.overrideWith(_Vault.new),
-                proposalsProvider.overrideWith(_Proposals.new),
-                receivedProvider.overrideWith(_Received.new),
-                privacyModeProvider.overrideWith(_Privacy.new),
-                signerNamesProvider.overrideWithValue(SignerNames.none),
-                endpointsProvider.overrideWith(_Endpoints.new),
-                relayMoveProvider.overrideWith(_Move.new),
-                backupStatusProvider.overrideWith((_) => true),
-                desktopUpdateProvider.overrideWith(() => _Updates(update)),
-                relaunchGuardProvider.overrideWithValue(guard),
-              ],
-              child: MaterialApp.router(
-                debugShowCheckedModeBanner: false,
-                routerConfig: router,
-                builder: (context, app) => RepaintBoundary(
-                  key: boundary,
-                  child: AppTheme(
-                    data: data,
-                    child: MediaQuery(
-                      data: MediaQuery.of(context).copyWith(
-                        textScaler: TextScaler.linear(scale),
-                        disableAnimations: true,
+          for (final (theme, data) in [
+            ('light', AppThemeData.light),
+            ('dark', AppThemeData.dark),
+          ]) {
+            tester.view.devicePixelRatio = 1;
+            tester.view.physicalSize = size;
+            await tester.pumpWidget(const SizedBox());
+            final boundary = GlobalKey();
+            final seen = errors.length;
+            final guard = RelaunchGuard();
+            final work = Completer<void>();
+            if (wait != null) unawaited(guard.hold(wait, () => work.future));
+            final router = GoRouter(
+              initialLocation: path,
+              routes: desktopRoutes([
+                StatefulShellRoute.indexedStack(
+                  builder: (_, _, shell) => shell,
+                  branches: [
+                    for (final (path, screen) in const [
+                      ('/home', DeskHome()),
+                      ('/settings', SettingsScreen()),
+                    ])
+                      StatefulShellBranch(
+                        routes: [
+                          GoRoute(path: path, builder: (_, _) => screen),
+                        ],
                       ),
-                      child: app!,
+                  ],
+                ),
+              ]),
+            );
+            await tester.pumpWidget(
+              ProviderScope(
+                key: ValueKey('$name$tag$theme'),
+                overrides: [
+                  vaultProvider.overrideWith(_Vault.new),
+                  proposalsProvider.overrideWith(_Proposals.new),
+                  receivedProvider.overrideWith(_Received.new),
+                  privacyModeProvider.overrideWith(_Privacy.new),
+                  signerNamesProvider.overrideWithValue(SignerNames.none),
+                  endpointsProvider.overrideWith(_Endpoints.new),
+                  relayMoveProvider.overrideWith(_Move.new),
+                  backupStatusProvider.overrideWith((_) => true),
+                  desktopUpdateProvider.overrideWith(() => _Updates(update)),
+                  relaunchGuardProvider.overrideWithValue(guard),
+                ],
+                child: MaterialApp.router(
+                  debugShowCheckedModeBanner: false,
+                  routerConfig: router,
+                  builder: (context, app) => RepaintBoundary(
+                    key: boundary,
+                    child: AppTheme(
+                      data: data,
+                      child: MediaQuery(
+                        data: MediaQuery.of(context).copyWith(
+                          textScaler: TextScaler.linear(scale),
+                          disableAnimations: true,
+                        ),
+                        child: app!,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
-          Future<void> settleFrames() async {
-            for (var i = 0; i < 4; i++) {
-              await tester.runAsync(
-                () => Future<void>.delayed(const Duration(milliseconds: 30)),
-              );
-              await tester.pump(const Duration(milliseconds: 50));
-            }
-          }
-
-          await settleFrames();
-          if (path == '/settings') {
-            await tester.ensureVisible(find.byType(DeskUpdateRow).last);
-            await settleFrames();
-          }
-          for (final e in errors.skip(seen)) {
-            problems.add(
-              '$name$tag-$theme: ${e.exceptionAsString().split('\n').first}',
             );
+            Future<void> settleFrames() async {
+              for (var i = 0; i < 4; i++) {
+                await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 30)),
+                );
+                await tester.pump(const Duration(milliseconds: 50));
+              }
+            }
+
+            await settleFrames();
+            if (path == '/settings') {
+              await tester.ensureVisible(find.byType(DeskUpdateRow).last);
+              await settleFrames();
+            }
+            for (final e in errors.skip(seen)) {
+              problems.add(
+                '$name$tag-$theme: ${e.exceptionAsString().split('\n').first}',
+              );
+            }
+            final image =
+                await (boundary.currentContext!.findRenderObject()!
+                        as RenderRepaintBoundary)
+                    .toImage();
+            final bytes = await tester.runAsync(
+              () => image.toByteData(format: ui.ImageByteFormat.png),
+            );
+            File(
+              '${out.path}/update-$name$tag-$theme.png',
+            ).writeAsBytesSync(bytes!.buffer.asUint8List());
           }
-          final image =
-              await (boundary.currentContext!.findRenderObject()!
-                      as RenderRepaintBoundary)
-                  .toImage();
-          final bytes = await tester.runAsync(
-            () => image.toByteData(format: ui.ImageByteFormat.png),
-          );
-          File(
-            '${out.path}/update-$name$tag-$theme.png',
-          ).writeAsBytesSync(bytes!.buffer.asUint8List());
         }
       }
-    }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 6));
     } finally {

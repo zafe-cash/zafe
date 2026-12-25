@@ -183,6 +183,13 @@ sudo apt update && sudo apt install zafe-testnet
   ad-hoc signed and was never run here, Sparkle's docs recommend Developer ID signing, and
   whether it works with ad-hoc builds is unverified. Add it with notarization.
 
+## Run on Linux, 2026-12-25
+
+With a feed signed by a throwaway key, in a container under Xvfb: the AppImage and the .deb,
+0.4.0 to 0.5.0, clicking the real line. Both opened at the password, then on the same vault.
+The old AppImage's mount stayed readable, file for file, after the rename. A lower sequence, a
+tampered feed, an older version, a corrupt download and a read-only folder changed nothing.
+
 ## Not run yet
 
 - The workflow itself (no push). Windows: `install-update` / `run-update`, the unelevated
