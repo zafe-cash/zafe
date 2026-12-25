@@ -282,11 +282,12 @@ class LeftCard extends ConsumerWidget {
         lines: [model.sub],
         onOpen: () => context.push('/signers/change/${change.id}'),
         actions: [
-          DeskButton(
-            label: model.primary!.label,
-            kind: DeskButtonKind.secondary,
-            onPressed: () => removeLeftVault(context, ref),
-          ),
+          if (model.primary case final remove?)
+            DeskButton(
+              label: remove.label,
+              kind: DeskButtonKind.secondary,
+              onPressed: () => removeLeftVault(context, ref),
+            ),
         ],
       );
     }

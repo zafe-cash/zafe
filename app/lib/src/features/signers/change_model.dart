@@ -125,6 +125,12 @@ bool changeWaitsForPhones(rust.MemberChangeInfo c) =>
     (c.action == rust.MemberChangeAction.waitForJoiners ||
         c.action == rust.MemberChangeAction.compareWords);
 
+bool hasLeft(rust.MemberChangeInfo c, String? me) =>
+    c.action == rust.MemberChangeAction.left ||
+    (c.stage == rust.MemberChangeStage.done && c.leaving.contains(me));
+
+const kPhoneShowsNext = 'Your phone shows what comes next.';
+
 const kMovedTitle = 'The vault moved to a new address';
 const kSwitchLabel = 'Switch to the new address';
 
@@ -568,17 +574,19 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
         primary: c.isPutAway ? null : putAway,
       );
     case rust.MemberChangeStage.done:
-      if (c.action == rust.MemberChangeAction.left) {
+      if (hasLeft(c, me)) {
         return ChangePageModel(
           headline: 'You\'re no longer a signer of ${input.vaultName}',
-          sub: kOldKeyStillCounts,
+          sub: input.isWatching ? kPhoneShowsNext : kOldKeyStillCounts,
           stripTitle: 'The vault moved',
           stripIcon: AppIcons.checkCircle,
-          primary: ChangeButton(
-            ChangeAct.removeVault,
-            'Remove from $thisDevice',
-            quiet: true,
-          ),
+          primary: input.isWatching
+              ? null
+              : ChangeButton(
+                  ChangeAct.removeVault,
+                  'Remove from $thisDevice',
+                  quiet: true,
+                ),
         );
       }
       return ChangePageModel(

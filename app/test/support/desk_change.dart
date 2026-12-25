@@ -195,6 +195,17 @@ final leaverMoving = change(
   movesAt: heightAt(goesOut),
   waitSecs: twoDays,
 );
+final strandsMoving = change(
+  'c1',
+  proposer: maya,
+  leaving: [ravi, maya],
+  stage: MemberChangeStage.waiting,
+  joiners: [newcomer],
+  approvals: [me, maya],
+  movesAt: heightAt(goesOut),
+  waitSecs: twoDays,
+  lateCanFollow: false,
+);
 final lastDayMoving = change(
   'c1',
   proposer: maya,

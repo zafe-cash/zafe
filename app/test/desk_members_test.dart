@@ -487,6 +487,34 @@ void main() {
     }
   });
 
+  desk('a computer linked to a signer who left never says they can pay', (
+    tester,
+  ) async {
+    for (final path in [_change, '/home', '/receive']) {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(
+          vault: LinkedVaultState(),
+          changes: [watched(changeLeft)],
+        ),
+        path: path,
+      );
+      expect(find.textContaining('pay again'), findsNothing, reason: path);
+      expect(find.textContaining('no longer a signer'), findsOneWidget);
+      expect(find.text('Remove from this computer'), findsNothing);
+      expect(find.textContaining('shows here in a few'), findsNothing);
+    }
+  });
+
+  desk('an address nobody can move money from says so', (tester) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [strandsMoving]),
+      path: '/receive',
+    );
+    expect(find.textContaining('nobody can move money'), findsOneWidget);
+  });
+
   desk('an address being replaced is not handed out', (tester) async {
     for (final c in [changeMoving, movedSoon, changeMoved, changeLeft]) {
       await pumpDesk(

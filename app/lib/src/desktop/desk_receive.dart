@@ -18,12 +18,12 @@ import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/decimal_amount_input_formatter.dart';
 import '../features/receive/replaced_address.dart';
-import '../features/signers/change_model.dart' show kSwitchLabel;
+import '../features/signers/change_model.dart' show hasLeft, kSwitchLabel;
 import '../features/signers/change_screens.dart'
     show followChange, kNotSwitchedYet;
 import '../providers/link_problem_provider.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
-import '../rust/api/members.dart' show MemberChangeAction, MemberChangeInfo;
+import '../rust/api/members.dart' show MemberChangeInfo;
 import '../rust/api/payments.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
@@ -119,6 +119,11 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
   Future<String?> _followHere(MemberChangeInfo change) async =>
       await followChange(context, ref, change) ? null : kNotSwitchedYet;
 
+  bool get _hasLeft {
+    final held = changeReplacingAddress(ref);
+    return held != null && hasLeft(held, ref.watch(vaultProvider).myKeyHex);
+  }
+
   Widget _movedWithoutAddress(bool canSwitch) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 40),
     child: Column(
@@ -127,6 +132,8 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
         Text(
           canSwitch
               ? ref.watch(followErrorProvider) ?? kVaultMovedSwitch
+              : _hasLeft
+              ? kLeftAddress
               : kVaultMovedSoon,
           textAlign: TextAlign.center,
           style: DesktopType.body.copyWith(color: context.desk.muted),
@@ -206,7 +213,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final name = ref.watch(activeVaultNameProvider) ?? summary.name;
     final held = changeReplacingAddress(ref);
     final warned = held != null;
-    final left = held?.action == MemberChangeAction.left;
+    final left = _hasLeft;
     final short = deskIsShort(context);
     final size = !short
         ? 300.0

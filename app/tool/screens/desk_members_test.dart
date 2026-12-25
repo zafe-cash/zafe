@@ -205,7 +205,7 @@ void main() {
       ),
       DeskShot(
         '03-before-the-move-stuck',
-        () => signersWith(changes: [leaverMoving]),
+        () => signersWith(changes: [strandsMoving]),
         path: '/receive',
       ),
       DeskShot(
@@ -421,6 +421,23 @@ void main() {
           ),
         ),
         path: '/receive',
+      ),
+      DeskShot(
+        '13b-receive-left',
+        () => signersWith(
+          vault: linked,
+          changes: [watched(changeLeft)],
+          noAddress: const ZafeError(
+            kind: ZafeErrorKind.linkedVaultChanged,
+            message: 'changed',
+            endpoint: ZafeEndpoint.none,
+          ),
+        ),
+        path: '/receive',
+      ),
+      DeskShot(
+        '13c-home-left',
+        () => signersWith(vault: linked, changes: [watched(changeLeft)]),
       ),
       DeskShot('14-activity', () => _busy(linked: true), path: '/activity'),
     ]);

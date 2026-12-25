@@ -175,7 +175,7 @@ extension _DeskChange on _ChangeScreenState {
                 swaps: !changeEnded(c),
               ),
               SizedBox(height: gap),
-              if (c.action != rust.MemberChangeAction.left)
+              if (!hasLeft(c, input.me))
                 Text(
                   askedLine(input),
                   textAlign: TextAlign.center,

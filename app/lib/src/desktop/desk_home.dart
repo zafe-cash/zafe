@@ -155,9 +155,7 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
     final changes = ref.watch(memberChangesProvider);
     final held = heldBy(changes.changes);
     final over = held?.stage == rust_members.MemberChangeStage.done;
-    final left = over && held?.action == rust_members.MemberChangeAction.left
-        ? held
-        : null;
+    final left = held != null && hasLeft(held, vault.myKeyHex) ? held : null;
     final moved = over && left == null ? held : null;
     final notYet = notASignerYet(ref);
     final items = soonestFirst(_items(vault, held: over ? null : held));
