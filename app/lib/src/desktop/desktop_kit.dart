@@ -667,16 +667,16 @@ class DeskActionButton extends StatefulWidget {
   final String? leading;
 
   @override
-  State<DeskActionButton> createState() => _DeskActionButtonState();
+  State<DeskActionButton> createState() => DeskActionButtonState();
 }
 
-class _DeskActionButtonState extends State<DeskActionButton> {
+class DeskActionButtonState extends State<DeskActionButton> {
   bool _busy = false;
   bool _done = false;
   bool _asking = false;
   String? _error;
 
-  Future<void> _run() async {
+  Future<void> run() async {
     if (_busy || _done || _asking) return;
     final gate = widget.afterSeen ? SeenGate.read(context) : null;
     if (gate != null && !gate.readyToCommit()) return gate.showRest();
@@ -753,7 +753,7 @@ class _DeskActionButtonState extends State<DeskActionButton> {
               : rest
               ? (gate.restIsAbove ? null : DeskIcons.received)
               : widget.leading,
-          onPressed: !widget.enabled || _done ? null : _run,
+          onPressed: !widget.enabled || _done ? null : run,
         ),
         if (_error != null)
           ConstrainedBox(

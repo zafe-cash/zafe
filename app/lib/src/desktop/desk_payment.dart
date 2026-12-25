@@ -284,7 +284,7 @@ class DeskPaymentPage extends ConsumerWidget {
             ),
           if (txid != null)
             DeskBlock(
-              child: DeskFact('Tx ID', txid, child: _TxId(txid: txid)),
+              child: DeskFact('Tx ID', txid, child: DeskTxId(txid: txid)),
             ),
         ],
       ],
@@ -700,8 +700,8 @@ Future<void> showDeskChecks(BuildContext context) => showDeskDialog<void>(
   },
 );
 
-class _TxId extends StatelessWidget {
-  const _TxId({required this.txid});
+class DeskTxId extends StatelessWidget {
+  const DeskTxId({super.key, required this.txid});
 
   final String txid;
 

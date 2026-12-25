@@ -152,6 +152,9 @@ class DeskArtScene extends StatelessWidget {
     this.alignment = Alignment.center,
     this.maxWidth = 720,
     this.muted = false,
+    this.dense = false,
+    this.crumb = true,
+    this.bottom = 32,
   });
 
   static const _overlap = 30.0;
@@ -161,6 +164,9 @@ class DeskArtScene extends StatelessWidget {
   final Alignment alignment;
   final double maxWidth;
   final bool muted;
+  final bool dense;
+  final bool crumb;
+  final double bottom;
 
   @override
   Widget build(BuildContext context) {
@@ -176,11 +182,12 @@ class DeskArtScene extends StatelessWidget {
       builder: (context, box) {
         final artHeight =
             box.maxHeight *
-            (large
-                ? 0.3
-                : deskIsShort(context)
-                ? 0.36
-                : 0.46);
+            switch (deskIsShort(context)) {
+              true when dense || large => 0.24,
+              true => 0.3,
+              false when dense || large => 0.34,
+              false => 0.44,
+            };
         return SingleChildScrollView(
           primary: true,
           child: Stack(
@@ -207,30 +214,36 @@ class DeskArtScene extends StatelessWidget {
                   ),
                 ),
               ),
-              Positioned(
-                left: 0,
-                top: 0,
-                width: 260,
-                height: 96,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(-0.6, -0.6),
-                        radius: 1.5,
-                        stops: const [0, 0.45, 1],
-                        colors: [
-                          d.window.withValues(alpha: 0.94),
-                          d.window.withValues(alpha: 0.8),
-                          d.window.withValues(alpha: 0),
-                        ],
+              if (crumb)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  width: 260,
+                  height: 96,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(-0.6, -0.6),
+                          radius: 1.5,
+                          stops: const [0, 0.45, 1],
+                          colors: [
+                            d.window.withValues(alpha: 0.94),
+                            d.window.withValues(alpha: 0.8),
+                            d.window.withValues(alpha: 0),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
               Padding(
-                padding: EdgeInsets.fromLTRB(40, artHeight - _overlap, 40, 32),
+                padding: EdgeInsets.fromLTRB(
+                  40,
+                  artHeight - _overlap,
+                  40,
+                  bottom,
+                ),
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(

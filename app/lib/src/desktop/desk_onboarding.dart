@@ -562,7 +562,9 @@ class DeskSteps extends StatelessWidget {
     final d = context.desk;
     final dot = MediaQuery.textScalerOf(context).scale(22);
     return Semantics(
-      label: current < steps.length
+      label: current < 0
+          ? steps.join(', ')
+          : current < steps.length
           ? 'Step ${current + 1} of ${steps.length}: ${steps[current]}'
           : 'All ${steps.length} steps done',
       child: ExcludeSemantics(
