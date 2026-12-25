@@ -10,12 +10,14 @@ import '../features/home/home_model.dart' show kNoConnection, offlineBody;
 import '../features/home/home_screen.dart' show isOffline;
 import '../features/home/sync_status_screen.dart' show statusWords;
 import '../features/settings/zcash_server_screen.dart' show endpointHost;
+import '../features/signers/change_model.dart' show kSwitchLabel;
 import '../providers/endpoints_provider.dart';
 import '../providers/link_problem_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_provider.dart';
 import '../providers/vault_relay.dart';
+import '../rust/api/error.dart';
 import '../rust/api/linked.dart' as linked_api;
 import 'desk_unlinked.dart'
     show canFollow, followErrorProvider, followLinkedMove;
@@ -35,7 +37,11 @@ class DeskStrip extends ConsumerWidget {
       return DeskNotice(
         title: wait.$1,
         body: followError ?? wait.$2,
-        action: moved ? 'Follow' : null,
+        action: switch (ref.watch(linkProblemProvider)) {
+          _ when !moved => null,
+          ZafeError(kind: ZafeErrorKind.linkedVaultChanged) => kSwitchLabel,
+          _ => 'Follow',
+        },
         onAction: moved ? () => unawaited(followLinkedMove(ref)) : null,
         other: moved ? 'Link again' : null,
         onOther: moved ? () => context.push('/link') : null,
@@ -82,6 +88,45 @@ class DeskNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
+    final under = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final said = [
+      DeskIcon(DeskIcons.warn, color: d.ink),
+      const SizedBox(width: 10),
+      Flexible(
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '$title. ',
+                style: DesktopType.bodyStrong.copyWith(color: d.ink),
+              ),
+              TextSpan(
+                text: body,
+                style: DesktopType.body.copyWith(color: d.ink),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ];
+    final links = [
+      for (final (label, tap) in [
+        if (other != null) (other!, onOther),
+        if (action != null) (action!, onAction),
+      ])
+        DeskHover(
+          semanticsLabel: label,
+          onTap: tap,
+          builder: (context, hover) => Text(
+            label,
+            style: DesktopType.bodyStrong.copyWith(
+              color: d.brandText,
+              decoration: hover ? TextDecoration.underline : null,
+              decorationColor: d.brandText,
+            ),
+          ),
+        ),
+    ];
     return Semantics(
       liveRegion: true,
       container: true,
@@ -94,47 +139,30 @@ class DeskNotice extends StatelessWidget {
             bottom: BorderSide(color: d.goldGlow.withValues(alpha: 0.35)),
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            DeskIcon(DeskIcons.warn, color: d.ink),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '$title. ',
-                      style: DesktopType.bodyStrong.copyWith(color: d.ink),
-                    ),
-                    TextSpan(
-                      text: body,
-                      style: DesktopType.body.copyWith(color: d.ink),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            for (final (label, tap) in [
-              if (other != null) (other!, onOther),
-              if (action != null) (action!, onAction),
-            ]) ...[
-              const SizedBox(width: 12),
-              DeskHover(
-                semanticsLabel: label,
-                onTap: tap,
-                builder: (context, hover) => Text(
-                  label,
-                  style: DesktopType.bodyStrong.copyWith(
-                    color: d.brandText,
-                    decoration: hover ? TextDecoration.underline : null,
-                    decorationColor: d.brandText,
+        child: under
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: said,
                   ),
-                ),
+                  if (links.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 24, runSpacing: 8, children: links),
+                  ],
+                ],
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ...said,
+                  for (final link in links) ...[
+                    const SizedBox(width: 12),
+                    link,
+                  ],
+                ],
               ),
-            ],
-          ],
-        ),
       ),
     );
   }

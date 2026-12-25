@@ -1,5 +1,8 @@
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/providers/vault_provider.dart' show VaultState;
 import 'package:zafe/src/rust/api/members.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import '../../test/support/desk_change.dart';
 import '../../test/support/desk_states.dart';
@@ -41,6 +44,33 @@ SetupState _setup({
   bool sealed = true,
   String? words = 'regular fancy about business',
 }) => SetupState(setupProgress(members: members, sealed: sealed, words: words));
+
+List<Override> Function() _trust({
+  rust.HeightCheck check = rust.HeightCheck.fits,
+  bool hides = false,
+  VaultState? vault,
+}) =>
+    () => deskWith(
+      items: [asked],
+      changes: [changeApprove],
+      vault: vault,
+      policy: policyNow(changes: [limitChange('p1', policy: policyOf(200))]),
+      serverClock: serverClock(check),
+      review: check == rust.HeightCheck.fits
+          ? null
+          : reviewRefused(
+              rust.RefusalReason.cantJudge,
+              detail: rust.RefusalDetail.clock,
+            ),
+      contact: hides
+          ? rust.ContactInfo(
+              readAt: secs(now),
+              others: const [
+                rust.HeardFrom(signer: maya, knowsOtherEntries: true),
+              ],
+            )
+          : null,
+    );
 
 void main() {
   testWidgets('computer: states shared with the phone', (tester) async {
@@ -126,6 +156,27 @@ void main() {
         () => deskWith(vault: _setup()),
         path: '/setup',
         act: (t) => _press(t, 'They don\'t match'),
+      ),
+      for (final (name, trust) in [
+        ('clock', _trust(check: rust.HeightCheck.wrongTime)),
+        ('ahead', _trust(check: rust.HeightCheck.ahead)),
+        ('hidden', _trust(hides: true)),
+      ])
+        for (final (page, path) in [
+          ('home', '/home'),
+          ('request', '/proposal/a'),
+          ('change', _path),
+          ('limit', '/spending-policy/change/p1'),
+          ('status', '/status'),
+        ])
+          DeskShot('18-$name-$page', trust, path: path),
+      DeskShot(
+        '19-linked-clock',
+        _trust(check: rust.HeightCheck.wrongTime, vault: LinkedVaultState()),
+      ),
+      DeskShot(
+        '19-linked-hidden',
+        _trust(hides: true, vault: LinkedVaultState()),
       ),
     ]);
   });

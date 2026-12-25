@@ -129,6 +129,16 @@ Future<void> _cancelIt(WidgetTester t) async {
   await t.pump(const Duration(seconds: 5));
 }
 
+final _trustedAsk = change(
+  'c1',
+  proposer: maya,
+  action: members.MemberChangeAction.approve,
+  joiners: [joiner(confirmed: true, state: members.JoinerState.ready)],
+  ready: const [me, maya, nina],
+  approvals: const [maya],
+  waitSecs: 2 * 86400,
+);
+
 class _Case {
   const _Case(
     this.name,
@@ -1902,6 +1912,30 @@ List<_Case> _cases() => [
     'policy-ask-off',
     '/spending-policy/change/c1',
     policy: _pol(changes: [_change('c1')]),
+  ),
+  _Case(
+    'policy-ask-paused',
+    '/spending-policy/change/c1',
+    policy: _pol(changes: [_change('c1', policy: policyOf(200))]),
+    serverClock: serverClock(rust.HeightCheck.ahead),
+  ),
+  _Case(
+    'policy-ask-hides',
+    '/spending-policy/change/c1',
+    policy: _pol(changes: [_change('c1', policy: policyOf(200))]),
+    contact: contactWith(knowMore: [maya]),
+  ),
+  _Case(
+    'change-approve-paused',
+    '/signers/change/c1',
+    changes: [_trustedAsk],
+    serverClock: serverClock(rust.HeightCheck.wrongTime),
+  ),
+  _Case(
+    'change-approve-hides',
+    '/signers/change/c1',
+    changes: [_trustedAsk],
+    contact: contactWith(knowMore: [maya]),
   ),
   _Case('welcome', '/welcome', vault: () => FakeVault(const VaultState())),
   const _Case('restore', '/restore'),

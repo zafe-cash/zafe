@@ -1,12 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
+import '../features/home/home_parts.dart' show noActivityLine;
 import 'desktop_kit.dart';
 
-class DeskEmpty extends StatelessWidget {
+class DeskEmpty extends ConsumerWidget {
   const DeskEmpty({
     super.key,
     required this.loading,
@@ -19,7 +21,7 @@ class DeskEmpty extends StatelessWidget {
   final bool funded;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final d = context.desk;
     final dark = context.appTheme == AppThemeData.dark;
     if (loading) {
@@ -53,14 +55,14 @@ class DeskEmpty extends StatelessWidget {
             'No activity yet',
             style: DesktopType.section.copyWith(color: d.ink),
           ),
-          const SizedBox(height: 4),
-          Text(
-            funded
-                ? 'How about proposing your first payment?'
-                : 'Receive funds first: share the vault address with the payer.',
-            textAlign: TextAlign.center,
-            style: DesktopType.body.copyWith(color: d.muted),
-          ),
+          if (noActivityLine(ref, funded: funded) case final line?) ...[
+            const SizedBox(height: 4),
+            Text(
+              line,
+              textAlign: TextAlign.center,
+              style: DesktopType.body.copyWith(color: d.muted),
+            ),
+          ],
           if (!funded) ...[
             const SizedBox(height: 16),
             DeskButton(

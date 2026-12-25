@@ -23,10 +23,9 @@ import '../payments/payment_widgets.dart';
 import '../proposals/past_words.dart';
 import 'home_model.dart';
 
-String receiveLabel(WidgetRef ref) {
+bool _isNewVault(WidgetRef ref) {
   final vault = ref.watch(vaultProvider);
-  final isNew =
-      vault.balance?.totalZat == BigInt.zero &&
+  return vault.balance?.totalZat == BigInt.zero &&
       !vault.isJoiningChange &&
       ref.watch(receivedProvider).items.isEmpty &&
       (ref.watch(pastChangesProvider).value ?? const []).isEmpty &&
@@ -34,8 +33,16 @@ String receiveLabel(WidgetRef ref) {
           .watch(proposalsProvider)
           .items
           .any((p) => p.stage == rust.ProposalStage.sent);
-  return isNew ? kReceiveFirst : 'Receive';
 }
+
+String receiveLabel(WidgetRef ref) =>
+    _isNewVault(ref) ? kReceiveFirst : 'Receive';
+
+String? noActivityLine(WidgetRef ref, {required bool funded}) => funded
+    ? 'How about proposing your first payment?'
+    : _isNewVault(ref)
+    ? 'Receive funds first: share the vault address with the payer.'
+    : null;
 
 class HomeBalanceCard extends StatelessWidget {
   const HomeBalanceCard({

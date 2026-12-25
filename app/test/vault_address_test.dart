@@ -15,6 +15,7 @@ import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/copy_button.dart';
 import 'package:zafe/src/desktop/desk_receive.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
+import 'package:zafe/src/desktop/desktop_status.dart' show DeskStrip;
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/core/security/device_auth.dart';
@@ -458,7 +459,14 @@ void main() {
           child: MaterialApp(
             home: AppTheme(
               data: AppThemeData.dark,
-              child: const ReceiveScreen(),
+              child: const Material(
+                child: Column(
+                  children: [
+                    DeskStrip(),
+                    Expanded(child: ReceiveScreen()),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

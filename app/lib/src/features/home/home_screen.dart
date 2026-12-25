@@ -641,7 +641,7 @@ class _CountUpState extends State<CountUp> with SingleTickerProviderStateMixin {
 
 const kRecentActivityLimit = 4;
 
-class _Payments extends StatelessWidget {
+class _Payments extends ConsumerWidget {
   const _Payments({
     required this.proposals,
     required this.received,
@@ -667,7 +667,7 @@ class _Payments extends StatelessWidget {
   final bool funded;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final items = withChanges(
       past: past,
@@ -741,12 +741,11 @@ class _Payments extends StatelessWidget {
                         color: colors.text.accent,
                       ),
                     ),
-                    if (proposals.loaded && !quiet) ...[
+                    if (noActivityLine(ref, funded: funded) case final line?
+                        when proposals.loaded && !quiet) ...[
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        funded
-                            ? 'How about proposing\nyour first payment?'
-                            : 'Receive funds first: share the\nvault address with the payer.',
+                        line,
                         textAlign: TextAlign.center,
                         style: AppTypography.bodyMedium.copyWith(
                           color: colors.text.secondary,

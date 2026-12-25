@@ -53,7 +53,8 @@ These came out of the research. The user still has to decide the items under "Op
   review shows full addresses and signers at once. No shortcut approves, rejects or sends.
   Vizor's fixed window sizes don't fit a 1366×768 laptop at 125 %.
 - **No push on desktop.** Firebase stays off desktop: `_registerPush` runs on Android and iOS
-  only. While Zafe runs it long-polls `/v1/wait` and posts OS notifications. On Windows and
+  only. While Zafe runs it long-polls `/v1/wait` to refresh the open vault;
+  OS notifications come only from the check every 2 minutes (`kDesktopCheckEvery`). On Windows and
   macOS, closing the window keeps it running in the tray or menu bar (asked once, at the first
   close). Linux trays are unreliable: there it checks only while open, and Settings says so.
 - **No camera in v1.** QR codes come in by pasting, dropping or choosing an image

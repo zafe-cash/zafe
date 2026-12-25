@@ -101,6 +101,10 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] A request to cancel a signer change is a payment without payees, matched on the change page only by being the
       one open payment of that kind (`stoppingOf`, phone and computer). A field in `MemberChangeInfo` would say it exactly.
 - [ ] Computer: a receipt is copied as text; sharing or saving its picture isn't built (Linux has no file share).
+- [x] Phone and computer joined (2026-12-25, `bonsai-phone4`): one sentence per state in shared constants. The
+      wrong-clock and hidden-activity warnings show on Home and on every page that offers Approve, which waits
+      while the server is too far ahead; `trust_parity_test.dart` compares both. A linked computer reads them too
+      (it never asked the bridge before). Not run in a desktop build.
 - [x] Receive on a computer warns when the address is being replaced or is the old one, like the phone
       (2026-12-25; a linked computer switches with `followLinkedMove`).
 - [x] A computer notifies about its open vault when the window is behind others, minimised or locked
@@ -131,7 +135,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Linked computers on the new vaults (`bonsai-link`, 2026-12-25): core, `zafe link`, bridge, follow after a member
       change ([desktop/linking-bonsai.md](desktop/linking-bonsai.md)). Security review of 2026-12-25 fixed, and the
       rules of review round 5 hold for a computer too (its height line, notes, whole rereads). Left: a run of the
-      desktop app with a phone, screens for a member change, the height check and silence on the computer, and the
+      desktop app with a phone, screens for a member change, and the
       user docs page `/docs/phone-and-computer`
       (off the site until the desktop release, [site.md](site.md)), with what happens when signers change.
 - [x] A computer the phone couldn't tell of a change stays in its list ("not told yet that the vault changed"), with

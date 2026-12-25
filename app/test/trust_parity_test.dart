@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
+import 'package:zafe/src/features/home/home_model.dart' show kReceiveFirst;
 import 'package:zafe/src/features/home/server_trust.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -186,5 +187,26 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     }
     offLinux();
+  });
+
+  testWidgets('only a new vault is asked for its first money', (tester) async {
+    for (final onComputer in [false, true]) {
+      if (onComputer) onLinux();
+      for (final joined in [false, true]) {
+        await pumpDesk(
+          tester,
+          size: const Size(1200, 2600),
+          overrides: deskWith(
+            vault: joined
+                ? JoinedVaultState(total: 0)
+                : FakeVaultState(total: 0),
+          ),
+        );
+        expect(_says(kReceiveFirst), !joined, reason: '$onComputer');
+        if (joined) expect(_says('Receive funds first'), isFalse);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+      if (onComputer) offLinux();
+    }
   });
 }

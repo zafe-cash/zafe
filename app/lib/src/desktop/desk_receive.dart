@@ -29,7 +29,7 @@ import '../rust/api/members.dart' show MemberChangeInfo;
 import '../rust/api/payments.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
-import 'desk_unlinked.dart' show followErrorProvider, followLinkedMove;
+import 'desk_unlinked.dart' show followErrorProvider;
 import 'desktop_page.dart';
 import 'desk_dial.dart' show DeskTone;
 import 'desk_document.dart' show DeskNext;
@@ -137,18 +137,6 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
           textAlign: TextAlign.center,
           style: DesktopType.body.copyWith(color: context.desk.muted),
         ),
-        if (canSwitch) ...[
-          const SizedBox(height: 18),
-          DeskButton(
-            label: kSwitchLabel,
-            large: true,
-            busy: _switching,
-            onPressed: () => _switch(() async {
-              await followLinkedMove(ref);
-              return null;
-            }),
-          ),
-        ],
       ],
     ),
   );
