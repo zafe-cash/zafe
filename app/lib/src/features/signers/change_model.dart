@@ -1,6 +1,6 @@
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
-import '../../core/security/desktop_secrets.dart' show aDevice, thisDevice;
+import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/members.dart' as rust;
@@ -762,7 +762,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     case rust.MemberChangeAction.waitForJoiners:
       title = waiting > 0
           ? 'Waiting for $waiting to join'
-          : 'Waiting for the new signer\'s $aDevice';
+          : 'Waiting for the new signer\'s device';
       body = waiting == 0
           ? input.isWatching
                 ? 'Safety words show on your phone.'

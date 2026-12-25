@@ -1129,7 +1129,7 @@ class ChangeInviteScreen extends ConsumerWidget {
   }
 }
 
-String get kWaitingForTheirs => 'Waiting for their $aDevice';
+String get kWaitingForTheirs => 'Waiting for their device';
 
 String askForWords(String me) =>
     'Call the new signer. They read you the words under your code, ${shortKey(me)}. $kNotInThatChat';

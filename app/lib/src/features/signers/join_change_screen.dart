@@ -525,16 +525,12 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
   }
 }
 
-String get kWaitingForSigners => isDesktopPlatform
-    ? 'Waiting for the signers'
-    : 'Waiting for the signers\' phones';
+const kWaitingForSigners = 'Waiting for the signers';
 
-String get kTheirsClosed => isDesktopPlatform
-    ? 'Zafe isn\'t open on their device yet'
-    : 'Their phone isn\'t open yet';
+const kTheirsClosed = 'Zafe isn\'t open on their device yet';
 
 String get kInviterConfirms =>
-    'The person who sent you the invite confirms your words on their $aDevice. Keep Zafe open.';
+    'The person who sent you the invite confirms your words on their device. Keep Zafe open.';
 
 const kWordsShowOnce =
     'Your safety words show once $kWhoInvited has Zafe open.';

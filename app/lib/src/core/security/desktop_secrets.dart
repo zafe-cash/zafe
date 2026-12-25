@@ -43,8 +43,6 @@ String get yourDevice => isDesktopPlatform ? 'your computer' : 'your phone';
 String get yourDeviceTitle =>
     isDesktopPlatform ? 'Your computer' : 'Your phone';
 
-String get aDevice => isDesktopPlatform ? 'device' : 'phone';
-
 String get tapWord => isDesktopPlatform ? 'Click' : 'Tap';
 
 String get theDevice => isDesktopPlatform ? 'the computer' : 'the phone';

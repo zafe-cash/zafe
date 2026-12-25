@@ -59,8 +59,7 @@ import 'recipients_csv.dart';
 import '../scan/qr_scan_screen.dart' show ScannedRecipient;
 import 'payment_link.dart' show LinkedDraft, PendingPaymentLink;
 import '../../providers/linked_computers_provider.dart' show linkDraftsProvider;
-import '../../core/security/desktop_secrets.dart'
-    show aDevice, isDesktopPlatform;
+import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_dial.dart' show DeskTone;
 import '../../desktop/desk_document.dart';
 import '../../desktop/desk_payment.dart' show DeskLookalikes, DeskPayeeLine;
@@ -1107,7 +1106,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
             ? 'The payment being cancelled pays the same address.'
             : 'The payment being cancelled holds this money.',
         needsAnother
-            ? 'It needs another signer\'s $aDevice first.'
+            ? 'It needs another signer\'s device first.'
             : 'That usually takes a minute or two.',
         'You can propose this right after.',
       ].join(' '),

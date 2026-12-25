@@ -74,12 +74,10 @@ Future<void> _change(WidgetTester tester, rust.MemberChangeInfo c) async {
 void main() {
   setUpAll(mockBridge);
 
-  testWidgets('newcomer: waits until the signers\' phones answer', (
-    tester,
-  ) async {
+  testWidgets('newcomer: waits until the signers answer', (tester) async {
     await _join(tester, peers: const []);
     final shown = shownText(tester);
-    expect(shown, contains('Waiting for the signers\' phones'));
+    expect(shown, contains('Waiting for the signers'));
     expect(find.text(kReadOutAndMatch), findsNothing);
     expect(find.text('Leave'), findsOneWidget);
     await _close(tester);

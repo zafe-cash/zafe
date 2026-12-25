@@ -865,7 +865,7 @@ void main() {
     ]);
     await settleTaps(tester);
     expect(shownText(tester), contains('regular fancy about business'));
-    expect(shownText(tester), isNot(contains('Waiting for their phone')));
+    expect(shownText(tester), isNot(contains('Waiting for their device')));
     changes.show([
       change(
         'c1',

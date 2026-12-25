@@ -257,14 +257,14 @@ String cancelWarning(rust.ProposalInfo p, String? me) {
   final missing = p.threshold - {...p.approvals, ?me}.length;
   return missing <= 0
       ? 'It can still go out until the cancel confirms. That takes a few minutes and a connection.'
-      : '$kWontSend The cancel isn\'t final until ${missing == 1 ? 'another signer\'s $aDevice signs it' : '$missing more signers\' ${aDevice}s sign it'}.';
+      : '$kWontSend The cancel isn\'t final until ${missing == 1 ? 'another signer\'s device signs it' : '$missing more signers\' devices sign it'}.';
 }
 
 String _howItGoesOut(PaymentPageInput input) {
   final last = input.day(input.proposal.expiryHeight);
   return last.isEmpty
-      ? 'A signer\'s $aDevice sends it.'
-      : 'A signer\'s $aDevice sends it. If none has, open Zafe before $last.';
+      ? 'A signer\'s device sends it.'
+      : 'A signer\'s device sends it. If none has, open Zafe before $last.';
 }
 
 String? _callBefore(PaymentPageInput input, List<String> rest) {
@@ -364,7 +364,7 @@ String _againAfter(PaymentPageInput input, String cancelling) {
   final other = input.find(cancelling);
   final needsPhone =
       other != null && other.cancelSigners.length < other.threshold;
-  return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s $aDevice' : ''}. You can propose again once that confirms.';
+  return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s device' : ''}. You can propose again once that confirms.';
 }
 
 PaymentPageModel _atOldAddress(PaymentPageInput input) {
@@ -388,7 +388,7 @@ PaymentPageModel _atOldAddress(PaymentPageInput input) {
     ),
     rust.ProposalStage.approved => PaymentPageModel(
       title: 'Not sent yet',
-      nextTitle: 'Approved, but no $aDevice has sent it yet',
+      nextTitle: 'Approved, but no device has sent it yet',
       nextBody:
           '$kPaysFromOldAddress Zafe sends it by itself while it is open.',
       icon: AppIcons.plane,
@@ -634,10 +634,10 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         return PaymentPageModel(
           title: 'Cancelling',
           nextTitle: p.threshold - p.cancelSigners.length > 1
-              ? 'Waiting for ${p.threshold - p.cancelSigners.length} more signers\' ${aDevice}s'
+              ? 'Waiting for ${p.threshold - p.cancelSigners.length} more signers\' devices'
               : rest.isEmpty || rest.length > 3
-              ? 'Waiting for another signer\'s $aDevice'
-              : 'Waiting for ${possessiveOr(rest)} $aDevice',
+              ? 'Waiting for another signer\'s device'
+              : 'Waiting for ${possessiveOr(rest)} device',
           nextBody: [
             _canStillGoOut(input),
             'The cancel isn\'t final until Zafe runs there.',
@@ -688,7 +688,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         alert: p.nobodyAskedToCancel
             ? PageAlert(
                 'No signer has said they cancelled this',
-                'Their $aDevice may not have reached the server yet. ${_ask(input, now: false)}'
+                'Their device may not have reached the server yet. ${_ask(input, now: false)}'
                     .trim(),
               )
             : null,
@@ -735,7 +735,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       final day = input.day(p.expiryHeight);
       return PaymentPageModel(
         title: 'Ready to send',
-        nextTitle: 'Approved, but no $aDevice has sent it yet',
+        nextTitle: 'Approved, but no device has sent it yet',
         nextBody: day.isEmpty
             ? 'Any signer can send it now.'
             : 'Any signer can send it now. After $day it can\'t go out.',

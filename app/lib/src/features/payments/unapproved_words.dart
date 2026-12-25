@@ -1,5 +1,5 @@
 import '../../core/formatting/joined.dart';
-import '../../core/security/desktop_secrets.dart' show aDevice, thisDevice;
+import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/widgets/app_icon.dart';
 
 const kUnapprovedPage = 'Unapproved payment';
@@ -45,7 +45,7 @@ List<UnapprovedStep> unapprovedSteps({
   (
     icon: AppIcons.users,
     title: callOthers(others),
-    body: 'Find out whose $aDevice or backup was used. It may be yours.',
+    body: 'Find out whose device or backup was used. It may be yours.',
   ),
   (
     icon: AppIcons.arrowDownCircle,
@@ -56,7 +56,7 @@ List<UnapprovedStep> unapprovedSteps({
     icon: AppIcons.wallet,
     title: 'Move the rest',
     body: [
-      'If $threshold of you agree, create a new vault on ${aDevice}s that weren\'t used, and pay the rest to it.',
+      'If $threshold of you agree, create a new vault on devices that weren\'t used, and pay the rest to it.',
       if (limitWait != null) 'Over the spending limit it waits $limitWait.',
     ].join(' '),
   ),

@@ -47,9 +47,9 @@ void main() {
     expect(warning([maya], 2), startsWith('It can still go out until'));
     expect(
       warning([maya], 3),
-      'Zafe won\'t send it. The cancel isn\'t final until another signer\'s phone signs it.',
+      'Zafe won\'t send it. The cancel isn\'t final until another signer\'s device signs it.',
     );
-    expect(warning([], 3), contains('until 2 more signers\' phones sign it.'));
+    expect(warning([], 3), contains('until 2 more signers\' devices sign it.'));
   });
 
   test('the limit adds up what was already counted', () {
@@ -223,7 +223,7 @@ void main() {
     expect(m.nextTitle, 'Goes out $out');
     expect(
       m.nextBody,
-      'A signer\'s phone sends it. If none has, open Zafe before $until.',
+      'A signer\'s device sends it. If none has, open Zafe before $until.',
     );
     expect(m.note, '$kAnyCanCancel $kCancelTakes');
     expect(m.ring, isNotNull);
@@ -298,7 +298,7 @@ void main() {
       ),
     );
     expect(mine.title, 'Cancelling');
-    expect(mine.nextTitle, 'Waiting for Maya\'s or Ravi\'s phone');
+    expect(mine.nextTitle, 'Waiting for Maya\'s or Ravi\'s device');
     expect(
       mine.nextBody,
       'Zafe won\'t send it. The cancel isn\'t final until Zafe runs there.',
@@ -381,7 +381,7 @@ void main() {
       PageButton(PageAct.proposeAgain, _filled, enabled: false),
     ]);
     expect(m.note, contains('15'));
-    expect(m.note, contains('needs another signer\'s phone'));
+    expect(m.note, contains('needs another signer\'s device'));
     expect(m.note, contains('You can propose again once that confirms.'));
     expect(paymentPage(inputOf(mine)).buttons.single.enabled, isTrue);
   });
@@ -415,7 +415,7 @@ void main() {
         cancelSigners: [me],
       ),
     );
-    expect(cancelling.nextTitle, 'Waiting for another signer\'s phone');
+    expect(cancelling.nextTitle, 'Waiting for another signer\'s device');
     expect(cancelling.nextBody, endsWith(kPaysFromOldAddress));
   });
 
@@ -593,7 +593,7 @@ void main() {
       ),
     );
     expect(m.title, 'Ready to send');
-    expect(m.nextTitle, 'Approved, but no phone has sent it yet');
+    expect(m.nextTitle, 'Approved, but no device has sent it yet');
     expect(
       m.nextBody,
       'Any signer can send it now. After $until it can\'t go out.',
