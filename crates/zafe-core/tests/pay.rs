@@ -493,7 +493,7 @@ async fn nobody_can_cancel_in_someone_elses_name() {
     let cancel = payment.cancel.as_ref().unwrap();
     assert_eq!(cancel.signatures.len(), 2);
     let stolen = VaultEvent::Cancel {
-        payment: *id.as_ref(),
+        record: payment.record,
         signature: Some(cancel.signatures[0].encode()),
         at: 1,
     };
@@ -552,6 +552,7 @@ async fn an_approval_without_the_cancel_signature_is_ignored() {
     }];
     let approval = approve(&view, &logged.pczt, Intent::Pay(&payees), &[], &seed).unwrap();
     let bare = VaultEvent::Approval {
+        record: logged.record,
         approval: approval.encode(),
         cancel: None,
         at: NOW,
@@ -748,20 +749,28 @@ async fn a_member_who_says_one_thing_and_pays_another_is_refused() {
         .unwrap()
         .pczt
         .clone();
-    assert!(matches!(
-        world.members[2]
-            .log(&VaultEvent::Payment {
-                pczt: large.clone(),
-                purpose: Purpose::Pay(vec![payee(ZEC)]),
-                replaces: vec![],
-                cancel: None,
-                at: 1,
-            })
-            .await,
-        Err(NodeError::Invalid(
-            zafe_core::vault::VaultError::RepeatedPayment(_)
-        ))
-    ));
+    world.members[2]
+        .log(&VaultEvent::Payment {
+            pczt: large.clone(),
+            purpose: Purpose::Pay(vec![payee(ZEC)]),
+            replaces: vec![],
+            cancel: None,
+            at: 1,
+        })
+        .await
+        .unwrap();
+    let state = world.members[1].state().await;
+    assert_eq!(state.records_of(&second).count(), 2);
+    let known = world.members[1]
+        .at(async |desk| {
+            desk.known_in(desk.state(), &second)
+                .unwrap()
+                .purpose
+                .clone()
+        })
+        .await
+        .unwrap();
+    assert_eq!(known, Purpose::Pay(vec![payee(4 * ZEC)]));
     drop(honest);
 
     let mut other = common_world_with_lie(&large).await;
@@ -851,6 +860,7 @@ async fn approvals_that_dont_verify_or_belong_to_someone_else_are_ignored() {
         )
     };
     let copy = VaultEvent::Approval {
+        record: state.payment(&id).unwrap().record,
         approval: theirs.encode(),
         cancel: None,
         at: 1,
@@ -866,6 +876,7 @@ async fn approvals_that_dont_verify_or_belong_to_someone_else_are_ignored() {
         ..theirs
     };
     let forged = VaultEvent::Approval {
+        record: state.payment(&id).unwrap().record,
         approval: forged.encode(),
         cancel: None,
         at: 1,
@@ -1792,6 +1803,7 @@ async fn a_payment_open_longer_than_agreed_holds_nothing() {
         at: NOW,
     };
     world.members[0].log(&payment).await.unwrap();
+    let state = world.members[0].state().await;
     for member in &world.members[..2] {
         let seed = member_seed(&member.id);
         let view = View {
@@ -1813,6 +1825,7 @@ async fn a_payment_open_longer_than_agreed_holds_nothing() {
         };
         let approval = approve(&view, &proposal.pczt, Intent::Pay(&payees), &[], &seed).unwrap();
         let approval = VaultEvent::Approval {
+            record: state.payment(&proposal.id).unwrap().record,
             approval: approval.encode(),
             cancel: None,
             at: NOW,
@@ -1954,9 +1967,10 @@ async fn hold_with(world: &mut World, kind: Cancel) -> TxId {
         })
         .await
         .unwrap_or_else(|error| panic!("{kind:?}: {error}"));
+    let record = world.members[0].state().await.payment(&id).unwrap().record;
     world.members[0]
         .log(&VaultEvent::Cancel {
-            payment: *id.as_ref(),
+            record,
             signature: None,
             at: NOW,
         })
@@ -2400,7 +2414,11 @@ async fn a_cancel_goes_out_past_a_chain_server_whose_history_doesnt_add_up() {
     world.members[2].sync().await;
     world.chain.set(|node| node.shift = 1 << 40);
     world.chain.mine(1);
-    assert!(world.members[2].at(async |_| ()).await.is_err());
+    let unchecked = world.members[2]
+        .at(async |desk| desk.chain().unchecked.clone())
+        .await
+        .unwrap();
+    assert!(unchecked.is_some_and(|check| check.stopped_by.is_some()));
     world.members[2].cancel(id).await.unwrap();
     world.chain.mine(1);
     world.chain.set(|node| node.shift = 0);
@@ -3551,11 +3569,17 @@ async fn a_way_out_logged_first_under_a_false_name_blocks_nobody() {
         };
         world.members[2].log(&entry).await.unwrap();
         if matches!(planted, Planted::TakenBack) {
+            let state = world.members[2].state().await;
             let event = VaultEvent::TakeBack {
-                payment: *guessed.id.as_ref(),
+                record: state.payment(&guessed.id).unwrap().record,
                 at: NOW,
             };
-            world.members[2].log(&event).await.unwrap();
+            assert!(matches!(
+                world.members[2].log(&event).await,
+                Err(NodeError::Invalid(
+                    zafe_core::vault::VaultError::CannotTakeBack(_)
+                ))
+            ));
         }
         for who in [1, 0] {
             let answer = world.members[who].cancel(id).await;

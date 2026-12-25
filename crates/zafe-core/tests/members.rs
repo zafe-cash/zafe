@@ -625,18 +625,16 @@ async fn with_a_policy_the_move_waits_and_no_one_member_stops_it() {
     assert_eq!(world.chain.offered(), 0);
     let state = world.members[2].state().await;
     let moved = state.changes[0].moves[0].payments[0];
+    let record = state.changes[0].moves[0].records[0];
     let removed = &mut world.members[2];
     for event in [
-        VaultEvent::TakeBack {
-            payment: *moved.as_ref(),
-            at: NOW,
-        },
+        VaultEvent::TakeBack { record, at: NOW },
         VaultEvent::Decline {
             payment: *moved.as_ref(),
             at: NOW,
         },
         VaultEvent::Cancel {
-            payment: *moved.as_ref(),
+            record,
             signature: None,
             at: NOW,
         },
@@ -1821,12 +1819,14 @@ async fn a_cancel_others_signed_for_keeps_its_coin_out_of_the_move_and_still_fin
     ));
 }
 
-fn ask_to_cancel(id: TxId) -> VaultEvent {
-    VaultEvent::Cancel {
-        payment: *id.as_ref(),
+async fn ask_to_cancel(member: &mut Member, id: TxId) {
+    let record = member.state().await.payment(&id).unwrap().record;
+    let event = VaultEvent::Cancel {
+        record,
         signature: None,
         at: NOW,
-    }
+    };
+    member.log(&event).await.unwrap();
 }
 
 #[tokio::test]
@@ -1846,12 +1846,7 @@ async fn a_cancel_is_backed_whatever_a_move_says_about_the_payment() {
     let (replaces, coins, _) = first_move(&mut world.members[0], change).await;
     assert_eq!((replaces.len(), coins), (2, 2));
 
-    let ask = |id: TxId| VaultEvent::Cancel {
-        payment: *id.as_ref(),
-        signature: None,
-        at: NOW,
-    };
-    world.members[3].log(&ask(payment)).await.unwrap();
+    ask_to_cancel(&mut world.members[3], payment).await;
     assert_eq!(cancel_signatures(&mut world.members[1], payment).await, 2);
     world.members[1].sync().await;
     assert_eq!(cancel_signatures(&mut world.members[1], payment).await, 3);
@@ -1866,7 +1861,7 @@ async fn a_cancel_is_backed_whatever_a_move_says_about_the_payment() {
     let state = world.members[0].state().await;
     let sets = &state.change(&change).unwrap().moves;
     assert_eq!((sets.len(), sets[0].approvers.len()), (1, 3));
-    world.members[3].log(&ask(other)).await.unwrap();
+    ask_to_cancel(&mut world.members[3], other).await;
     world.members[1].sync().await;
     assert_eq!(cancel_signatures(&mut world.members[1], other).await, 3);
 }
@@ -2218,6 +2213,7 @@ async fn approve_dishonestly(member: &mut Member, id: TxId) -> VaultEvent {
     )
     .unwrap();
     VaultEvent::Approval {
+        record: logged.record,
         approval: theirs.encode(),
         cancel: None,
         at: NOW,
@@ -3163,7 +3159,7 @@ async fn two_leavers_cancel_a_payment_they_approved_and_the_change_still_happens
     else {
         panic!("the move waits");
     };
-    world.members[3].log(&ask_to_cancel(theirs)).await.unwrap();
+    ask_to_cancel(&mut world.members[3], theirs).await;
     world.members[0].sync().await;
     world.members[1].sync().await;
     world.chain.mine(1);
@@ -3525,7 +3521,7 @@ async fn two_leavers_in(mut world: World) -> TwoLeavers {
         panic!("the move waits");
     };
     for id in [alone, later] {
-        world.members[3].log(&ask_to_cancel(id)).await.unwrap();
+        ask_to_cancel(&mut world.members[3], id).await;
     }
     TwoLeavers {
         world,
@@ -3921,6 +3917,7 @@ async fn approve_with_other_software(member: &mut Member, id: TxId, amount: u64)
     )
     .unwrap();
     let event = VaultEvent::Approval {
+        record: logged.record,
         approval: both.payment.encode(),
         cancel: Some(both.cancel.encode()),
         at: NOW,
@@ -4293,7 +4290,7 @@ async fn review3_two_leavers_cant_keep_every_set_from_its_last_approval() {
         }
         let theirs = waits_as_short_as_it_can(&mut world.members[3], ZEC).await;
         approve_with_other_software(&mut world.members[4], theirs, ZEC).await;
-        world.members[4].log(&ask_to_cancel(theirs)).await.unwrap();
+        ask_to_cancel(&mut world.members[4], theirs).await;
         seen.push("their payment and its cancel".into());
     }
     panic!(
@@ -4333,7 +4330,7 @@ async fn one_leaver_holds_up_a_change_that_keeps_too_few_old_members_and_strands
     let mut taps = 0;
     for round in 0..3 {
         let theirs = world.members[3].pay(15 * ZEC).await.unwrap();
-        world.members[3].log(&ask_to_cancel(theirs)).await.unwrap();
+        ask_to_cancel(&mut world.members[3], theirs).await;
         let held_up = world.members[0].approve_change(change).await;
         assert!(
             matches!(&held_up, Err(PayError::PaymentsInTheWay(found)) if found.payments() == [theirs]),
@@ -4367,7 +4364,7 @@ async fn one_leaver_holds_up_a_change_that_keeps_too_few_old_members_and_strands
             }
         }
         let theirs = logged.unwrap();
-        world.members[3].log(&ask_to_cancel(theirs)).await.unwrap();
+        ask_to_cancel(&mut world.members[3], theirs).await;
         for member in &mut world.members[0..3] {
             member.sync().await;
         }
@@ -4402,7 +4399,7 @@ async fn the_others_remove_a_member_who_stalls_alone_and_then_finish() {
     let wanted = world.members[0].propose(&three, 0, 2).await.unwrap();
     agree(&mut world, wanted, &[0, 1]).await;
     let theirs = world.members[4].pay(15 * ZEC).await.unwrap();
-    world.members[4].log(&ask_to_cancel(theirs)).await.unwrap();
+    ask_to_cancel(&mut world.members[4], theirs).await;
     assert!(matches!(
         world.members[0].approve_change(wanted).await,
         Err(PayError::PaymentsInTheWay(_))
@@ -4426,10 +4423,7 @@ async fn the_others_remove_a_member_who_stalls_alone_and_then_finish() {
             again = their_payment(&mut world.members[4], 11 * ZEC, coin).await;
         }
     }
-    world.members[4]
-        .log(&ask_to_cancel(again.unwrap()))
-        .await
-        .unwrap();
+    ask_to_cancel(&mut world.members[4], again.unwrap()).await;
     for member in &mut world.members[0..4] {
         member.sync().await;
     }
@@ -4842,6 +4836,7 @@ async fn their_approval(member: &mut Member, id: TxId) -> Option<()> {
     )
     .ok()?;
     let event = VaultEvent::Approval {
+        record: logged.record,
         approval: both.payment.encode(),
         cancel: Some(both.cancel.encode()),
         at: NOW,
@@ -5737,7 +5732,7 @@ async fn review4_one_cancel_takes_one_coin_out_of_a_set_a_leaver_logged() {
     else {
         panic!("the move waits");
     };
-    world.members[4].log(&ask_to_cancel(theirs)).await.unwrap();
+    ask_to_cancel(&mut world.members[4], theirs).await;
     for member in &mut world.members[0..3] {
         member.sync().await;
     }
@@ -6658,3 +6653,15 @@ async fn a_flood_of_small_coins_slows_nothing_and_stops_no_change() {
         ChangeStatus::Approved { .. }
     ));
 }
+
+#[path = "log_records/relogged.rs"]
+mod relogged;
+
+#[path = "log_records/flood.rs"]
+mod flood;
+
+#[path = "log_records/false_move.rs"]
+mod false_move;
+
+#[path = "log_records/any_entry.rs"]
+mod any_entry;
