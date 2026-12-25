@@ -95,6 +95,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   bool get _checked =>
       [for (var i = 0; i < 3; i++) _matches(i)].every((m) => m);
 
+  bool _writing = false;
+
   Future<void> _export() async {
     if (!await confirmUnlock(
       context,
@@ -104,6 +106,15 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     )) {
       throw const ActionCancelled();
     }
+    if (mounted) setState(() => _writing = true);
+    try {
+      await _write();
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
+  }
+
+  Future<void> _write() async {
     final vault = ref.read(vaultProvider);
     final names = MemberNames.toSigners(
       await MemberNames.read(vault.activeId!),

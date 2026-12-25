@@ -141,7 +141,7 @@ extension _DeskExport on _ExportScreenState {
             DeskActionButton(
               alignStart: true,
               label: 'Create backup',
-              busyLabel: 'Encrypting...',
+              busyLabel: _writing ? 'Encrypting...' : null,
               large: true,
               enabled: _checked,
               onPressed: _export,

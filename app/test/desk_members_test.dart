@@ -371,6 +371,35 @@ void main() {
     expect(find.text('Leave'), findsOneWidget);
   });
 
+  desk('the backup says Encrypting only once the password is given', (
+    tester,
+  ) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(asksPassword: true),
+      path: '/export',
+    );
+    final words = [
+      for (final tile in find.byType(Text).evaluate())
+        if ((tile.widget as Text).data case final text?
+            when RegExp(r'^[a-z]{3,8}$').hasMatch(text))
+          text,
+    ];
+    expect(words, hasLength(12));
+    await press(tester, 'I saved them');
+    final asked = [
+      for (final label in find.textContaining(RegExp(r'^Word \d+$')).evaluate())
+        int.parse((label.widget as Text).data!.split(' ').last),
+    ];
+    for (final (i, n) in asked.indexed) {
+      await tester.enterText(find.byType(EditableText).at(i), words[n - 1]);
+      await tester.pump();
+    }
+    await press(tester, 'Create backup');
+    expect(find.text('Export'), findsWidgets);
+    expect(find.text('Encrypting...'), findsNothing);
+  });
+
   desk('Esc leaves the backup from any step', (tester) async {
     final router = await pumpDesk(
       tester,
