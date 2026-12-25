@@ -49,8 +49,10 @@ pub enum LinkError {
     DraftTooLarge,
     #[error("the vault moved to {to}: the phone links this computer again there")]
     Moved { to: String },
-    #[error("the vault has new members: open Zafe on the phone, then follow it here")]
+    #[error("the phone sent the vault's next address: follow it here")]
     NewMembers,
+    #[error("the vault has new members: open Zafe on the phone, then follow it here")]
+    PhoneFirst,
     #[error("the phone hasn't sent the vault's next address yet")]
     NothingToFollow,
 }

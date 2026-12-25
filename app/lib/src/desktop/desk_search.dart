@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme/app_theme.dart';
+import '../providers/device_lock_provider.dart' show appLockedProvider;
 import 'desktop_kit.dart';
 
 const kNothingFound = 'Nothing found';
@@ -35,7 +37,7 @@ class DeskSearch {
   }
 }
 
-class DeskSearchField extends StatefulWidget {
+class DeskSearchField extends ConsumerStatefulWidget {
   const DeskSearchField({
     super.key,
     required this.search,
@@ -50,10 +52,10 @@ class DeskSearchField extends StatefulWidget {
   final bool autofocus;
 
   @override
-  State<DeskSearchField> createState() => _DeskSearchFieldState();
+  ConsumerState<DeskSearchField> createState() => _DeskSearchFieldState();
 }
 
-class _DeskSearchFieldState extends State<DeskSearchField> {
+class _DeskSearchFieldState extends ConsumerState<DeskSearchField> {
   @override
   void initState() {
     super.initState();
@@ -76,6 +78,7 @@ class _DeskSearchFieldState extends State<DeskSearchField> {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.keyF ||
         !deskCommandPressed() ||
+        ref.read(appLockedProvider) ||
         !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return false;
     }

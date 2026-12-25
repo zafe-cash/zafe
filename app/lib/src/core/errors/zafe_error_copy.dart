@@ -134,6 +134,8 @@ String zafeErrorMessage(
       'This vault moved servers. Open Zafe on your phone.',
     ZafeErrorKind.linkedVaultChanged =>
       'This vault changed signers. Open Zafe on your phone.',
+    ZafeErrorKind.linkedVaultPhoneFirst =>
+      'This vault changed signers. Open Zafe on your phone to finish the move.',
     ZafeErrorKind.onYourPhone => 'Do this in Zafe on your phone.',
     ZafeErrorKind.notAvailableYet => 'This version of Zafe can\'t do this yet.',
     ZafeErrorKind.backupFirst =>

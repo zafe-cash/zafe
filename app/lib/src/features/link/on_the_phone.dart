@@ -7,7 +7,7 @@ enum PhoneStep {
   compare('Compare words on your phone'),
   invite('Invite and compare words on your phone'),
   cancel('Cancel on your phone'),
-  follow('Switch on your phone');
+  follow('Open Zafe on your phone to finish the move');
 
   const PhoneStep(this.label);
   final String label;

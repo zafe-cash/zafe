@@ -448,6 +448,7 @@ Future<void> _logBackgroundError(
         ZafeErrorKind.notLinkedHere,
         ZafeErrorKind.linkedVaultMoved,
         ZafeErrorKind.linkedVaultChanged,
+        ZafeErrorKind.linkedVaultPhoneFirst,
       }.contains(error.kind)) {
     return;
   }

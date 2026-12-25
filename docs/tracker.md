@@ -114,7 +114,10 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       (2026-12-25; a linked computer switches with `followLinkedMove`).
 - [x] A computer notifies about its open vault when the window is behind others, minimised or locked
       (2026-12-25). Not run on a real Windows, macOS or Linux desktop.
-- [ ] A linked computer never notifies: the background check reads only vaults this device signs for.
+- [x] A linked computer notifies and says where to act; several payments go to the phone as one request; drafts live
+      in memory until proposed or discarded; search, selectable text, shortcuts in tooltips (2026-12-26,
+      `bonsai-desk4`, critique round 2). Not run on Windows or macOS.
+- [ ] Computer: setups, joins and drafts waiting on the phone don't light the tray dot (`actionableCount` skips them).
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
       phone, approve, a payment over the limit waits, cancel it (the old way, with two
       approvals). Not run: the send at the end of the delay on a

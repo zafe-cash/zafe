@@ -1,5 +1,8 @@
 part of '../features/home/sync_status_screen.dart';
 
+const kPickZcashServer = 'Pick another Zcash server';
+const kMoveVaultServer = 'Move the vault to another server';
+
 extension _DeskStatus on _SyncStatusScreenState {
   Widget _desk() {
     final d = context.desk;
@@ -35,7 +38,6 @@ extension _DeskStatus on _SyncStatusScreenState {
       firstSync: syncing && vault.firstSync,
     );
     final StatusWords(:trouble, :hidden, :second) = said;
-    final heights = ref.watch(proposalsProvider.select((p) => p.serverClock));
     final downSince =
         failure?.kind == SyncFailureKind.relayUnreachable &&
             vault.activeId != null
@@ -51,59 +53,99 @@ extension _DeskStatus on _SyncStatusScreenState {
     final suggested = longOutage ? _suggested : null;
     final name = ref.watch(activeVaultNameProvider) ?? 'this vault';
     final endpoint = failure?.endpoint;
+    final picks =
+        (failure?.suggestsSettings ?? false) &&
+        endpoint != SyncEndpoint.relay &&
+        failure?.kind != SyncFailureKind.relayUnreachable &&
+        failure?.kind != SyncFailureKind.relayMembership;
+    final tries =
+        failure != null &&
+        failure.kind != SyncFailureKind.wrongNetwork &&
+        !failure.canRestoreRelay &&
+        !failure.canFollowRelay;
     String last(DateTime? at) => formatLastSuccess(at);
     Widget card({
       required String icon,
       required String title,
       required String detail,
       required String state,
-      required SyncTone tone,
+      required SyncTone? tone,
     }) {
       final dot = switch (tone) {
         SyncTone.ok => d.okText,
         SyncTone.busy => d.brandText,
         SyncTone.warn => d.goldGlow,
+        null => null,
       };
       return Padding(
         padding: const EdgeInsets.only(top: 12),
         child: DeskCard(
           padding: const EdgeInsets.fromLTRB(18, 16, 20, 16),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: d.surfaceSunk,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: DeskIcon(icon, color: d.brandText),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: DesktopType.bodyStrong.copyWith(color: d.ink),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final under =
+                  box.maxWidth < MediaQuery.textScalerOf(context).scale(480);
+              final says = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (dot != null) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: dot,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                    Text(
-                      detail,
-                      style: DesktopType.body.copyWith(color: d.muted),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      state,
+                      style: DesktopType.body.copyWith(color: d.ink),
+                    ),
+                  ),
+                ],
+              );
+              return Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: d.surfaceSunk,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    alignment: Alignment.center,
+                    child: DeskIcon(icon, color: d.brandText),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: DesktopType.bodyStrong.copyWith(color: d.ink),
+                        ),
+                        Text(
+                          detail,
+                          style: DesktopType.body.copyWith(color: d.muted),
+                        ),
+                        if (under) ...[const SizedBox(height: 4), says],
+                      ],
+                    ),
+                  ),
+                  if (!under) ...[
+                    const SizedBox(width: 20),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.4),
+                      child: says,
                     ),
                   ],
-                ),
-              ),
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 8),
-              Text(state, style: DesktopType.body.copyWith(color: d.ink)),
-            ],
+                ],
+              );
+            },
           ),
         ),
       );
@@ -145,7 +187,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                   ? SyncTone.busy
                   : tor.enabled
                   ? SyncTone.ok
-                  : SyncTone.busy,
+                  : null,
             ),
             card(
               icon: DeskIcons.server,
@@ -161,14 +203,7 @@ extension _DeskStatus on _SyncStatusScreenState {
             card(
               icon: DeskIcons.activity,
               title: 'Zcash server · ${_host(endpoints.lightwalletdUrl)}',
-              detail: [
-                if (trouble != null && trouble.canCheck && heights != null) ...[
-                  'Its newest block ${heights.serverHeight}',
-                  'Expected ${heights.height} at most',
-                ] else if (vault.balance?.height case final h?)
-                  'Block $h',
-                'Last synced: ${last(syncedAt)}',
-              ].join(' · '),
+              detail: 'Last synced: ${last(syncedAt)}',
               state: chainDown
                   ? failure.statusLabel
                   : trouble != null
@@ -215,7 +250,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                             onPressed: () => _moveTo(suggested),
                           ),
                           DeskButton(
-                            label: 'Pick another server',
+                            label: kMoveVaultServer,
                             kind: DeskButtonKind.secondary,
                             onPressed: () => context.push('/vault-server'),
                           ),
@@ -237,19 +272,25 @@ extension _DeskStatus on _SyncStatusScreenState {
                     label: 'Ask a second server',
                     busyLabel: 'Checking...',
                     errorFallback: 'Couldn\'t reach ${second.operator}.',
-                    onPressed: () => ref
-                        .read(proposalsProvider.notifier)
-                        .checkHeightWith(second.url),
+                    onPressed: () async {
+                      try {
+                        await ref
+                            .read(proposalsProvider.notifier)
+                            .checkHeightWith(second.url);
+                      } finally {
+                        _secondAsked();
+                      }
+                    },
                   ),
-                if (trouble != null)
+                if (trouble != null && (second == null || _askedSecond))
                   DeskButton(
-                    label: 'Pick another server',
+                    label: kPickZcashServer,
                     kind: second == null
                         ? DeskButtonKind.primary
                         : DeskButtonKind.secondary,
                     onPressed: () => context.push('/zcash-server'),
                   ),
-                if (failure != null)
+                if (tries)
                   DeskButton(
                     label: _retrying ? 'Trying...' : 'Try again',
                     kind: DeskButtonKind.secondary,
@@ -273,29 +314,38 @@ extension _DeskStatus on _SyncStatusScreenState {
                     errorFallback: 'Couldn\'t follow the server.',
                     onPressed: _follow,
                   ),
-                if (canSign)
+                if (canSign &&
+                    suggested == null &&
+                    (moving ||
+                        hidden != null ||
+                        (failure?.canMoveRelay ?? false)))
                   DeskButton(
-                    label: moving ? 'See the move' : 'Move to another server',
+                    label: moving ? 'See the move' : kMoveVaultServer,
                     kind: DeskButtonKind.secondary,
                     onPressed: () => context.push('/vault-server'),
                   ),
-                if ((failure?.suggestsSettings ?? false) &&
-                    endpoint != SyncEndpoint.relay)
+                if (failure?.kind == SyncFailureKind.torFailed)
                   DeskButton(
-                    label: failure!.kind == SyncFailureKind.torFailed
-                        ? 'Tor settings'
-                        : 'Zcash server',
+                    label: 'Tor settings',
                     kind: DeskButtonKind.secondary,
-                    onPressed: () => failure.kind == SyncFailureKind.torFailed
-                        ? context.go('/settings')
-                        : context.push('/zcash-server'),
+                    onPressed: () => context.go('/settings'),
+                  )
+                else if (picks)
+                  DeskButton(
+                    label: kPickZcashServer,
+                    kind: DeskButtonKind.secondary,
+                    onPressed: () => context.push('/zcash-server'),
                   ),
-                DeskButton(
-                  label: 'Diagnostic report',
-                  kind: DeskButtonKind.secondary,
-                  onPressed: () => context.push('/diagnostics'),
-                ),
               ],
+            ),
+            const SizedBox(height: 18),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DeskButton(
+                label: 'Diagnostic report',
+                kind: DeskButtonKind.ghost,
+                onPressed: () => context.push('/diagnostics'),
+              ),
             ),
           ],
         ),

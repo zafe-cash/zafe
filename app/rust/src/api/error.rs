@@ -88,6 +88,7 @@ pub enum ZafeErrorKind {
     OldVaultUnreadable,
     ServerBusy,
     DiskFull,
+    LinkedVaultPhoneFirst,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,8 +240,9 @@ impl From<NodeError> for ZafeError {
                 LinkError::OwnerLeft => ZafeErrorKind::Unlinked,
                 LinkError::BadDraft | LinkError::DraftTooLarge => ZafeErrorKind::InvalidInput,
                 LinkError::Moved { .. } => ZafeErrorKind::LinkedVaultMoved,
-                LinkError::NewMembers | LinkError::NothingToFollow => {
-                    ZafeErrorKind::LinkedVaultChanged
+                LinkError::NewMembers => ZafeErrorKind::LinkedVaultChanged,
+                LinkError::PhoneFirst | LinkError::NothingToFollow => {
+                    ZafeErrorKind::LinkedVaultPhoneFirst
                 }
             },
             NodeError::Relay(RelayClientError::TooManyReaders) => ZafeErrorKind::TooManyReaders,

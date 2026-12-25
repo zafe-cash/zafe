@@ -83,45 +83,46 @@ extension _DeskJoin on _JoinChangeState {
               const SizedBox(height: 16),
               Text(error, style: DesktopType.body.copyWith(color: d.goldText)),
             ],
-            const SizedBox(height: 24),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                if (asks) ...[
-                  DeskButton(
-                    label: kDontMatch,
-                    kind: DeskButtonKind.secondary,
-                    onPressed: () =>
-                        unawaited(differ.differ(kJoinRoom, info.proposer)),
-                  ),
-                  DeskActionButton(
-                    label: kReadOutAndMatch,
-                    kind: _over.isEmpty
-                        ? DeskButtonKind.primary
-                        : DeskButtonKind.secondary,
-                    leading: DeskIcons.check,
-                    doneLabel: 'Confirmed',
-                    afterSeen: true,
-                    alignStart: true,
-                    onPressed: () => _confirm(words),
-                  ),
-                ] else ...[
-                  if (differs)
+            if (asks || differs) ...[
+              const SizedBox(height: 24),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  if (asks) ...[
+                    DeskButton(
+                      label: kDontMatch,
+                      kind: DeskButtonKind.secondary,
+                      onPressed: () =>
+                          unawaited(differ.differ(kJoinRoom, info.proposer)),
+                    ),
+                    DeskActionButton(
+                      label: kReadOutAndMatch,
+                      kind: _over.isEmpty
+                          ? DeskButtonKind.primary
+                          : DeskButtonKind.secondary,
+                      leading: DeskIcons.check,
+                      doneLabel: 'Confirmed',
+                      afterSeen: true,
+                      alignStart: true,
+                      onPressed: () => _confirm(words),
+                    ),
+                  ] else ...[
                     DeskButton(
                       label: kCompareAgain,
                       kind: DeskButtonKind.ghost,
                       onPressed: () =>
                           unawaited(differ.again(kJoinRoom, info.proposer)),
                     ),
-                  DeskButton(
-                    label: 'Leave',
-                    kind: DeskButtonKind.secondary,
-                    onPressed: () => unawaited(remove()),
-                  ),
+                    DeskButton(
+                      label: 'Leave',
+                      kind: DeskButtonKind.secondary,
+                      onPressed: () => unawaited(remove()),
+                    ),
+                  ],
                 ],
-              ],
-            ),
+              ),
+            ],
             if (others.isNotEmpty && !differs) ...[
               const SizedBox(height: 28),
               Text(
@@ -130,6 +131,17 @@ extension _DeskJoin on _JoinChangeState {
               ),
               const SizedBox(height: 6),
               ..._peers(others),
+            ],
+            if (!asks && !differs) ...[
+              const SizedBox(height: 28),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: DeskButton(
+                  label: 'Leave this setup',
+                  kind: DeskButtonKind.ghost,
+                  onPressed: () => unawaited(remove()),
+                ),
+              ),
             ],
           ],
         ),

@@ -132,7 +132,7 @@ impl Computer<'_> {
         }
         Err(
             NodeError::Link(match change.stays(&self.view.owner.sig_pk) {
-                true => LinkError::NewMembers,
+                true => LinkError::PhoneFirst,
                 false => LinkError::OwnerLeft,
             })
             .into(),
@@ -184,7 +184,7 @@ impl Computer<'_> {
             return Ok((!has_joined).then_some(address));
         };
         if reading.has_moved().is_some() {
-            return Err(NodeError::Link(LinkError::NewMembers).into());
+            return Err(NodeError::Link(LinkError::PhoneFirst).into());
         }
         Ok((!has_joined || reading.is_in_effect()).then_some(address))
     }
@@ -195,7 +195,7 @@ impl Computer<'_> {
             return Err(PayError::OffTheClock);
         }
         if reading.has_moved().is_some() {
-            return Err(NodeError::Link(LinkError::NewMembers).into());
+            return Err(NodeError::Link(LinkError::PhoneFirst).into());
         }
         if self.joined_with_this_vault()? && !reading.is_in_effect() {
             return Err(NodeError::NotReady("the vault isn't in use yet".into()).into());
@@ -207,7 +207,7 @@ impl Computer<'_> {
         let moved: Option<Vec<[u8; 32]>> = self.files.record(state_dir::MOVED_TO)?;
         match moved.is_none_or(|changes| changes.is_empty()) {
             true => Ok(()),
-            false => Err(NodeError::Link(LinkError::NewMembers).into()),
+            false => Err(NodeError::Link(LinkError::PhoneFirst).into()),
         }
     }
 

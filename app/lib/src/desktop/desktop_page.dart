@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/layout/mobile/seen_gate.dart' show MustSee;
 import '../core/theme/app_theme.dart';
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
@@ -95,7 +96,7 @@ class DeskPage extends StatelessWidget {
     super.key,
     required this.child,
     this.maxWidth = 880,
-    this.padding = const EdgeInsets.fromLTRB(40, 44, 40, 120),
+    this.padding = const EdgeInsets.fromLTRB(40, 44, 40, 60),
   });
 
   final Widget child;
@@ -127,9 +128,11 @@ class DeskPushedPage extends StatelessWidget {
     this.onBack,
     this.showBack = true,
     this.titleFocus = false,
+    this.takesNote = false,
   });
 
   final bool titleFocus;
+  final bool takesNote;
   final String title;
   final Widget child;
   final Widget? bar;
@@ -141,6 +144,11 @@ class DeskPushedPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = context.desk;
     final back = onBack ?? () => deskBack(context);
+    final given = bar;
+    final note = takesNote && given is DeskBarRow && _isLarge(context)
+        ? given.pageNote
+        : null;
+    final shown = note == null ? given : (given! as DeskBarRow).withoutNote();
     return Focus(
       autofocus: !titleFocus,
       skipTraversal: true,
@@ -161,49 +169,92 @@ class DeskPushedPage extends StatelessWidget {
             Expanded(
               child: Stack(
                 children: [
-                  Positioned.fill(child: child),
+                  Positioned.fill(
+                    child: DeskPageNote(text: note, child: child),
+                  ),
                   if (showBack)
                     Positioned(
                       left: 30,
                       top: 0,
                       height: 56,
-                      child: Row(
-                        children: [
-                          DeskHover(
-                            semanticsLabel: 'Back',
-                            onTap: back,
-                            builder: (context, hover) => Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: hover ? d.window : d.surface,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: d.line),
-                              ),
-                              alignment: Alignment.center,
-                              child: DeskIcon(DeskIcons.back, color: d.ink),
+                      child: Center(
+                        child: DeskHover(
+                          semanticsLabel: 'Back',
+                          onTap: back,
+                          builder: (context, hover) => Container(
+                            constraints: const BoxConstraints(minHeight: 32),
+                            padding: const EdgeInsets.fromLTRB(7, 4, 12, 4),
+                            decoration: BoxDecoration(
+                              color: hover ? d.window : d.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: d.line),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                DeskIcon(DeskIcons.back, color: d.ink),
+                                const SizedBox(width: 8),
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    title,
+                                    style: DesktopType.body.copyWith(
+                                      color: hover ? d.ink : d.inkSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              title,
-                              style: DesktopType.body.copyWith(color: d.muted),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            if (bar != null) DeskBottomBar(width: barWidth, child: bar!),
+            if (shown != null)
+              DeskBottomBar(
+                width: barWidth,
+                child: FocusTraversalGroup(child: shown),
+              ),
           ],
         ),
       ),
     );
   }
+}
+
+bool _isLarge(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) > 14;
+
+class DeskPageNote extends InheritedWidget {
+  const DeskPageNote({super.key, required this.text, required super.child});
+
+  final String? text;
+
+  static Widget below(BuildContext context, Widget child) {
+    final text = context
+        .dependOnInheritedWidgetOfExactType<DeskPageNote>()
+        ?.text;
+    if (text == null) return child;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        child,
+        const SizedBox(height: 18),
+        MustSee(
+          what: text,
+          child: Text(
+            text,
+            style: DesktopType.body.copyWith(color: context.desk.muted),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  bool updateShouldNotify(DeskPageNote old) => old.text != text;
 }
 
 class DeskBottomBar extends StatelessWidget {
@@ -268,6 +319,12 @@ class DeskBarRow extends StatelessWidget {
   final String? total;
   final List<Widget> actions;
   final Color? noteColor;
+
+  String? get pageNote => noteColor == null ? note : null;
+
+  Widget? withoutNote() => total == null && actions.isEmpty
+      ? null
+      : DeskBarRow(total: total, actions: actions);
 
   @override
   Widget build(BuildContext context) {

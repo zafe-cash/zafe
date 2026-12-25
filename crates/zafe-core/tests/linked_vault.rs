@@ -523,17 +523,17 @@ async fn a_computer_retires_the_old_address_without_its_phone_then_follows() {
     assert!(!views[0].can_follow && !views[0].can_take_back);
     assert!(matches!(
         link_error(computer.address().await),
-        LinkError::NewMembers
+        LinkError::PhoneFirst
     ));
     assert!(matches!(
         link_error(computer.draft().await),
-        LinkError::NewMembers
+        LinkError::PhoneFirst
     ));
 
     world.chain.mine(DEEP);
     assert!(matches!(
         link_error(computer.overview().await),
-        LinkError::NewMembers
+        LinkError::PhoneFirst
     ));
     assert!(matches!(
         link_error(leavers.overview().await),
@@ -546,6 +546,10 @@ async fn a_computer_retires_the_old_address_without_its_phone_then_follows() {
 
     let (_, told) = world.phones[0].follow().await;
     assert_eq!(told, 1);
+    assert!(matches!(
+        link_error(computer.overview().await),
+        LinkError::NewMembers
+    ));
     computer.follow().await;
     assert!(computer.view.before.is_some());
     let phones = world.phones[0].material.clone();
@@ -1147,14 +1151,14 @@ async fn a_height_a_server_made_up_never_moves_a_computer_or_gives_an_address() 
     assert!(seen.is_ok(), "mined, but not known to be settled: {seen:?}");
     assert!(matches!(
         link_error(computer.address().await),
-        LinkError::NewMembers
+        LinkError::PhoneFirst
     ));
 
     computer.chain = world.chain.clone();
     world.chain.mine(DEEP);
     assert!(matches!(
         link_error(computer.overview().await),
-        LinkError::NewMembers
+        LinkError::PhoneFirst
     ));
 }
 

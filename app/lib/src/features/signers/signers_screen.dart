@@ -34,6 +34,7 @@ import '../../desktop/desk_dial.dart' show DeskTone;
 import '../../desktop/desk_document.dart';
 import '../../desktop/desk_scene.dart';
 import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_frame.dart' show DeskNewPayment;
 import '../../rust/api/members.dart' show MemberChangeInfo;
 
 part '../../desktop/desk_signers.dart';

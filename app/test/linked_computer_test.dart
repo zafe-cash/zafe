@@ -72,10 +72,14 @@ void main() {
     ZafeError error(ZafeErrorKind kind) =>
         ZafeError(kind: kind, message: '', endpoint: ZafeEndpoint.none);
     final changed = error(ZafeErrorKind.linkedVaultChanged);
-    expect(linkWait(changed), (
+    final first = error(ZafeErrorKind.linkedVaultPhoneFirst);
+    expect(linkWait(first), (
       'This vault changed signers',
-      'Open Zafe on your phone.',
+      'Open Zafe on your phone to finish the move.',
     ));
+    expect(canFollow(first), isFalse);
+    expect(isLinkProblem(first), isTrue);
+    expect(linkWait(changed), ('The vault has a new address', ''));
     expect(canFollow(changed), isTrue);
     expect(canFollow(error(ZafeErrorKind.linkedVaultMoved)), isTrue);
     expect(canFollow(error(ZafeErrorKind.notLinkedHere)), isFalse);

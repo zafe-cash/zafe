@@ -346,7 +346,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `link/watch.rs`): `Reading` is everything a vault shows without a key; `Desk` derefs to it and
   adds what acts. A computer opens only a `Reading`, never syncs or sends. Put a new read on
   `Reading`, a new act on `Desk`. Once its own chain shows a member change mined it stops showing
-  the address and drafting; 30 deep it is `NewMembers` (`LinkedVaultChanged`) or `OwnerLeft`.
+  the address and drafting; 30 deep it is `PhoneFirst` (no
+  button), `NewMembers` once the phone's `NextVault` is in the inbox (`LinkedVaultChanged`, a button), or `OwnerLeft`.
   It follows only a view from its pinned phone that matches the change in **its own** old log
   (description, log key hash, mailbox, server) and its own chain. The phone sends that view
   (`NextVault`) sealed to the ML-KEM key kept at linking (`LINK_READER`), never one the server
@@ -548,6 +549,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   its changes carry no action, so `features/link/on_the_phone.dart` derives the step. `VaultFacts.isLinked`
   picks the notice text. `flutter_local_notifications` on Windows can't cancel one toast of an
   unpackaged app (only `cancelAll`), and macOS shows none until `requestPermissions`.
+- **Selectable text**: a page that shows an address, message or Tx ID wraps it in `DeskSelectable(addresses:)`
+  (`DeskDocument` does): a plain `SelectionArea` copies the display spaces into the address. A page's bar note
+  goes through `DeskBarRow` with `takesNote`, so it moves into the page at large text and must be seen there.
 - **Never change phone behaviour for desktop** (user rule): desktop layouts, copy and
   behaviour sit behind `isDesktopPlatform` (UI: `defaultTargetPlatform`, so `flutter test`
   runs as Android unless a test overrides it) or `isDesktopOs` (native plugins, storage:

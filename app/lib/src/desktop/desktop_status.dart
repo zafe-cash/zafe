@@ -10,7 +10,6 @@ import '../features/home/home_model.dart' show kNoConnection, offlineBody;
 import '../features/home/home_screen.dart' show isOffline;
 import '../features/home/sync_status_screen.dart' show statusWords;
 import '../features/settings/zcash_server_screen.dart' show endpointHost;
-import '../features/signers/change_model.dart' show kSwitchLabel;
 import '../providers/endpoints_provider.dart';
 import '../providers/link_problem_provider.dart';
 import '../providers/proposals_provider.dart';
@@ -20,7 +19,7 @@ import '../providers/vault_relay.dart';
 import '../rust/api/error.dart';
 import '../rust/api/linked.dart' as linked_api;
 import 'desk_unlinked.dart'
-    show canFollow, followErrorProvider, followLinkedMove;
+    show canFollow, followErrorProvider, followLinkedMove, kSwitchToNew;
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 
@@ -32,6 +31,9 @@ class DeskStrip extends ConsumerWidget {
     final failure = deskSyncState(ref).failure;
     final wait = deskLinkWait(ref);
     final moved = canFollow(ref.watch(linkProblemProvider));
+    if (moved && DeskLocation.of(context)?.path == '/receive') {
+      return const SizedBox.shrink();
+    }
     if (wait != null && (moved || failure == null)) {
       final followError = moved ? ref.watch(followErrorProvider) : null;
       return DeskNotice(
@@ -39,12 +41,12 @@ class DeskStrip extends ConsumerWidget {
         body: followError ?? wait.$2,
         action: switch (ref.watch(linkProblemProvider)) {
           _ when !moved => null,
-          ZafeError(kind: ZafeErrorKind.linkedVaultChanged) => kSwitchLabel,
+          ZafeError(kind: ZafeErrorKind.linkedVaultChanged) => kSwitchToNew,
           _ => 'Follow',
         },
         onAction: moved ? () => unawaited(followLinkedMove(ref)) : null,
-        other: moved ? 'Link again' : null,
-        onOther: moved ? () => context.push('/link') : null,
+        other: followError == null ? null : 'Link again',
+        onOther: followError == null ? null : () => context.push('/link'),
       );
     }
     if (failure == null) return const SizedBox.shrink();
@@ -97,7 +99,7 @@ class DeskNotice extends StatelessWidget {
           TextSpan(
             children: [
               TextSpan(
-                text: '$title. ',
+                text: body.isEmpty ? '$title.' : '$title. ',
                 style: DesktopType.bodyStrong.copyWith(color: d.ink),
               ),
               TextSpan(
@@ -209,7 +211,6 @@ class _DeskStatusCardState extends ConsumerState<DeskStatusCard> {
     final tor = ref.watch(torProvider);
     final rows = <(String, String)>[
       ('Last synced', formatLastSuccess(synced)),
-      if (vault.balance?.height case final h?) ('Block height', '$h'),
       ('Zcash server', endpointHost(endpoints.lightwalletdUrl)),
       ('Server', endpointHost(relay)),
       if (tor.enabled) ('Tor', tor.statusLabel),

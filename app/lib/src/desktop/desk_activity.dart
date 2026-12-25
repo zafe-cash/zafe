@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/formatting/chain_day.dart' show momentOf;
+import '../core/formatting/zec_amount.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/app_icon.dart' show AppIcons;
 import '../features/home/home_model.dart' show ProgressItem, policyAsks;
@@ -12,7 +13,8 @@ import '../features/proposals/proposal_status.dart';
 import '../features/signers/change_model.dart' show changeCard;
 import '../features/signers/change_screens.dart' show changeInputOf;
 import '../providers/app_notices_provider.dart';
-import '../providers/chain_clock_provider.dart' show nowProvider;
+import '../providers/chain_clock_provider.dart'
+    show chainClockProvider, nowProvider;
 import '../providers/last_look_provider.dart';
 import '../providers/member_changes_provider.dart';
 import '../providers/quiet_changes_provider.dart';
@@ -22,13 +24,16 @@ import '../providers/privacy_mode_provider.dart';
 import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';
 import '../rust/api/members.dart' show MemberChangeStage;
+import '../rust/api/vault_ops.dart' as rust;
 import '../rust/api/vault_ops.dart' show PastKind;
 import 'desk_activity_parts.dart';
 import 'desk_ask.dart';
 import 'desk_dial.dart' show DeskTone;
 import 'desk_document.dart' show DeskNext, DeskTitle;
+import 'desk_search.dart';
 import 'desk_set_aside.dart';
 import 'desk_waiting.dart' show linkedAside;
+import 'desktop_frame.dart' show DeskNewPayment;
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
 
@@ -140,11 +145,84 @@ List<DeskWaitingItem> deskWaiting(WidgetRef ref) {
   return [...asks, ...waits];
 }
 
-class DeskActivity extends ConsumerWidget {
+List<String> _figures(BigInt zat) => [
+  ZecAmount.fromZatoshi(zat).balance.amountText,
+  ZecAmount.fromZatoshi(zat).receipt.amountText,
+];
+
+List<String> _proposalWords(rust.ProposalInfo p, {required bool hide}) => [
+  proposalLine(p),
+  for (final pay in p.payments) ...[
+    pay.address,
+    pay.memo,
+    if (!hide) ..._figures(pay.amountZat),
+  ],
+  if (!hide && p.payments.isNotEmpty) ..._figures(p.totalZat),
+];
+
+List<String> activityWords(ActivityItem item, {required bool hide}) =>
+    switch (item) {
+      ProposalActivity(:final proposal) => _proposalWords(proposal, hide: hide),
+      PastPaymentActivity(:final past) => _proposalWords(
+        past.proposal,
+        hide: hide,
+      ),
+      ReceivedActivity(:final received) => [
+        received.memo,
+        received.txid,
+        if (!hide) ..._figures(received.amountZat),
+      ],
+      UnloggedActivity(:final spend) => [
+        spend.txid,
+        if (!hide) ..._figures(spend.leftZat),
+      ],
+      PastChangeActivity(:final change) => [change.text],
+      RelayMovedActivity() ||
+      PolicyLapsedActivity() ||
+      SignerChangeActivity() => const [],
+    };
+
+class DeskActivity extends ConsumerStatefulWidget {
   const DeskActivity({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DeskActivity> createState() => _DeskActivityState();
+}
+
+class _DeskActivityState extends ConsumerState<DeskActivity> {
+  final _search = DeskSearch();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool _finds(ActivityItem item, {required bool hide}) =>
+      _search.isEmpty ||
+      _search.finds([
+        activityTitle(
+          item,
+          me: ref.watch(vaultProvider.select((v) => v.myKeyHex)),
+          names: ref.watch(signerNamesProvider),
+          clock: ref.watch(chainClockProvider),
+        ),
+        ...activityWords(item, hide: hide),
+      ]);
+
+  bool _findsWaiting(DeskWaitingItem w, {required bool hide}) {
+    if (_search.isEmpty) return true;
+    final id = w.item.proposalId;
+    final p = id == null ? null : ref.watch(proposalsProvider).byId(id);
+    return _search.finds([
+      w.item.title,
+      w.item.detail,
+      if (p != null) ..._proposalWords(p, hide: hide),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final d = context.desk;
     final proposals = ref.watch(proposalsProvider);
     final hide = ref.watch(privacyModeProvider);
@@ -160,13 +238,13 @@ class DeskActivity extends ConsumerWidget {
           DeskFilter.sent => w.sending,
           DeskFilter.received => false,
         })
-          w,
+          if (_findsWaiting(w, hide: hide)) w,
     ];
     final shown = [
       for (final i in history)
-        if (_inHistory(i, filter)) i,
+        if (_inHistory(i, filter) && _finds(i, hide: hide)) i,
     ];
-    final last = filter == DeskFilter.all
+    final last = filter == DeskFilter.all && _search.isEmpty
         ? ref.watch(lastLookProvider).value
         : null;
     final fresh = last == null
@@ -203,26 +281,37 @@ class DeskActivity extends ConsumerWidget {
                 spacing: 10,
                 runSpacing: 12,
                 children: [
-                  DeskSegmented<DeskFilter>(
-                    value: filter,
-                    onChanged: ref.read(deskFilterProvider.notifier).set,
-                    options: const [
-                      (DeskFilter.all, 'All'),
-                      (DeskFilter.needsYou, 'Needs you'),
-                      (DeskFilter.sent, 'Sent'),
-                      (DeskFilter.received, 'Received'),
-                    ],
-                  ),
                   DeskButton(
                     label: 'Export',
                     kind: DeskButtonKind.secondary,
                     height: 36,
                     onPressed: () => exportHistory(context, ref),
                   ),
+                  const DeskNewPayment(),
                 ],
               ),
             ],
           ),
+          if (!nothing) ...[
+            const SizedBox(height: 18),
+            _narrow(context, [
+              DeskSearchField(
+                search: _search,
+                hint: 'Search (${deskKeys('F')})',
+                onChanged: () => setState(() {}),
+              ),
+              DeskSegmented<DeskFilter>(
+                value: filter,
+                onChanged: ref.read(deskFilterProvider.notifier).set,
+                options: const [
+                  (DeskFilter.all, 'All'),
+                  (DeskFilter.needsYou, 'Needs you'),
+                  (DeskFilter.sent, 'Sent'),
+                  (DeskFilter.received, 'Received'),
+                ],
+              ),
+            ]),
+          ],
           for (final notice in ref.watch(appNoticesProvider)) ...[
             const SizedBox(height: 14),
             DeskNext(
@@ -253,16 +342,18 @@ class DeskActivity extends ConsumerWidget {
               child: Column(
                 children: [
                   Text(
-                    _nothing(filter),
+                    _search.isEmpty ? _nothing(filter) : kNothingFound,
                     style: DesktopType.section.copyWith(color: d.ink),
                   ),
                   const SizedBox(height: 12),
                   DeskButton(
                     label: 'See all activity',
                     kind: DeskButtonKind.secondary,
-                    onPressed: () => ref
-                        .read(deskFilterProvider.notifier)
-                        .set(DeskFilter.all),
+                    onPressed: () {
+                      _search.text.clear();
+                      ref.read(deskFilterProvider.notifier).set(DeskFilter.all);
+                      setState(() {});
+                    },
                   ),
                 ],
               ),
@@ -290,10 +381,30 @@ class DeskActivity extends ConsumerWidget {
             DeskDay(title),
             DeskFeed(items: items, hide: hide),
           ],
-          const DeskSetAsideLine(),
+          if (_search.isEmpty) const DeskSetAsideLine(),
         ],
       ),
     );
+  }
+
+  Widget _narrow(BuildContext context, List<Widget> both) {
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return large
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              both.first,
+              const SizedBox(height: 12),
+              Align(alignment: Alignment.centerLeft, child: both.last),
+            ],
+          )
+        : Row(
+            children: [
+              Expanded(child: both.first),
+              const SizedBox(width: 12),
+              both.last,
+            ],
+          );
   }
 }
 

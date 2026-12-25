@@ -496,7 +496,7 @@ void main() {
       (changeApprove, 'Approve on your phone'),
       (inTheWay, null),
       (changeMoving, 'Cancel on your phone'),
-      (changeMoved, 'Switch on your phone'),
+      (changeMoved, 'Open Zafe on your phone to finish the move'),
       (changeLeft, null),
     ]) {
       await pumpDesk(

@@ -117,6 +117,9 @@ class DeskWelcomeTitle extends StatelessWidget {
           header: true,
           child: Text(
             'A vault your\nwhole team holds.',
+            textScaler: MediaQuery.textScalerOf(
+              context,
+            ).clamp(maxScaleFactor: 1.3),
             style: DesktopType.welcomeTitle.copyWith(color: d.ink),
           ),
         ),
@@ -137,6 +140,9 @@ class DeskWelcome extends StatelessWidget {
   Widget build(BuildContext context) {
     _warmNextArt(context);
     final d = context.desk;
+    final cramped =
+        MediaQuery.sizeOf(context).height <
+        MediaQuery.textScalerOf(context).scale(500);
     final facts = [
       (DeskIcons.signers, 'Shared control', kSharedControl),
       (DeskIcons.key, 'No single key', kNoSingleKey),
@@ -145,47 +151,52 @@ class DeskWelcome extends StatelessWidget {
       panel: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ZafeLogoTile(size: 52, radius: 15, mark: 40, glow: true),
-          const SizedBox(height: 22),
+          if (!cramped) ...[
+            const ZafeLogoTile(size: 52, radius: 15, mark: 40, glow: true),
+            const SizedBox(height: 22),
+          ],
           const DeskWelcomeTitle(),
           const SizedBox(height: 26),
-          for (final (icon, title, body) in facts)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: d.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: deskCardShadow(d),
+          if (!cramped)
+            for (final (icon, title, body) in facts)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: d.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: deskCardShadow(d),
+                      ),
+                      alignment: Alignment.center,
+                      child: DeskIcon(icon, color: d.brandText),
                     ),
-                    alignment: Alignment.center,
-                    child: DeskIcon(icon, color: d.brandText),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: DesktopType.bodyStrong.copyWith(color: d.ink),
-                        ),
-                        Text(
-                          body,
-                          style: DesktopType.body.copyWith(color: d.muted),
-                        ),
-                      ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: DesktopType.bodyStrong.copyWith(
+                              color: d.ink,
+                            ),
+                          ),
+                          Text(
+                            body,
+                            style: DesktopType.body.copyWith(color: d.muted),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          const SizedBox(height: 14),
+          if (!cramped) const SizedBox(height: 14),
           const AppNoticeCards(),
           Wrap(
             spacing: 10,

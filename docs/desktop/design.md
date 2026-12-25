@@ -44,7 +44,8 @@ ours:
 - One focus per screen. Nothing is placed side by side to use space.
 - No count badges anywhere. "Needs you" lives on Home.
 - Exact values, minimal copy, the same labels as the phone wherever the meaning is the same.
-- Keyboard: Ctrl 1-4 the sidebar, Ctrl N new payment, Ctrl L lock (Cmd on macOS); arrows move
+- Keyboard: Ctrl 1-4 the sidebar, Ctrl N new payment, Ctrl L lock, Ctrl F search (Cmd on macOS), each in its
+  tooltip or field; arrows move
   between what waits on Home, Enter opens, Esc goes back. **No key decides for others**:
   nothing approves, declines, cancels or sends from a shortcut. Ctrl Enter presses the main button of
   the New payment page only, and the password still asks. Focus starts on the page's title, the
@@ -75,7 +76,7 @@ ours:
 - Shadows: cards `0 1px 2px rgba(9,14,14,.06), 0 8px 24px rgba(9,14,14,.06)`; raised
   (hero, documents, dialogs) `0 2px 6px rgba(9,14,14,.08), 0 24px 64px rgba(9,14,14,.16)`.
 - Spacing: page content max 880 (review document 720, composer 640, settings 720), page
-  padding 54 top and 40 sides, 120 bottom for the floating button.
+  padding 54 top and 40 sides, 60 bottom.
 
 ## Shell
 
@@ -92,10 +93,13 @@ ours:
   the person the tray icon (Windows, Linux) and the dock icon (macOS) carry a plain dot. The lock
   screen adds "Something needs you" and nothing more, with a switch in Settings; at launch, before
   the store opens, it says "Something was waiting for you".
-- **New payment**: a floating button bottom right (52 high, radius 18, brand, shadow), "New
-  payment" + Ctrl N, on Home, Activity and Signers. Content fades out under it.
-- **Pushed screens** (review, composer, receive): a back chip + title at the top left of the
-  content, the sidebar stays, and actions live in a frosted bottom bar.
+- **New payment**: in the page header on Activity (beside Export) and Signers, at the foot of Home;
+  "Draft a payment" on a linked computer. Nothing floats over a page.
+- **Pushed screens** (review, composer, receive): one solid back chip with the page's name at the top left
+  of the content, the sidebar stays, and actions live in a frosted bottom bar. At large text the bar's
+  note moves to the end of the page (it must be seen before approving), so the bar keeps to its buttons.
+- **Text can be selected** on payment, received and Receive pages; an address copies without its spaces.
+- **An empty page** is a `DeskArtScene` with one title, one line and one button.
 - Window: default 1200×780, minimum 940×560 (no phone layout on a computer). Remove the
   560 px `AppColumn` wrapper for desktop (`app.dart:71`, `:360`).
 
@@ -189,7 +193,8 @@ ours:
 22. **Recover your seat**: the seat link with Copy, one row per co-signer with their four
     words and Words match, waiting rows pulse; the 2-of-3 and 3-day rule under it.
 23. **Status**: Tor, the vault server and the Zcash server as cards with what each last said;
-    Move to another server, Diagnostic report.
+    only the button that helps with what is wrong, and a quiet Diagnostic report (it holds the block
+    numbers). Tor off has no dot.
 24. **Received** as a smaller document; the **viewing key** opens blurred in a dialog with
     what it reveals, Close (Esc), Reveal and copy.
 
@@ -261,7 +266,7 @@ made of these parts.
 
 ## Build order
 
-1. Shell: remove the `AppColumn` wrapper on desktop, the sidebar, the floating button, the
+1. Shell: remove the `AppColumn` wrapper on desktop, the sidebar, the
    window minimum, the pushed-screen header and bottom bar.
 2. Lock screen with the keeper (a `CustomPainter` or an animated SVG-path widget; the paths
    and numbers above), and the password dialog in the same language.

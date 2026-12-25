@@ -9,6 +9,7 @@ import '../providers/privacy_mode_provider.dart';
 import '../providers/received_provider.dart';
 import 'desk_activity_parts.dart' show deskWhen;
 import 'desktop_frame.dart';
+import 'desk_select.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
 
@@ -62,7 +63,7 @@ class DeskReceived extends ConsumerWidget {
                 boxShadow: deskRaisedShadow(d),
               ),
               clipBehavior: Clip.antiAlias,
-              child: SelectionArea(
+              child: DeskSelectable(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

@@ -29,15 +29,25 @@ import '../rust/api/members.dart' show MemberChangeInfo;
 import '../rust/api/payments.dart' as rust;
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
-import 'desk_unlinked.dart' show followErrorProvider;
+import 'desk_select.dart';
+import 'desk_unlinked.dart'
+    show
+        canFollow,
+        followErrorProvider,
+        followLinkedMove,
+        kFinishOnPhone,
+        kHasNewAddress,
+        kSwitchToNew;
 import 'desktop_page.dart';
 import 'desk_dial.dart' show DeskTone;
 import 'desk_document.dart' show DeskNext;
-import 'desk_scene.dart' show deskIsShort;
+import 'desk_scene.dart' show DeskArtScene, deskIsShort;
 import 'keeper.dart';
 
 bool _changedSigners(Object? e) =>
-    e is ZafeError && e.kind == ZafeErrorKind.linkedVaultChanged;
+    e is ZafeError &&
+    (e.kind == ZafeErrorKind.linkedVaultChanged ||
+        e.kind == ZafeErrorKind.linkedVaultPhoneFirst);
 
 class DeskReceive extends ConsumerStatefulWidget {
   const DeskReceive({super.key});
@@ -123,23 +133,73 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     return held != null && hasLeft(held, ref.watch(vaultProvider).myKeyHex);
   }
 
-  Widget _movedWithoutAddress(bool canSwitch) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 40),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          canSwitch
-              ? ref.watch(followErrorProvider) ?? kVaultMovedSwitch
-              : _hasLeft
-              ? kAskForNewAddress
-              : kVaultMovedSoon,
-          textAlign: TextAlign.center,
-          style: DesktopType.body.copyWith(color: context.desk.muted),
+  Future<void> _followPhone() async {
+    if (_switching) return;
+    setState(() => _switching = true);
+    await followLinkedMove(ref);
+    if (mounted) setState(() => _switching = false);
+  }
+
+  Widget _withoutAddress(Object error) {
+    if (!_changedSigners(error)) {
+      final unsaved = needsBackup(error);
+      return _DeskNoAddress(
+        art: unsaved ? 'backup_seal' : 'empty_ledger',
+        title: unsaved ? 'Back up your key first' : 'No address right now',
+        body: unsaved
+            ? 'The vault\'s address shows after that.'
+            : zafeErrorMessage(error),
+        actions: [
+          unsaved
+              ? DeskButton(
+                  label: 'Back up now',
+                  large: true,
+                  onPressed: () => context.push('/export'),
+                )
+              : DeskButton(
+                  label: 'Try again',
+                  kind: DeskButtonKind.secondary,
+                  onPressed: () => ref.invalidate(vaultAddressProvider),
+                ),
+        ],
+      );
+    }
+    final problem = ref.watch(linkProblemProvider);
+    if (_hasLeft) {
+      return const _DeskNoAddress(
+        art: 'link_window',
+        title: 'The vault has moved',
+        body: kAskForNewAddress,
+      );
+    }
+    if (!canFollow(problem) && !canFollow(error)) {
+      return const _DeskNoAddress(
+        art: 'link_window',
+        title: 'The vault has moved',
+        body: kFinishOnPhone,
+      );
+    }
+    final failed = ref.watch(followErrorProvider);
+    return _DeskNoAddress(
+      art: 'link_window',
+      title: kHasNewAddress,
+      body: failed,
+      actions: [
+        DeskButton(
+          label: kSwitchToNew,
+          large: true,
+          busy: _switching,
+          onPressed: () => unawaited(_followPhone()),
         ),
+        if (failed != null)
+          DeskButton(
+            label: 'Link again',
+            kind: DeskButtonKind.ghost,
+            onPressed: () => context.push('/link'),
+          ),
       ],
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -159,42 +219,9 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     if (address == null) {
       return DeskPushedPage(
         title: 'Receive',
-        child: Center(
-          child: _changedSigners(found.error)
-              ? _movedWithoutAddress(
-                  _changedSigners(ref.watch(linkProblemProvider)),
-                )
-              : found.hasError
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 40),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        zafeErrorMessage(found.error!),
-                        textAlign: TextAlign.center,
-                        style: DesktopType.body.copyWith(color: d.muted),
-                      ),
-                      if (needsBackup(found.error)) ...[
-                        const SizedBox(height: 18),
-                        DeskButton(
-                          label: 'Back up now',
-                          large: true,
-                          onPressed: () => context.push('/export'),
-                        ),
-                      ] else ...[
-                        const SizedBox(height: 18),
-                        DeskButton(
-                          label: 'Try again',
-                          kind: DeskButtonKind.secondary,
-                          onPressed: () => ref.invalidate(vaultAddressProvider),
-                        ),
-                      ],
-                    ],
-                  ),
-                )
-              : const CircularProgressIndicator(strokeWidth: 2),
-        ),
+        child: found.hasError
+            ? _withoutAddress(found.error!)
+            : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
       );
     }
     final name = ref.watch(activeVaultNameProvider) ?? summary.name;
@@ -293,7 +320,8 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                   ),
                 ),
                 SizedBox(height: short ? 16 : 24),
-                SelectionArea(
+                DeskSelectable(
+                  addresses: [address],
                   child: GroupedAddress(
                     address: address,
                     align: TextAlign.center,
@@ -333,7 +361,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                 if (!warned) ...[
                   const SizedBox(height: 16),
                   Text(
-                    'Address of $name. Anyone can send to it; only the vault can spend.',
+                    kAddressIsPublic,
                     textAlign: TextAlign.center,
                     style: DesktopType.body.copyWith(color: d.muted),
                   ),
@@ -342,6 +370,56 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DeskNoAddress extends StatelessWidget {
+  const _DeskNoAddress({
+    required this.art,
+    required this.title,
+    this.body,
+    this.actions = const [],
+  });
+
+  final String art;
+  final String title;
+  final String? body;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return DeskArtScene(
+      art: art,
+      maxWidth: 560,
+      child: Column(
+        children: [
+          const SizedBox(height: 28),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: DesktopType.wordsTitle.copyWith(color: d.ink),
+          ),
+          if (body case final body?) ...[
+            const SizedBox(height: 10),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: DesktopType.lede.copyWith(color: d.inkSecondary),
+            ),
+          ],
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: actions,
+            ),
+          ],
+        ],
       ),
     );
   }

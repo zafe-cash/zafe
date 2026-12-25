@@ -14,6 +14,10 @@ import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/copy_button.dart';
 import 'package:zafe/src/desktop/desk_receive.dart';
+import 'package:zafe/src/desktop/desk_unlinked.dart'
+    show kFinishOnPhone, kHasNewAddress, kSwitchToNew;
+import 'package:zafe/src/desktop/desktop_frame.dart'
+    show DeskLocation, deskPlaces;
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/desktop/desktop_status.dart' show DeskStrip;
 import 'package:zafe/src/features/receive/receive_screen.dart';
@@ -44,6 +48,7 @@ class _Api implements RustLibApi {
   bool offline = false;
   bool settled = false;
   bool canFollow = true;
+  bool phoneTold = true;
   List<members.MemberChangeInfo> changes = const [];
   ZafeErrorKind? refused;
   final servers = <String>[];
@@ -67,8 +72,10 @@ class _Api implements RustLibApi {
     required String key,
   }) async => kept.remove(key);
 
-  ZafeError get _changed => const ZafeError(
-    kind: ZafeErrorKind.linkedVaultChanged,
+  ZafeError get _changed => ZafeError(
+    kind: phoneTold
+        ? ZafeErrorKind.linkedVaultChanged
+        : ZafeErrorKind.linkedVaultPhoneFirst,
     message: '',
     endpoint: ZafeEndpoint.none,
   );
@@ -201,6 +208,7 @@ void main() {
     api.offline = false;
     api.settled = true;
     api.canFollow = true;
+    api.phoneTold = true;
     api.changes = const [];
     api.refused = null;
     api.servers.clear();
@@ -258,6 +266,7 @@ void main() {
     ZafeErrorKind.notLinkedHere,
     ZafeErrorKind.linkedVaultMoved,
     ZafeErrorKind.linkedVaultChanged,
+    ZafeErrorKind.linkedVaultPhoneFirst,
   ]) {
     test('a computer with ${kind.name} shows no address, whoever still '
         'answers', () async {
@@ -437,6 +446,7 @@ void main() {
   for (final linked in [false, true]) {
     testWidgets('Receive left open across a change of signers, '
         '${linked ? 'linked computer' : 'computer'}', (tester) async {
+      final switchLabel = linked ? kSwitchToNew : kSwitchLabel;
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1;
@@ -459,12 +469,16 @@ void main() {
           child: MaterialApp(
             home: AppTheme(
               data: AppThemeData.dark,
-              child: const Material(
-                child: Column(
-                  children: [
-                    DeskStrip(),
-                    Expanded(child: ReceiveScreen()),
-                  ],
+              child: DeskLocation(
+                path: '/receive',
+                place: deskPlaces.first,
+                child: const Material(
+                  child: Column(
+                    children: [
+                      DeskStrip(),
+                      Expanded(child: ReceiveScreen()),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -502,25 +516,40 @@ void main() {
       expect(find.text(kSwitchLabel), findsNothing);
 
       api.moved = true;
+      api.phoneTold = false;
       await now(members.MemberChangeStage.done);
-      expect(shownText(tester), contains('The vault has moved.'));
-      expect(shownText(tester), contains('in a few minutes'));
       expect(shownText(tester), isNot(contains('Signers are changing.')));
-      expect(find.text(kSwitchLabel), findsNothing);
+      expect(find.text(switchLabel), findsNothing);
       if (linked) {
+        expect(shownText(tester), contains(kFinishOnPhone));
+        expect(find.byType(DeskButton), findsNothing);
         expect(find.byType(PrettyQrView), findsNothing);
         expect(find.textContaining('Copy'), findsNothing);
       } else {
+        expect(shownText(tester), contains('The vault has moved.'));
+        expect(shownText(tester), contains('in a few minutes'));
         expect(shownText(tester), contains('This is the old address'));
         expect(copy().kind, DeskButtonKind.secondary);
         expect(find.text('Save QR image'), findsNothing);
       }
 
       api.settled = true;
+      if (linked) {
+        await now(members.MemberChangeStage.done);
+        expect(find.textContaining(kFinishOnPhone), findsWidgets);
+        expect(find.byType(DeskButton), findsNothing);
+        expect(find.text('Link again'), findsNothing);
+      }
+      api.phoneTold = true;
       await now(members.MemberChangeStage.done, canFollow: true);
-      expect(shownText(tester), contains('Switch to see the new address.'));
+      expect(
+        shownText(tester),
+        contains(linked ? kHasNewAddress : 'Switch to see the new address.'),
+      );
+      expect(find.text(switchLabel), findsOneWidget);
+      expect(find.text('Link again'), findsNothing);
       api.canFollow = false;
-      await tester.tap(find.text(kSwitchLabel));
+      await tester.tap(find.text(switchLabel));
       await settle(tester);
       expect(
         shownText(tester),
@@ -528,9 +557,10 @@ void main() {
           linked ? 'Open Zafe on your phone' : 'Try again in a few minutes',
         ),
       );
+      expect(find.text('Link again'), linked ? findsOneWidget : findsNothing);
 
       api.canFollow = true;
-      await tester.tap(find.text(kSwitchLabel));
+      await tester.tap(find.text(switchLabel));
       for (var i = 0; i < 10; i++) {
         await settle(tester);
       }

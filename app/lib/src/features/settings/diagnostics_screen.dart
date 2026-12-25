@@ -8,6 +8,7 @@ import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_heights.dart';
 
 class DiagnosticsScreen extends StatefulWidget {
   const DiagnosticsScreen({super.key, this.log});
@@ -23,8 +24,13 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
 
   CrashLog? get _log => widget.log ?? CrashLog.instance;
 
-  Future<String> _load() async =>
-      await _log?.report(network: kZafeNetwork) ?? 'No log on $thisDevice.';
+  Future<String> _load() async {
+    final report =
+        await _log?.report(network: kZafeNetwork) ?? 'No log on $thisDevice.';
+    return isDesktopPlatform && mounted
+        ? '$report\n${deskBlockHeights(context)}'.trimRight()
+        : report;
+  }
 
   Future<void> _clear() async {
     await _log?.clear();

@@ -8,6 +8,7 @@ import '../features/proposals/proposal_timeline.dart'
     show StepState, TimelineStep;
 import 'desk_dial.dart';
 import 'desk_scene.dart' show deskIsShort;
+import 'desk_select.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
 
@@ -50,7 +51,8 @@ class DeskDocumentPage extends StatelessWidget {
         showBack: showBack,
         barWidth: width,
         titleFocus: true,
-        bar: bar == null ? null : FocusTraversalGroup(child: bar!),
+        takesNote: true,
+        bar: bar,
         child: Padding(
           padding: const EdgeInsets.only(top: _kCrumbRow),
           child: LayoutBuilder(
@@ -66,7 +68,7 @@ class DeskDocumentPage extends StatelessWidget {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: width),
-                    child: child,
+                    child: DeskPageNote.below(context, child),
                   ),
                 ),
               ),
@@ -89,9 +91,14 @@ class DeskTitle extends StatelessWidget {
 }
 
 class DeskDocument extends StatelessWidget {
-  const DeskDocument({super.key, required this.children});
+  const DeskDocument({
+    super.key,
+    required this.children,
+    this.addresses = const [],
+  });
 
   final List<Widget> children;
+  final List<String> addresses;
 
   static EdgeInsets inset(BuildContext context) =>
       EdgeInsets.symmetric(horizontal: deskIsShort(context) ? 28 : 36);
@@ -107,9 +114,12 @@ class DeskDocument extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         boxShadow: deskRaisedShadow(d),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+      child: DeskSelectable(
+        addresses: addresses,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
       ),
     );
   }

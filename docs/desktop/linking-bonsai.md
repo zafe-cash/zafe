@@ -86,15 +86,16 @@ every member change its owner follows: removing another member doesn't remove it
 The new vault has a new address, id, log key and mailbox. The computer has none of them.
 
 1. The computer sees the change in the log and its payments on chain. From the first mined payment it
-   stops showing the old address and stops sending drafts (`LinkedVaultChanged`: "This vault has new
-   members. Open Zafe on your phone.").
+   stops showing the old address and stops sending drafts (`LinkError::PhoneFirst`: "Open
+   Zafe on your phone to finish the move.", no button).
 2. The owner's phone follows the change. It then sends the computer the new view through the **old**
    mailbox (`LinkMessage::NextVault`), sealed to the ML-KEM key it kept from linking, and grants it on
    the new mailbox. The phone tries again until both are done. After several changes, or a change and a
    server move, it takes each step in order; a server that no longer answers fails its own step only.
    After each grant it looks for the kept key again and takes the grant back if an unlink deleted it
    meanwhile. The app keeps the vault it moved from until the phone told of the newest one.
-3. The person taps Follow on the computer. The computer accepts the view only if **its own** old log
+3. Once that message is in its inbox the computer says "The vault has a new address" (`LinkError::NewMembers`)
+   with **Switch to the new address**; Link again shows only when switching failed. The person taps it. The computer accepts the view only if **its own** old log
    has that change with exactly this description, the log key hashes to the value the old members
    signed, the mailbox is the one that key gives, the server is the one the change names, the owner
    stays, and **its own** chain reading shows the change done and 30 blocks deep. Then it opens the new

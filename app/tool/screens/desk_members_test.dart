@@ -411,6 +411,18 @@ void main() {
         path: '/receive',
       ),
       DeskShot(
+        '13a-receive-phone-first',
+        () => signersWith(
+          vault: linked,
+          noAddress: const ZafeError(
+            kind: ZafeErrorKind.linkedVaultPhoneFirst,
+            message: 'changed',
+            endpoint: ZafeEndpoint.none,
+          ),
+        ),
+        path: '/receive',
+      ),
+      DeskShot(
         '13-receive-moved',
         () => signersWith(
           vault: linked,

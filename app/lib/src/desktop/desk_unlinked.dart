@@ -27,12 +27,13 @@ bool isUnlinkedError(Object? e) =>
   ),
   ZafeError(kind: ZafeErrorKind.linkedVaultMoved) => (
     'This vault moved servers',
-    'Open Zafe on your phone.',
+    'Follow it to keep seeing new payments.',
   ),
-  ZafeError(kind: ZafeErrorKind.linkedVaultChanged) => (
+  ZafeError(kind: ZafeErrorKind.linkedVaultPhoneFirst) => (
     'This vault changed signers',
-    'Open Zafe on your phone.',
+    kFinishOnPhone,
   ),
+  ZafeError(kind: ZafeErrorKind.linkedVaultChanged) => (kHasNewAddress, ''),
   _ => null,
 };
 
@@ -93,6 +94,9 @@ final followErrorProvider = NotifierProvider<FollowError, String?>(
   FollowError.new,
 );
 
+const kFinishOnPhone = 'Open Zafe on your phone to finish the move.';
+const kHasNewAddress = 'The vault has a new address';
+const kSwitchToNew = 'Switch to the new address';
 const kFollowNotYet =
     'Your phone hasn\'t sent the move yet. Open Zafe on your phone, then try again.';
 
@@ -118,7 +122,7 @@ Future<void> followLinkedMove(WidgetRef ref) async {
         .set(
           e is ZafeError &&
                   (e.kind == ZafeErrorKind.other ||
-                      e.kind == ZafeErrorKind.linkedVaultChanged)
+                      e.kind == ZafeErrorKind.linkedVaultPhoneFirst)
               ? kFollowNotYet
               : zafeErrorMessage(e, fallback: kFollowNotYet),
         );

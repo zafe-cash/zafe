@@ -118,4 +118,5 @@ enum ZafeErrorKind {
   oldVaultUnreadable,
   serverBusy,
   diskFull,
+  linkedVaultPhoneFirst,
 }

@@ -124,6 +124,7 @@ extension _DeskChange on _ChangeScreenState {
       child: DeskPushedPage(
         title: 'Signers',
         titleFocus: true,
+        takesNote: true,
         bar: _bar(input, model, buttons, differ),
         child: DeskArtScene(
           art: art.art,
@@ -346,9 +347,7 @@ extension _DeskChange on _ChangeScreenState {
         ),
     ];
     if (note == null && actions.isEmpty) return null;
-    return FocusTraversalGroup(
-      child: DeskBarRow(note: note, actions: actions),
-    );
+    return DeskBarRow(note: note, actions: actions);
   }
 
   List<ChangeButton> _inOrder(List<ChangeButton> buttons) {

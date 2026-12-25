@@ -168,6 +168,11 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
 
   String? _suggested;
   bool _asked = false;
+  bool _askedSecond = false;
+
+  void _secondAsked() {
+    if (mounted) setState(() => _askedSecond = true);
+  }
 
   @override
   void initState() {

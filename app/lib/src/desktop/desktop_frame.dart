@@ -49,7 +49,6 @@ const deskPlaces = [
   DeskPlace('/settings', 'Settings', DeskIcons.settings),
 ];
 
-const _withNewPayment = ['/activity', '/signers'];
 const _scenes = ['/home'];
 
 final _placeKeys = {
@@ -175,10 +174,7 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
     ref.listen(paymentDraftsProvider, (_, _) {});
     final d = context.desk;
     final onPlace = deskPlaces.any((p) => p.path == _path);
-    final fab =
-        _withNewPayment.contains(_path) && !ref.watch(_payingPausedProvider);
     final vault = ref.watch(vaultProvider);
-    final canSign = vault.canSign;
     final unlinkedOn = vault.isLinked
         ? ref.watch(unlinkedDaysProvider)[vault.activeId]
         : null;
@@ -214,14 +210,13 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
                               left: 0,
                               right: 0,
                               bottom: 0,
-                              height: 110,
+                              height: 40,
                               child: IgnorePointer(
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
                                       begin: Alignment.topCenter,
                                       end: Alignment.bottomCenter,
-                                      stops: const [0, 0.75],
                                       colors: [
                                         d.window.withValues(alpha: 0),
                                         d.window,
@@ -244,15 +239,6 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
                 width: kSidebarWidth,
                 child: FocusTraversalGroup(child: _Sidebar(place: _place)),
               ),
-              if (fab)
-                Positioned(
-                  right: 28,
-                  bottom: 26,
-                  child: NewPaymentButton(
-                    label: canSign ? 'New payment' : 'Draft a payment',
-                    onPressed: () => context.push('/send'),
-                  ),
-                ),
             ],
           ),
         ),
@@ -270,59 +256,20 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
   }
 }
 
-class NewPaymentButton extends StatelessWidget {
-  const NewPaymentButton({
-    super.key,
-    required this.onPressed,
-    this.label = 'New payment',
-  });
-
-  final VoidCallback onPressed;
-  final String label;
+class DeskNewPayment extends ConsumerWidget {
+  const DeskNewPayment({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    return DeskHover(
-      semanticsLabel: label,
-      onTap: onPressed,
-      radius: 18,
-      builder: (context, hover) => AnimatedContainer(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 140),
-        transform: Matrix4.translationValues(0, hover ? -1 : 0, 0),
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: const EdgeInsets.fromLTRB(18, 0, 22, 0),
-        decoration: BoxDecoration(
-          color: hover ? d.primary.bgPressed : d.primary.bg,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: d.primary.halo,
-              offset: const Offset(0, 10),
-              blurRadius: 28,
-            ),
-            BoxShadow(
-              color: d.raisedShadowFar,
-              offset: const Offset(0, 2),
-              blurRadius: 6,
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DeskIcon(DeskIcons.plus, color: d.primary.label),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: DesktopType.buttonLarge.copyWith(color: d.primary.label),
-            ),
-            const SizedBox(width: 10),
-            Keycap(deskKeys('N'), onFill: true),
-          ],
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(_payingPausedProvider)) return const SizedBox.shrink();
+    final canSign = ref.watch(vaultProvider.select((v) => v.canSign));
+    return Tooltip(
+      message: deskKeys('N'),
+      child: DeskButton(
+        label: canSign ? 'New payment' : 'Draft a payment',
+        leading: DeskIcons.plus,
+        height: 36,
+        onPressed: () => context.push('/send'),
       ),
     );
   }
@@ -358,8 +305,11 @@ class _Sidebar extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final p in deskPlaces)
-                      _NavItem(place: p, selected: p == place),
+                    for (final (i, p) in deskPlaces.indexed)
+                      Tooltip(
+                        message: '${p.label} (${deskKeys('${i + 1}')})',
+                        child: _NavItem(place: p, selected: p == place),
+                      ),
                   ],
                 ),
               ),

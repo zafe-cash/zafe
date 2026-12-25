@@ -61,6 +61,7 @@ class DeskPaymentRequest extends ConsumerWidget {
     final by = approveByLine(input);
     void status() => unawaited(context.push('/status'));
     return DeskDocument(
+      addresses: [for (final pay in p.payments) pay.address],
       children: [
         _Who(proposal: p, title: asksLine(p, input.who(p.author))),
         if (failed case final why?) DeskAlertStrip(kCancelNotSent, body: why),
@@ -200,6 +201,7 @@ class DeskPaymentPage extends ConsumerWidget {
     final steps = historySteps(input);
     final work = model.approvalsWorkUntil;
     return DeskDocument(
+      addresses: [for (final pay in p.payments) pay.address],
       children: [
         _Who(
           proposal: p,

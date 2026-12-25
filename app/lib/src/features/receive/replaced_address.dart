@@ -4,6 +4,8 @@ import '../../providers/member_changes_provider.dart';
 import '../../rust/api/members.dart' show MemberChangeInfo, MemberChangeStage;
 import '../signers/change_model.dart' show changeHoldsPayments, hasLeft;
 
+const kAddressIsPublic =
+    'Anyone with this address can see the vault\'s balance and payments.';
 const kVaultMovedSwitch = 'The vault has moved. Switch to see the new address.';
 const kAskForNewAddress =
     'You\'re no longer a signer of this vault. Ask its signers for the new address.';

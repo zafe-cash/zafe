@@ -409,13 +409,20 @@ const _changedSigners = ZafeError(
   endpoint: ZafeEndpoint.relay,
 );
 
+const _phoneFirst = ZafeError(
+  kind: ZafeErrorKind.linkedVaultPhoneFirst,
+  message: '',
+  endpoint: ZafeEndpoint.relay,
+);
+
 class _Address extends VaultAddressNotifier {
-  _Address(this.moved);
+  _Address(this.moved, {required this.phoneTold});
   final bool moved;
+  final bool phoneTold;
 
   @override
   AsyncValue<String?> build() => moved
-      ? const AsyncError(_changedSigners, StackTrace.empty)
+      ? AsyncError(phoneTold ? _changedSigners : _phoneFirst, StackTrace.empty)
       : const AsyncData(_addr);
 }
 
@@ -671,8 +678,18 @@ void main() {
           false,
           'This address is being replaced',
         ),
-        ('soon', members.MemberChangeStage.done, false, 'in a few minutes'),
-        ('switch', members.MemberChangeStage.done, true, kSwitchLabel),
+        (
+          'soon',
+          members.MemberChangeStage.done,
+          false,
+          linked ? kFinishOnPhone : 'in a few minutes',
+        ),
+        (
+          'switch',
+          members.MemberChangeStage.done,
+          true,
+          linked ? kSwitchToNew : kSwitchLabel,
+        ),
       ]) {
         final name = 'receive${linked ? '-linked' : ''}-$state';
         if (!want(name)) continue;
@@ -694,7 +711,9 @@ void main() {
                   items: _proposals,
                   relayError: moved && canFollow ? _changedSigners : null,
                 ),
-                vaultAddressProvider.overrideWith(() => _Address(moved)),
+                vaultAddressProvider.overrideWith(
+                  () => _Address(moved, phoneTold: canFollow),
+                ),
                 memberChangesProvider.overrideWith(
                   () => _Changes([
                     change('c1', stage: stage, canFollow: canFollow && !linked),

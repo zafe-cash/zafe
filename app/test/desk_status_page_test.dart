@@ -1,0 +1,43 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+
+import 'desk_pages_test.dart' show desk;
+import 'support/desk_states.dart';
+import 'support/desktop.dart';
+import 'support/payments.dart';
+
+const _all = [
+  'Ask a second server',
+  'Pick another Zcash server',
+  'Move the vault to another server',
+  'Try again',
+];
+
+List<String> shown() => [
+  for (final label in _all)
+    if (find.text(label).evaluate().isNotEmpty) label,
+];
+
+void main() {
+  for (final (name, check, buttons) in [
+    ('all is well', rust.HeightCheck.fits, const <String>[]),
+    ('a server too far ahead', rust.HeightCheck.ahead, ['Ask a second server']),
+    (
+      'clocks that don\'t match',
+      rust.HeightCheck.wrongTime,
+      ['Pick another Zcash server'],
+    ),
+  ]) {
+    desk('Status offers only what helps with $name', (tester) async {
+      await pumpDesk(
+        tester,
+        path: '/status',
+        overrides: deskWith(items: sentTwo, serverClock: serverClock(check)),
+      );
+      expect(shown(), buttons);
+      expect(find.text('Diagnostic report'), findsOneWidget);
+      expect(find.textContaining('Its newest block'), findsNothing);
+      expect(find.textContaining('at most'), findsNothing);
+    });
+  }
+}

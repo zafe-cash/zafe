@@ -9,7 +9,8 @@ bool isLinkProblem(Object? e) => switch (e) {
     kind: ZafeErrorKind.unlinked ||
         ZafeErrorKind.notLinkedHere ||
         ZafeErrorKind.linkedVaultMoved ||
-        ZafeErrorKind.linkedVaultChanged,
+        ZafeErrorKind.linkedVaultChanged ||
+        ZafeErrorKind.linkedVaultPhoneFirst,
   ) =>
     true,
   _ => false,

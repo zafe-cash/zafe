@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/theme/app_theme.dart';
 import 'desk_onboarding.dart' show DeskMutedArt, DeskRasterArt;
 import 'desktop_kit.dart';
+import 'desktop_page.dart' show DeskPageNote;
 
 const kDeskColumn = 580.0;
 const kDeskShort = 640.0;
@@ -155,6 +156,7 @@ class DeskArtScene extends StatelessWidget {
     this.dense = false,
     this.crumb = true,
     this.bottom = 32,
+    this.corner,
   });
 
   static const _overlap = 30.0;
@@ -167,6 +169,7 @@ class DeskArtScene extends StatelessWidget {
   final bool dense;
   final bool crumb;
   final double bottom;
+  final Widget? corner;
 
   @override
   Widget build(BuildContext context) {
@@ -248,10 +251,12 @@ class DeskArtScene extends StatelessWidget {
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxWidth),
-                    child: child,
+                    child: DeskPageNote.below(context, child),
                   ),
                 ),
               ),
+              if (corner case final corner?)
+                Positioned(top: 24, right: 30, child: corner),
             ],
           ),
         );

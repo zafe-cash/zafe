@@ -1,5 +1,7 @@
 part of '../features/onboarding/setup_screen.dart';
 
+const kLeaveThisSetup = 'Leave this setup';
+
 extension _DeskSetup on _SetupScreenState {
   Widget _desk(VaultState vault) {
     final d = context.desk;
@@ -277,7 +279,7 @@ extension _DeskSetup on _SetupScreenState {
                   )
                 else
                   DeskButton(
-                    label: isCreator ? 'Cancel setup' : 'Leave setup',
+                    label: isCreator ? 'Cancel setup' : kLeaveThisSetup,
                     kind: DeskButtonKind.ghost,
                     onPressed: _leaving
                         ? null

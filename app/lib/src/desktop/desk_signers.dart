@@ -62,7 +62,8 @@ class _DeskSigners extends ConsumerWidget {
         alignment: const Alignment(0, 0.2),
         maxWidth: 880,
         crumb: false,
-        bottom: 120,
+        bottom: 60,
+        corner: const DeskNewPayment(),
         dense: crowd || live.isNotEmpty || iNeedBackup,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
