@@ -10,17 +10,23 @@ import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/privacy/amount_display.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_button.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
+import '../../core/widgets/point_row.dart';
 import '../../providers/chain_clock_provider.dart';
+import '../../providers/member_changes_provider.dart';
 import '../../providers/member_names_provider.dart';
+import '../../providers/policy_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/unapproved_spends_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
+import '../payments/payment_page_model.dart' show daysText;
 import '../payments/payment_widgets.dart';
 import '../payments/unapproved_words.dart';
+import '../policy/policy_words.dart' show shownDelayDays;
 
 String unapprovedWhen(
   rust.UnapprovedSpendDetail spend, {
@@ -49,15 +55,35 @@ String _when(WidgetRef ref, rust.UnapprovedSpendDetail spend) =>
 String _zec(BigInt zat, {required bool hide}) =>
     amountWithTicker(ZecAmount.fromZatoshi(zat).receipt.amountText, hide: hide);
 
-String _askOthers(WidgetRef ref) {
+List<String> _others(WidgetRef ref) {
   final vault = ref.watch(vaultProvider);
   final names = ref.watch(signerNamesProvider);
   final me = vault.myKeyHex;
-  return askOthersNow([
+  return [
     for (final m in vault.summary?.members ?? const <String>[])
       if (m != me) memberLabel(m, me: me, names: names),
-  ]);
+  ];
 }
+
+bool sameKeysStill(
+  List<rust.UnapprovedSpendDetail> spends,
+  List<PastChange> past,
+) {
+  if (past.isEmpty) return spends.isNotEmpty;
+  final last = past.map((c) => c.at).reduce((a, b) => b.isAfter(a) ? b : a);
+  return spends.any(
+    (s) =>
+        s.blockTimeSecs == 0 ||
+        DateTime.fromMillisecondsSinceEpoch(
+          s.blockTimeSecs * 1000,
+        ).isAfter(last),
+  );
+}
+
+bool moneyAtRisk(WidgetRef ref) => sameKeysStill(
+  ref.watch(unapprovedSpendsProvider),
+  ref.watch(pastChangesProvider).value ?? const [],
+);
 
 class UnapprovedAlert extends ConsumerWidget {
   const UnapprovedAlert({super.key});
@@ -76,18 +102,16 @@ class UnapprovedAlert extends ConsumerWidget {
           : _zec(latest.leftZat, hide: hide),
       when: _when(ref, latest),
     );
-    final lost = spends.length > 1
-        ? null
-        : paymentLostTo(latest.txid, ref.watch(proposalsProvider).items);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AlertCard(
         kUnapprovedTitle,
         urgent: true,
-        body: [if (summary.isNotEmpty) summary, _askOthers(ref)].join(' '),
-        onTap: () => lost == null
-            ? context.push('/unapproved')
-            : openProposal(context, lost.id),
+        body: [
+          if (summary.isNotEmpty) summary,
+          askOthersNow(_others(ref)),
+        ].join(' '),
+        onTap: () => context.push('/unapproved'),
       ),
     );
   }
@@ -101,14 +125,41 @@ class UnapprovedScreen extends ConsumerWidget {
     final spends = [...ref.watch(unapprovedSpendsProvider)]
       ..sort((a, b) => b.minedHeight.compareTo(a.minedHeight));
     final hide = ref.watch(privacyModeProvider);
+    final summary = ref.watch(vaultProvider).summary;
+    final policy = ref.watch(policyProvider).value?.now;
+    final proposals = ref.watch(proposalsProvider).items;
+    final atRisk = moneyAtRisk(ref);
+    final steps = summary == null || !atRisk
+        ? const <UnapprovedStep>[]
+        : unapprovedSteps(
+            others: _others(ref),
+            threshold: summary.threshold,
+            members: summary.members.length,
+            limitWait: policy == null ? null : daysText(shownDelayDays(policy)),
+          );
     return ZafeScreen(
       title: 'Money left',
       children: [
         AlertCard(
           kUnapprovedTitle,
           urgent: true,
-          body: 'It didn\'t go through a payment in Zafe. ${_askOthers(ref)}',
+          body: summary == null
+              ? null
+              : !atRisk
+              ? kUnapprovedOldKeys
+              : unapprovedMeaning(
+                  threshold: summary.threshold,
+                  members: summary.members.length,
+                ),
         ),
+        if (steps.isNotEmpty) const SizedBox(height: AppSpacing.md),
+        for (final (i, step) in steps.indexed)
+          PointRow(
+            icon: step.icon,
+            title: step.title,
+            body: step.body,
+            last: i == steps.length - 1,
+          ),
         for (final spend in spends) ...[
           const SizedBox(height: AppSpacing.md),
           MobileSurfaceCard(
@@ -146,6 +197,15 @@ class UnapprovedScreen extends ConsumerWidget {
                   const DetailDivider(),
                 ],
                 TxIdRow(txid: spend.txid),
+                if (paymentLostTo(spend.txid, proposals) case final lost?) ...[
+                  const DetailDivider(),
+                  AppButton(
+                    expand: true,
+                    variant: AppButtonVariant.ghost,
+                    onPressed: () => openProposal(context, lost.id),
+                    child: const Text('Open the payment it replaced'),
+                  ),
+                ],
               ],
             ),
           ),

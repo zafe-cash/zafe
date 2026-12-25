@@ -18,7 +18,9 @@ import '../../core/widgets/dot_qr_shape.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../home/unapproved_spend.dart' show moneyAtRisk;
 import '../payments/payment_widgets.dart' show AlertCard;
+import '../payments/unapproved_words.dart';
 import '../../core/widgets/action_button.dart';
 import '../signers/change_model.dart' show kSwitchLabel;
 import '../signers/change_screens.dart' show followChange, kNotSwitchedYet;
@@ -73,11 +75,19 @@ class ReceiveScreen extends ConsumerWidget {
     final compact = compactAddress(address);
 
     final held = changeReplacingAddress(ref);
-    final warned = held != null;
+    final unsafe = held == null && moneyAtRisk(ref);
+    final warned = held != null || unsafe;
 
     return ZafeScreen(
       title: 'Receive',
       children: [
+        if (unsafe)
+          AlertCard(
+            kUnapprovedReceive,
+            urgent: true,
+            body: '$kUnapprovedTitle. The same keys can move what arrives.',
+            onTap: () => context.push('/unapproved'),
+          ),
         if (held case final change?) ...[
           AlertCard(
             replacedTitle(change),

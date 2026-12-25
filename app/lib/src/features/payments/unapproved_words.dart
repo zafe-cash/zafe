@@ -1,12 +1,60 @@
 import '../../core/formatting/joined.dart';
+import '../../core/widgets/app_icon.dart';
 
 const kUnapprovedTitle = 'Money left without approval in Zafe';
+const kUnapprovedReceive = 'Don\'t receive here';
+
+typedef UnapprovedStep = ({String icon, String title, String body});
+
+String callOthers(List<String> others) => others.isEmpty || others.length > 3
+    ? 'Call the other signers'
+    : 'Call ${joinAnd(others)}';
+
+const kUnapprovedOldKeys =
+    'It left before the signers changed. The keys that sent it no longer open this vault.';
+
+String unapprovedMeaning({required int threshold, required int members}) =>
+    threshold >= members
+    ? 'It took every signer\'s key, yours too. The same keys can move the rest.'
+    : 'It took $threshold of the $members signers\' keys. The same keys can move the rest.';
+
+List<UnapprovedStep> unapprovedSteps({
+  required List<String> others,
+  required int threshold,
+  required int members,
+  required String? limitWait,
+}) => [
+  (
+    icon: AppIcons.users,
+    title: callOthers(others),
+    body: 'Find out whose phone or backup was used. It may be yours.',
+  ),
+  (
+    icon: AppIcons.arrowDownCircle,
+    title: kUnapprovedReceive,
+    body: 'Tell whoever pays you to wait for a new address.',
+  ),
+  (
+    icon: AppIcons.wallet,
+    title: 'Move the rest',
+    body: [
+      'If $threshold of you agree, create a new vault on phones that weren\'t used, and pay the rest to it.',
+      if (limitWait != null) 'Over the spending limit it waits $limitWait.',
+    ].join(' '),
+  ),
+  if (threshold > 1)
+    (
+      icon: AppIcons.lock,
+      title: 'Alone you can\'t move or lock it',
+      body: 'Moving the rest takes $threshold of $members.',
+    ),
+];
 
 String askOthersNow(List<String> others) => others.isEmpty
     ? 'No signer approved this in Zafe.'
     : others.length > 3
-    ? 'Ask the other signers now.'
-    : 'Ask ${joinAnd(others)} now.';
+    ? 'Call the other signers now.'
+    : 'Call ${joinAnd(others)} now.';
 
 String unapprovedSummary({required String amount, required String when}) =>
     amount.isEmpty

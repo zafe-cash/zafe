@@ -5,6 +5,7 @@ import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as rust;
+import 'package:zafe/src/rust/api/vault_ops.dart' show UnapprovedSpendDetail;
 
 import '../tool/screens/ui3_kit.dart' show loadFonts;
 import 'support/fakes.dart';
@@ -22,6 +23,9 @@ void main() {
     WidgetTester tester,
     rust.MemberChangeStage stage, {
     bool canFollow = false,
+    rust.MemberChangeAction action = rust.MemberChangeAction.nothing,
+    List<UnapprovedSpendDetail> spends = const [],
+    bool changing = true,
   }) async {
     await tester.runAsync(loadFonts);
     final calls = <String>[];
@@ -32,14 +36,19 @@ void main() {
       routes: {
         '/receive': (_) => const ReceiveScreen(),
         '/signers/change/:id': (_) => const Text('CHANGE ROUTE'),
+        '/unapproved': (_) => const Text('MONEY LEFT ROUTE'),
       },
       overrides: [
         ...vaultOverrides(items: const [], calls: calls, changes: false),
         ...changeOverrides(
-          changes: [change('c1', stage: stage, canFollow: canFollow)],
+          changes: [
+            if (changing)
+              change('c1', stage: stage, canFollow: canFollow, action: action),
+          ],
           calls: calls,
         ),
         ...seatOverrides(),
+        ...homeOverrides(unapproved: spends),
         vaultAddressProvider.overrideWith(_Address.new),
       ],
     );
@@ -62,6 +71,33 @@ void main() {
     await tester.tap(find.text(kSwitchLabel));
     await settleTaps(tester);
     expect(calls, ['unlock', 'follow']);
+  });
+
+  testWidgets('someone who left is told to ask for the new address', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      rust.MemberChangeStage.done,
+      action: rust.MemberChangeAction.left,
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Ask its signers for the new address.'));
+    expect(find.text(kSwitchLabel), findsNothing);
+  });
+
+  testWidgets('after money left without approval it warns first', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      rust.MemberChangeStage.open,
+      changing: false,
+      spends: [spent('9f' * 32)],
+    );
+    await tester.tap(find.text('Don\'t receive here'));
+    await settleTaps(tester);
+    expect(find.text('MONEY LEFT ROUTE'), findsOneWidget);
   });
 
   testWidgets('before the switch opens, no button that can\'t work', (
