@@ -152,6 +152,10 @@ String zafeErrorMessage(
     ZafeErrorKind.oldVaultUnreadable =>
       'Zafe couldn\'t read this vault\'s key, and changed nothing. Keep the app '
           'and write to support@zafe.cash.',
+    ZafeErrorKind.coinsMayBeSpent =>
+      'The Zcash server says its money may already be spent. The page changes once the network shows it.',
+    ZafeErrorKind.sendRefused =>
+      'The Zcash server refused it. Zafe keeps trying while the app is open. You can also pick another server in Settings.',
     ZafeErrorKind.diskFull => 'There isn\'t enough disk space on $thisDevice.',
     ZafeErrorKind.membersChanging ||
     ZafeErrorKind.movedToNewMembers ||

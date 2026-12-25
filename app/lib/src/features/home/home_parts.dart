@@ -289,7 +289,10 @@ class StatusRow extends StatelessWidget {
                               amountOnDetail &&
                               !large) ...[
                             const SizedBox(width: AppSpacing.xs),
-                            amountText,
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 176),
+                              child: amountText,
+                            ),
                           ],
                         ],
                       ),
@@ -302,7 +305,7 @@ class StatusRow extends StatelessWidget {
               if (amountText != null && !large && !amountOnDetail) ...[
                 const SizedBox(width: AppSpacing.xs),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 128),
+                  constraints: const BoxConstraints(maxWidth: 176),
                   child: amountText,
                 ),
               ],

@@ -3,6 +3,7 @@ import '../../rust/api/error.dart' show ZafeEndpoint, ZafeError;
 import '../../rust/api/vault_ops.dart' show CancelProblem, CancelResult;
 
 const kCancelNotThrough = 'The cancel hasn\'t gone through';
+const kSendNotThrough = 'The payment hasn\'t gone through';
 const kMayBeOut = 'Checking whether it already went out';
 const kMayBeOutWhy =
     'The payment or another cancel may have gone through first.';

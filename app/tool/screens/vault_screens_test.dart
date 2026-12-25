@@ -183,7 +183,9 @@ class _Case {
     this.isNine = false,
     this.onCall,
     this.aside = const [],
+    this.sends = const {},
   });
+  final Map<String, SendState> sends;
   final bool busy;
   final bool isNine;
   final List<rust.ProposalInfo> Function(String call)? onCall;
@@ -1017,6 +1019,54 @@ List<_Case> _cases() => [
     after: (t) => _type(t, '80'),
   ),
   _Case('home-idle', '/home', items: [_sent1, _sent2]),
+  _Case(
+    'home-digits',
+    '/home',
+    items: [
+      pay(
+        's1',
+        amount: 0.03489,
+        memo: '',
+        waits: false,
+        approvals: [maya, me],
+        stage: rust.ProposalStage.sent,
+        settled: DateTime(2026, 12, 19, 17, 3),
+        holds: 0,
+      ),
+      pay(
+        's2',
+        amount: 12345.12345678,
+        memo: '',
+        waits: false,
+        approvals: [maya, me],
+        stage: rust.ProposalStage.sent,
+        settled: DateTime(2026, 12, 17, 15, 3),
+        holds: 0,
+      ),
+    ],
+  ),
+  _Case(
+    'pay-not-through',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        approvals: [maya, me],
+        waits: false,
+        stage: rust.ProposalStage.approved,
+        steps: _steps,
+      ),
+    ],
+    sends: {
+      'a': SendState.failed(
+        const ZafeError(
+          kind: ZafeErrorKind.network,
+          message: 'dropped',
+          endpoint: ZafeEndpoint.lightwalletd,
+        ),
+      ),
+    },
+  ),
   _Case(
     'home-server-ahead',
     '/home',
@@ -2656,6 +2706,7 @@ void main() {
                 c.atOldAddress.contains(p.id) ? atOld(p) : p,
             ],
             calls: [],
+            sends: c.sends,
             changes: false,
             vault: c.isNine
                 ? _NineState()

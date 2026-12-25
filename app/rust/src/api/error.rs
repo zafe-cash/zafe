@@ -1,11 +1,11 @@
 use zafe_bonsai::payment::PaymentError;
 use zafe_core::{
-    chain_access::ChainError,
+    chain_access::{ChainError, NotSentBecause},
     lightwalletd::ServerError,
     link::LinkError,
     net::NetFailure,
     node::NodeError,
-    payments::{PayError, PaymentStatus},
+    payments::{NotSent, PayError, PaymentStatus},
     price::PriceError,
     relay_client::RelayClientError,
 };
@@ -88,6 +88,8 @@ pub enum ZafeErrorKind {
     OldVaultUnreadable,
     ServerBusy,
     DiskFull,
+    CoinsMayBeSpent,
+    SendRefused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +134,17 @@ impl std::fmt::Display for ZafeError {
 }
 
 impl std::error::Error for ZafeError {}
+
+impl From<&NotSent> for ZafeError {
+    fn from(why: &NotSent) -> Self {
+        let kind = match why.because {
+            NotSentBecause::CoinsMayBeSpent => ZafeErrorKind::CoinsMayBeSpent,
+            NotSentBecause::Refused => ZafeErrorKind::SendRefused,
+            NotSentBecause::NoAnswer => ZafeErrorKind::Network,
+        };
+        Self::new(kind, why.to_string()).at(ZafeEndpoint::Lightwalletd)
+    }
+}
 
 fn net_kind(failure: NetFailure) -> ZafeErrorKind {
     match failure {

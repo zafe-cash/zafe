@@ -89,10 +89,7 @@ class _SendingScreenState extends ConsumerState<SendingScreen> {
         'Sent!',
         'It confirms on-chain shortly.',
       ),
-      MobileTransactionProgressPhase.failed => (
-        'Send failed',
-        '${send!.error!} Nothing was sent; the vault\'s funds haven\'t moved.',
-      ),
+      MobileTransactionProgressPhase.failed => (send!.problem, send.error!),
       _ => ('Sending...', 'Building the transaction and submitting it...'),
     };
 

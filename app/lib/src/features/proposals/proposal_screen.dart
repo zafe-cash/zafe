@@ -724,7 +724,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
-                      sending ? kSendingNow : kNotSentYet,
+                      sending ? kSendingNow : send.problem,
                       style: AppTypography.labelLarge.copyWith(
                         color: colors.text.accent,
                         fontWeight: FontWeight.w600,

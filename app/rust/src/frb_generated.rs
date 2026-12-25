@@ -8380,6 +8380,8 @@ impl SseDecode for crate::api::error::ZafeErrorKind {
             72 => crate::api::error::ZafeErrorKind::OldVaultUnreadable,
             73 => crate::api::error::ZafeErrorKind::ServerBusy,
             74 => crate::api::error::ZafeErrorKind::DiskFull,
+            75 => crate::api::error::ZafeErrorKind::CoinsMayBeSpent,
+            76 => crate::api::error::ZafeErrorKind::SendRefused,
             _ => unreachable!("Invalid variant for ZafeErrorKind: {}", inner),
         };
     }
@@ -11334,6 +11336,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::error::ZafeErrorKind {
             Self::OldVaultUnreadable => 72.into_dart(),
             Self::ServerBusy => 73.into_dart(),
             Self::DiskFull => 74.into_dart(),
+            Self::CoinsMayBeSpent => 75.into_dart(),
+            Self::SendRefused => 76.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -13393,6 +13397,8 @@ impl SseEncode for crate::api::error::ZafeErrorKind {
                 crate::api::error::ZafeErrorKind::OldVaultUnreadable => 72,
                 crate::api::error::ZafeErrorKind::ServerBusy => 73,
                 crate::api::error::ZafeErrorKind::DiskFull => 74,
+                crate::api::error::ZafeErrorKind::CoinsMayBeSpent => 75,
+                crate::api::error::ZafeErrorKind::SendRefused => 76,
                 _ => {
                     unimplemented!("");
                 }

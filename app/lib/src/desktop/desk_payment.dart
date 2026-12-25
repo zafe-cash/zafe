@@ -35,7 +35,6 @@ import 'desktop_kit.dart';
 
 const kSendingNow = 'Sending...';
 const kKeepOpen = 'Keep Zafe open.';
-const kNotSentYet = 'Not sent yet';
 
 class DeskPaymentRequest extends ConsumerWidget {
   const DeskPaymentRequest({
@@ -203,7 +202,7 @@ class DeskPaymentPage extends ConsumerWidget {
           title: sending?.running ?? false ? kSendingNow : model.title,
         ),
         if (sending?.error case final why? when !sending!.running)
-          DeskAlertStrip(kNotSentYet, body: why),
+          DeskAlertStrip(sending.problem, body: why),
         if (alert != null && model.alert!.isFirst) alert,
         if (p.payments.isNotEmpty) ...[
           _Amount(

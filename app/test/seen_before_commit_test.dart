@@ -190,6 +190,20 @@ final _pages = [
     ],
   ),
   _Page(
+    'the review of a payment that waits',
+    '/send',
+    'Propose and approve',
+    () => [
+      _address(fullAddress),
+      find.ancestor(
+        of: find.textContaining('Waits until'),
+        matching: find.byType(InfoStrip),
+      ),
+    ],
+    quote: quoteOf(sendsAt: heightAt(goesOut)),
+    payments: [toFullAddress],
+  ),
+  _Page(
     'the review of many payees',
     '/send',
     'Propose and approve',

@@ -9,6 +9,7 @@ import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/my_name.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/formatting/chain_day.dart';
+import '../features/payments/cancel_words.dart' show kMayBeOut, kSendNotThrough;
 import '../notifications/actionable.dart' show actionableCount;
 import '../notifications/notices.dart' show VaultFacts;
 import '../notifications/seen.dart';
@@ -29,11 +30,20 @@ import 'relay_move_provider.dart';
 import 'vault_provider.dart';
 
 class SendState {
-  const SendState({this.txid, this.error});
+  const SendState({this.txid, this.error, this.mayBeOut = false});
+
+  SendState.failed(Object why)
+    : txid = null,
+      error = zafeErrorMessage(why),
+      mayBeOut = why is ZafeError && why.kind == ZafeErrorKind.coinsMayBeSpent;
 
   final String? txid;
 
   final String? error;
+
+  final bool mayBeOut;
+
+  String get problem => mayBeOut ? kMayBeOut : kSendNotThrough;
 
   bool get running => error == null && txid == null;
 }
@@ -561,12 +571,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       _setSend(id, SendState(txid: txid));
     } catch (e) {
       debugPrint('send failed: ${describeError(e)}');
-      _setSend(
-        id,
-        SendState(
-          error: zafeErrorMessage(e, fallback: 'Send failed. Try again.'),
-        ),
-      );
+      _setSend(id, SendState.failed(e));
     }
     refreshSoon();
     unawaited(ref.read(vaultProvider.notifier).sync());

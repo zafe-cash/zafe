@@ -1348,7 +1348,7 @@ pub fn send_proposal(
         match (payment.stage, mine.map(|tried| tried.result)) {
             (Stage::Sending | Stage::Sent, _) | (_, Some(SendResult::Accepted)) => Ok(proposal_id),
             (_, Some(SendResult::Refused(why))) => {
-                Err(ZafeError::new(ZafeErrorKind::Other, why.to_string()))
+                Err(ZafeError::from(&why))
             }
             (Stage::Waiting { .. }, None) => Err(ZafeError::new(
                 ZafeErrorKind::NotReady,

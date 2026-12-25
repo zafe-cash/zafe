@@ -1294,18 +1294,21 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                     padding: const EdgeInsets.only(
                                       top: AppSpacing.s,
                                     ),
-                                    child: InfoStrip(
-                                      _waitsUntil(clock, at),
-                                      body: [
-                                        if (policy != null)
-                                          limitReason(
-                                            total,
-                                            counted,
-                                            policy,
-                                            fallback: policyLine(policy),
-                                          ),
-                                        '$kAnyCanCancel $kCancelTakes',
-                                      ].join(' '),
+                                    child: MustSee(
+                                      what: at,
+                                      child: InfoStrip(
+                                        _waitsUntil(clock, at),
+                                        body: [
+                                          if (policy != null)
+                                            limitReason(
+                                              total,
+                                              counted,
+                                              policy,
+                                              fallback: policyLine(policy),
+                                            ),
+                                          '$kAnyCanCancel $kCancelTakes',
+                                        ].join(' '),
+                                      ),
                                     ),
                                   ),
                                 if (quote.competesWith.isNotEmpty)

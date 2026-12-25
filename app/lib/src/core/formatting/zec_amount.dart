@@ -205,18 +205,10 @@ class ZecAmount {
     required String? denomination,
     int minFractionDigits = 0,
   }) {
-    final abs = zatoshi.abs();
-    final whole = abs ~/ zatoshiPerZec;
-    final fraction = abs % zatoshiPerZec;
-    final showFullFraction =
-        whole == BigInt.zero &&
-        fraction > BigInt.zero &&
-        fraction < BigInt.from(1000000);
-
     return ZecAmountPretty._(
-      signed ? zatoshi : abs,
+      signed ? zatoshi : zatoshi.abs(),
       minFractionDigits: minFractionDigits,
-      maxFractionDigits: showFullFraction ? 8 : 4,
+      maxFractionDigits: 8,
       denomStyle: ZecDenomStyle.upper,
       denomination: denomination,
       signed: signed,

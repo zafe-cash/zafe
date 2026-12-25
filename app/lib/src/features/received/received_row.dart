@@ -107,7 +107,7 @@ class ReceivedRow extends StatelessWidget {
               ),
               if (!large)
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 128),
+                  constraints: const BoxConstraints(maxWidth: 176),
                   child: amount,
                 ),
             ],

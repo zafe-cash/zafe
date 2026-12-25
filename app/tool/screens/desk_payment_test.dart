@@ -107,7 +107,12 @@ void main() {
       page(
         '19-send-failed',
         ready,
-        sends: const {'r': SendState(error: 'Couldn\'t reach the server.')},
+        sends: const {
+          'r': SendState(
+            error:
+                'Can\'t reach the Zcash server. Check your connection and try again.',
+          ),
+        },
       ),
       page('20-sent', sentTwo.first),
       page('21-expired', expired),
