@@ -35,6 +35,7 @@ import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../../core/widgets/mobile/zafe_detail.dart'
     show SignerRow, SignerTag, SignerTile;
 import '../../desktop/desktop_kit.dart';
+import 'setup_words.dart';
 
 part '../../desktop/desk_setup.dart';
 
@@ -610,10 +611,7 @@ class SetupSafetyWordsCard extends StatelessWidget {
             AppIcon(AppIcons.loader, size: 24, color: colors.text.darkCard),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              waitingText ??
-                  (waiting == 1
-                      ? 'Waiting for 1 signer.'
-                      : 'Waiting for $waiting signers.'),
+              waitingText ?? waitingForSigners(waiting),
               textAlign: TextAlign.center,
               style: muted,
             ),

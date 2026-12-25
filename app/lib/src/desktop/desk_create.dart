@@ -30,7 +30,7 @@ extension _DeskCreate on _CreateVaultScreenState {
           DeskInput(
             controller: _myName,
             focusNode: _myNameFocus,
-            hint: 'Shown to the other members',
+            hint: kOthersSeeIt,
             inputFormatters: [
               MemberNames.ownName,
               LengthLimitingTextInputFormatter(MemberNames.maxLength),
@@ -38,7 +38,7 @@ extension _DeskCreate on _CreateVaultScreenState {
           ),
           const SizedBox(height: 6),
           DeskStepperRow(
-            label: 'Members',
+            label: 'Signers',
             value: _members,
             min: _sizes.fewestMembers,
             max: _sizes.mostMembers,
@@ -54,12 +54,13 @@ extension _DeskCreate on _CreateVaultScreenState {
             max: _members,
             onChanged: (v) => _deskSet(() => _threshold = v),
           ),
-          if (_threshold == _members)
-            DeskNote(
-              'Payments need every member to sign. If any member loses their key, '
-              'the funds can\'t be recovered.',
-              color: d.goldText,
-            ),
+          DeskNote(
+            [
+              whatLosingKeysMeans(threshold: _threshold, signers: _members),
+              if (_threshold == _members) kOneDeviceLocks,
+            ].join(' '),
+            color: _threshold == _members ? d.goldText : null,
+          ),
           if (_more) ...[
             const DeskLabel('Approval window'),
             DeskSegmented<int>(

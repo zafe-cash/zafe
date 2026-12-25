@@ -127,9 +127,7 @@ extension _DeskSetup on _SetupScreenState {
                 const SizedBox(height: 60),
                 if (list.isEmpty)
                   Text(
-                    waiting.length == 1
-                        ? 'Waiting for 1 member.'
-                        : 'Waiting for ${waiting.length} members.',
+                    waitingForSigners(waiting.length),
                     style: DesktopType.body.copyWith(color: d.muted),
                   )
                 else

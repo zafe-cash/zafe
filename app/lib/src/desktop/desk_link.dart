@@ -523,7 +523,7 @@ class _DeskLinkScreenState extends ConsumerState<DeskLinkScreen> {
           .read(vaultProvider.notifier)
           .addLinkedVault(vaultId: id, identity: info.seeds, view: view);
     } on StateError {
-      _fail('This computer is already a member of that vault.');
+      _fail('This computer is already a signer of that vault.');
       return;
     } catch (e) {
       _fail(deskLinkProblem(e));

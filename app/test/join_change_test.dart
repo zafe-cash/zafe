@@ -217,7 +217,7 @@ void main() {
       ),
     );
     final shown = shownText(tester);
-    expect(shown, contains('You leave'));
+    expect(shown, contains('You stop being a signer'));
     expect(shown, contains('You would no longer be a signer.'));
     expect(find.text('Approve'), findsWidgets);
     expect(find.text('Save your new backup'), findsNothing);
@@ -238,7 +238,7 @@ void main() {
     );
     final shown = shownText(tester);
     expect(shown, contains('You\'re no longer a signer of Grants'));
-    expect(shown, contains('Maya asked, and 2 of 3 approved.'));
+    expect(shown, contains('Maya asked on Tue, Dec 22, and 2 of 3 approved.'));
     expect(find.text('Remove from this phone'), findsOneWidget);
     expect(find.text('Switch to the new address'), findsNothing);
   });

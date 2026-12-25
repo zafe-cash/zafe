@@ -80,7 +80,7 @@ class SeenGateState extends State<SeenGate>
     return unseen;
   }
 
-  static bool _isAbove(_MustSeeState item) => !item.sawTop && item.top < 0;
+  static bool _isAbove(_MustSeeState item) => item.top + item.seenTo < 0;
 
   bool readyToCommit() => !_hold.isAnimating && _measure().isEmpty;
 
@@ -93,7 +93,7 @@ class SeenGateState extends State<SeenGate>
     final height = position.viewportDimension;
     final double by;
     if (_isAbove(first)) {
-      by = first.top - _margin;
+      by = first.top + first.seenTo - _margin;
     } else {
       final end = unseen.map((item) => item.bottom).reduce(math.max);
       by = math.min(
@@ -188,6 +188,7 @@ class _MustSeeState extends State<MustSee> {
 
   SeenGateState? _gate;
   bool sawTop = false;
+  double seenTo = 0;
   bool _sawBottom = false;
   double top = 0;
   double bottom = 0;
@@ -206,7 +207,10 @@ class _MustSeeState extends State<MustSee> {
   @override
   void didUpdateWidget(MustSee old) {
     super.didUpdateWidget(old);
-    if (old.what != widget.what) sawTop = _sawBottom = false;
+    if (old.what != widget.what) {
+      sawTop = _sawBottom = false;
+      seenTo = 0;
+    }
     _gate?._measureSoon();
   }
 
@@ -231,7 +235,13 @@ class _MustSeeState extends State<MustSee> {
     bottom = top + height + clear;
     topInView = top >= -1 && top + shown <= view.size.height + 1;
     if (topInView) sawTop = true;
-    if (bottom <= view.size.height + 1 && top + height >= shown - 1) {
+    final shownTo = view.size.height - top;
+    if (-top <= seenTo + 1 && shownTo > seenTo) {
+      seenTo = math.min(shownTo, height + clear);
+    }
+    if (bottom <= view.size.height + 1 &&
+        top + height >= shown - 1 &&
+        seenTo >= height + clear - 1) {
       _sawBottom = true;
     }
     return sawTop && _sawBottom;

@@ -732,10 +732,11 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   through `MemberChangeActions.backedUp` so the backup step can be tested.
 - UX rules (user): minimal text, exact values, no toasts (`ActionButton` + `appNoticesProvider`),
   no dead ends; check 360x640 at 1.0 and 2.0 text scale and both proposer and approver flows.
-- **Seen before commit** (phone): on a page whose tap commits money or signers
+- **Seen before commit** (phone and computer): on a page whose tap commits money or signers
   (`ZafeScreen(commits: true)`, `ActionButton(afterSeen: true)`), wrap what must be weighed
-  (warning, amount, address, each payee, stuck money) in `MustSee`; `AlertCard`, `PayeeChip`,
-  `PaymentHero` and `RecipientsCard` already are. Until all of it was on screen the button reads
+  (warning, amount, address, each payee, the whole message, stuck money) in `MustSee`; `AlertCard`,
+  `PayeeChip`, `PaymentHero`, `PaymentMessage` and `RecipientsCard` already are. Something taller than
+  the screen counts once every part was shown, not only its ends. Until all of it was on screen the button reads
   **See the rest** and only scrolls (`seen_gate.dart`). `MustSee.what` carries the value: a new
   value must be seen again. Pages there build eagerly: a lazy list hides what it hasn't built.
 - `pubspec.yaml` has a single `flutter:` key; font names match it exactly.

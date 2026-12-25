@@ -236,6 +236,36 @@ void main() {
     }
   });
 
+  testWidgets('a computer offers Approve once the message was on screen', (
+    tester,
+  ) async {
+    onLinux();
+    await pumpDesk(
+      tester,
+      path: '/proposal/a',
+      size: const Size(940, 560),
+      overrides: deskWith(
+        items: [pay('a', memo: List.filled(3, longMessage).join(' '))],
+      ),
+    );
+    final message = find.textContaining('Grant for the spring audit');
+    final view = tester.getRect(
+      find.ancestor(of: message, matching: find.byType(Scrollable)).first,
+    );
+    expect(tester.getRect(message).bottom, greaterThan(view.bottom));
+    expect(find.text('Approve'), findsNothing);
+    var taps = 0;
+    while (find.text('Approve').evaluate().isEmpty && taps++ < 20) {
+      await tester.tap(find.text('See the rest'));
+      await settleDesk(tester);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('Approve'), findsOneWidget);
+    expect(tester.getRect(message).top, lessThan(view.bottom));
+    await tester.pumpWidget(const SizedBox.shrink());
+    offLinux();
+  });
+
   for (final (name, path, items) in [
     (
       'a request',

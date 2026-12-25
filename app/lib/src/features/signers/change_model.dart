@@ -310,8 +310,12 @@ String changeHeadline(ChangeInput input) {
   if (joining > 0 && leavers.isEmpty) {
     return '$joinerText $join';
   }
-  final leave = iLeave && leavers.length == 1
-      ? (done ? 'You left' : 'You leave')
+  final leave = iLeave
+      ? leavers.length == 1
+            ? done
+                  ? 'You\'re no longer a signer'
+                  : 'You stop being a signer'
+            : '${cap(joinAnd(leavers))} ${done ? 'are no longer signers' : 'stop being signers'}'
       : '${cap(joinAnd(leavers))} ${done
             ? 'left'
             : leavers.length == 1
@@ -395,9 +399,9 @@ List<String> stayWarnings({
   required bool everyoneMustApprove,
 }) => [
   if (stuckZat > BigInt.zero)
-    '${zecText(stuckZat)} at the old address gets stuck: after this change nobody can move it.',
+    '${zecText(stuckZat)} at the old address gets stuck: after this change nobody can move it in Zafe.',
   if (!lateCoinsCanFollow)
-    'After this change nobody can move money sent to the old address.',
+    'After this change nobody can move money sent to the old address in Zafe.',
   if (everyoneMustApprove)
     'Every signer must approve every payment. One $aDevice lost without a backup locks the vault.',
 ];
@@ -458,10 +462,11 @@ List<StuckLine> stuckLines(
         title: '${zecText(old.amountZat)} at an old address gets stuck',
         body: switch (offer) {
           StuckOffer.move =>
-            '$needs Move it first, or nobody can move it after this change.',
+            '$needs Move it first, or nobody can move it in Zafe after this change.',
           StuckOffer.openMove =>
-            '$needs Its move is waiting for approvals. After this change nobody can move it.',
-          StuckOffer.none => '$needs After this change nobody can move it.',
+            '$needs Its move is waiting for approvals. After this change nobody can move it in Zafe.',
+          StuckOffer.none =>
+            '$needs After this change nobody can move it in Zafe.',
         },
         offer: offer,
         movePayment: asked,
@@ -523,7 +528,10 @@ String whoRemoved(ChangeInput input) {
   final approved = c.approvals.length < c.oldThreshold
       ? c.oldThreshold
       : c.approvals.length;
-  return '$asked asked, and $approved of ${c.oldMembers} approved.';
+  final day = c.createdAt == BigInt.zero
+      ? ''
+      : ' on ${dayOf(DateTime.fromMillisecondsSinceEpoch(c.createdAt.toInt() * 1000))}';
+  return '$asked asked$day, and $approved of ${c.oldMembers} approved.';
 }
 
 String leftKeyNote(rust.MemberChangeInfo c) => c.lateCoinsCanFollow
@@ -847,11 +855,11 @@ String endedTitle(rust.MemberChangeInfo c) => switch (c.stage) {
 };
 
 String lateTitle(rust.LateCoinsInfo late) => late.isStuck
-    ? '${zecText(late.amountZat)} at an old address can\'t be moved'
+    ? 'Nobody can move ${zecText(late.amountZat)} at an old address in Zafe'
     : '${zecText(late.amountZat)} is at an old address';
 
 String lateBody(rust.LateCoinsInfo late) => late.isStuck
-    ? 'It needs ${late.required_} of its signers, and ${late.holders == 0 ? 'none' : 'only ${late.holders}'} stayed. Nobody can move it.'
+    ? 'It needs ${late.required_} of its signers, and ${late.holders == 0 ? 'none' : 'only ${late.holders}'} stayed.'
     : late.movePayment != null
     ? 'Its move is waiting for approvals.'
     : late.canSign

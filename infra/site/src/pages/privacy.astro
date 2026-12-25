@@ -40,22 +40,22 @@ const updated = '27 October 2026';
     <p>
       A vault is public on the blockchain. Anyone who has its address, or is paid from it, can
       see its balance and payments. The chain also shows the vault's approval rule, its
-      members' public keys and which of them approved each payment. This can't be deleted.
+      signers' public keys and which of them approved each payment. This can't be deleted.
       Names aren't on the chain, and messages are encrypted to their recipient.
     </p>
 
     <h3>The vault's server</h3>
     <p>
-      The members of a vault reach each other through a server. It passes on messages and
-      keeps the vault's history so every member sees the same payments. This policy covers
+      The signers of a vault reach each other through a server. It passes on messages and
+      keeps the vault's history so every signer sees the same payments. This policy covers
       Zafe's servers (relay.zafe.cash and testnet.relay.zafe.cash). A vault can also use a
       server run by someone else, or by you: its operator can see the same kinds of data and
       sets their own terms. A server sees:
     </p>
     <ul>
       <li>
-        Each member's public keys, and messages and history that are end-to-end encrypted
-        between the vault's members. It can't read them. It does see their size and when
+        Each signer's public keys, and messages and history that are end-to-end encrypted
+        between the vault's signers. It can't read them. It does see their size and when
         they were sent.
       </li>
       <li>
@@ -69,11 +69,11 @@ const updated = '27 October 2026';
     </ul>
     <p>
       Our servers keep no access logs and don't record IP addresses. They use them only
-      briefly, in memory, to limit abuse. Messages waiting for a member are deleted once
+      briefly, in memory, to limit abuse. Messages waiting for a signer are deleted once
       picked up, and in any case after 30 days; recovery checks after 7 days. A vault's
-      encrypted history is kept while its members use it: a vault is deleted after a year
-      with no request from any member, or 30 days after it was created if no member but its
-      creator ever connected (an abandoned setup or move). Every member's phone keeps its own
+      encrypted history is kept while its signers use it: a vault is deleted after a year
+      with no request from any signer, or 30 days after it was created if no signer but its
+      creator ever connected (an abandoned setup or move). Every signer's phone keeps its own
       copy. A setup that is cancelled is deleted. We keep backups of the servers' data to
       recover from failures.
     </p>

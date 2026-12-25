@@ -14,6 +14,7 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/vault_provider.dart';
 import 'onboarding_art.dart';
+import 'setup_words.dart';
 import 'welcome_art.dart';
 import '../../core/widgets/line_icon.dart';
 import '../../core/security/desktop_secrets.dart';
@@ -338,16 +339,8 @@ class _InfoCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          row(
-            AppIcons.users,
-            'Shared control',
-            'Payments go out only when enough signers approve.',
-          ),
-          row(
-            AppIcons.key,
-            'No single key',
-            'Each signer holds their own key.',
-          ),
+          row(AppIcons.users, 'Shared control', kSharedControl),
+          row(AppIcons.key, 'No single key', kNoSingleKey),
         ],
       ),
     );

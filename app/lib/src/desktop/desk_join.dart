@@ -67,17 +67,13 @@ extension _DeskJoin on _JoinVaultScreenState {
                 ],
               ),
             ),
-            if (_fromLink)
-              const DeskNote(
-                'Opened from a link. Join only if you expected this invite. You\'ll '
-                'compare safety words with every member first.',
-              ),
+            if (_fromLink) const DeskNote(kFromALink),
             const DeskLabel('Your name'),
             DeskInput(
               controller: _myName,
               focusNode: _myNameFocus,
               autofocus: true,
-              hint: 'Shown to the other members',
+              hint: kOthersSeeIt,
               inputFormatters: [
                 MemberNames.ownName,
                 LengthLimitingTextInputFormatter(MemberNames.maxLength),

@@ -12,8 +12,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/raster_scale.dart';
 import 'onboarding_art.dart';
 
-const kWhatZafeIs = 'A multisig for Zcash.';
-
 const _centre = Offset(540, 560);
 const _ring = 225.0;
 const _gold = Color(0xFFF4B728);

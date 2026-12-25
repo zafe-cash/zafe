@@ -34,6 +34,7 @@ import '../../desktop/desktop_kit.dart';
 import '../../desktop/keeper.dart' show ZafeLogoTile;
 import '../../rust/api/link.dart' as rust_link;
 import '../link/link_records.dart' show kLinkCodeElsewhere;
+import 'setup_words.dart';
 
 part '../../desktop/desk_join.dart';
 
@@ -333,7 +334,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
         if (info != null && _fromLink) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Opened from a link. Join only if you expected this invite. You\'ll compare safety words with every signer first.',
+            kFromALink,
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.secondary,
             ),

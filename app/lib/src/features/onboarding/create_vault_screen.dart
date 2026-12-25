@@ -33,6 +33,7 @@ import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_activity.dart' show DeskSegmented;
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desktop_kit.dart';
+import 'setup_words.dart';
 
 part '../../desktop/desk_create.dart';
 
@@ -245,7 +246,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         MobileTextField(
           controller: _myName,
           focusNode: _myNameFocus,
-          hintText: 'Shown to the other signers',
+          hintText: kOthersSeeIt,
           inputFormatters: [
             MemberNames.ownName,
             LengthLimitingTextInputFormatter(MemberNames.maxLength),
@@ -279,18 +280,13 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          _threshold == _members
-              ? 'Payments need every signer. If any signer loses their key, the funds '
-                    'can\'t be recovered.'
-              : 'Payments need $_threshold of $_members signers. If more than '
-                    '${_members - _threshold} ${_members - _threshold == 1 ? 'signer loses their key' : 'signers lose their keys'}, '
-                    'the funds can\'t be recovered.',
+          whatLosingKeysMeans(threshold: _threshold, signers: _members),
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),
         if (_threshold == _members) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'One device lost without a backup locks the vault.',
+            kOneDeviceLocks,
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
         ],

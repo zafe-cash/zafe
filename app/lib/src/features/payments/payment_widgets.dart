@@ -242,6 +242,23 @@ class AlertCard extends StatelessWidget {
   }
 }
 
+class PaymentMessage extends StatelessWidget {
+  const PaymentMessage(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => MustSee(
+    what: text,
+    child: Text(
+      '"$text"',
+      textAlign: TextAlign.center,
+      style: AppTypography.bodyMedium.copyWith(
+        color: context.colors.text.accent,
+      ),
+    ),
+  );
+}
+
 class LookalikeCard extends StatelessWidget {
   const LookalikeCard(this.warning, {super.key});
   final LookalikeWarning warning;

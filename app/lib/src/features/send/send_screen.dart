@@ -1184,6 +1184,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             padding: const EdgeInsets.only(top: AppSpacing.s),
                             child: LookalikeCard(warning),
                           ),
+                        if (!batch && payments.first.memo.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: PaymentMessage(payments.first.memo),
+                          ),
                         if (batch) ...[
                           const SizedBox(height: AppSpacing.md),
                           RecipientsCard.fromInputs(

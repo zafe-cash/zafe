@@ -107,6 +107,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       wrong-clock and hidden-activity warnings show on Home and on every page that offers Approve, which waits
       while the server is too far ahead; `trust_parity_test.dart` compares both. A linked computer reads them too
       (it never asked the bridge before). Not run in a desktop build.
+- [x] Approve and Propose wait until the whole message was on screen, on phone and computer; the phone's review
+      shows the message (it left it out). "Signers" everywhere, also on the site; "in Zafe" wherever we say
+      nobody can move money (2026-12-25).
 - [x] Receive on a computer warns when the address is being replaced or is the old one, like the phone
       (2026-12-25; a linked computer switches with `followLinkedMove`).
 - [x] A computer notifies about its open vault when the window is behind others, minimised or locked

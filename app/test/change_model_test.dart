@@ -29,7 +29,10 @@ void main() {
       changeHeadline(_in(change('a', leaving: [], joining: 1))),
       'A new signer joins',
     );
-    expect(changeHeadline(_in(change('a'), who: ravi)), 'You leave');
+    expect(
+      changeHeadline(_in(change('a'), who: ravi)),
+      'You stop being a signer',
+    );
     expect(
       changeHeadline(_in(change('a', leaving: [ravi, maya], joining: 1))),
       'Ravi and Maya leave, a new signer joins',
@@ -167,11 +170,11 @@ void main() {
     final stuck = changeWarnings(_in(c));
     expect(
       stuck.first,
-      '20 TAZ at the old address gets stuck: after this change nobody can move it.',
+      '20 TAZ at the old address gets stuck: after this change nobody can move it in Zafe.',
     );
     expect(
       stuck[1],
-      'After this change nobody can move money sent to the old address.',
+      'After this change nobody can move money sent to the old address in Zafe.',
     );
     final body = changePage(_in(c)).stripBody!;
     expect(body, startsWith('No money moves.'));
@@ -236,7 +239,7 @@ void main() {
       lines(const []),
     ]) {
       expect(none.single.offer, StuckOffer.none);
-      expect(none.single.body, contains('nobody can move it'));
+      expect(none.single.body, contains('nobody can move it in Zafe'));
     }
   });
 
@@ -339,6 +342,7 @@ void main() {
       ),
     );
     expect(left.headline, 'You\'re no longer a signer of Grants');
+    expect(left.sub, contains(' asked on ${dayOf(proposedAt)}, and '));
     expect(left.buttons.single.act, ChangeAct.removeVault);
   });
 
@@ -358,10 +362,13 @@ void main() {
             who: ravi,
           ),
         );
-    expect(left(canFollow: true).sub, 'Maya asked, and 2 of 3 approved.');
+    expect(
+      left(canFollow: true).sub,
+      'Maya asked on ${dayOf(proposedAt)}, and 2 of 3 approved.',
+    );
     expect(
       left(canFollow: true, proposer: ravi).sub,
-      'You asked, and 2 of 3 approved.',
+      'You asked on ${dayOf(proposedAt)}, and 2 of 3 approved.',
     );
     expect(left(canFollow: true).stripBody, contains('You can remove this'));
     expect(
@@ -607,10 +614,16 @@ void main() {
       lateBody(late(canSign: false)),
       'Signers who were in the vault before the change can move it here.',
     );
-    expect(lateTitle(late(stuck: true)), endsWith('can\'t be moved'));
+    expect(
+      lateTitle(late(stuck: true)),
+      allOf(
+        startsWith('Nobody can move '),
+        endsWith('at an old address in Zafe'),
+      ),
+    );
     expect(
       lateBody(late(stuck: true)),
-      'It needs 2 of its signers, and only 1 stayed. Nobody can move it.',
+      'It needs 2 of its signers, and only 1 stayed.',
     );
   });
 }

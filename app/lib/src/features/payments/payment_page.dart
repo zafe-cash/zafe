@@ -452,11 +452,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
             p.payments.length == 1 &&
             payment.memo.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
-          Text(
-            '"${payment.memo}"',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
-          ),
+          PaymentMessage(payment.memo),
         ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),

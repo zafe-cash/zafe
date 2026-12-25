@@ -5,14 +5,14 @@ import Shot from '../../components/Shot.astro';
 
 <Doc slug="servers">
   <p>
-    Every vault has one server, shared by all its members. It passes encrypted messages
+    Every vault has one server, shared by all its signers. It passes encrypted messages
     between their devices and keeps the vault’s history, so everyone sees the same
     payments.
   </p>
 
   <h2>What it sees</h2>
   <ul>
-    <li>Sees: each member’s public keys, encrypted messages with their size and time, and the devices’ IP addresses unless they <a href="/docs/tor">use Tor</a>.</li>
+    <li>Sees: each signer’s public keys, encrypted messages with their size and time, and the devices’ IP addresses unless they <a href="/docs/tor">use Tor</a>.</li>
     <li>Never sees: keys, balances, amounts, addresses or memos. It can’t spend, and it can’t make a device sign anything that device didn’t check.</li>
     <li>Can: delay or drop messages, or go offline. Payments then wait; funds stay safe. Each device keeps its own copy of the history, so a server that loses or changes it is caught.</li>
   </ul>
@@ -32,7 +32,7 @@ import Shot from '../../components/Shot.astro';
   <h2>Zafe’s server or another</h2>
   <ul>
     <li><b>Zafe’s</b> (relay.zafe.cash): run by us under our <a href="/privacy">privacy policy</a>, with notifications.</li>
-    <li><b>Another operator’s, or <a href="/docs/run-a-server">your own</a>:</b> they see what a server sees instead of us, and their terms apply. No notifications: devices check in the background and when you open Zafe. Every member must be able to reach it.</li>
+    <li><b>Another operator’s, or <a href="/docs/run-a-server">your own</a>:</b> they see what a server sees instead of us, and their terms apply. No notifications: devices check in the background and when you open Zafe. Every signer must be able to reach it.</li>
   </ul>
 
   <h2>Pick or check the server</h2>

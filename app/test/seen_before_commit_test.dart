@@ -121,6 +121,42 @@ final _pages = [
     contact: contactWith(knowMore: [ravi]),
   ),
   _Page(
+    'a request with a long message',
+    '/proposal/a',
+    'Approve',
+    () => [_address(payee), find.text('"$longMessage"')],
+    items: [pay('a', memo: longMessage)],
+  ),
+  _Page(
+    'a request with a long message to one of its payees',
+    '/proposal/a',
+    'Approve',
+    () => [find.text(longMessage)],
+    items: [
+      pay(
+        'a',
+        payments: [
+          toFullAddress,
+          rust.PaymentInfo(
+            address: payee,
+            amountZat: zat(1),
+            memo: longMessage,
+          ),
+        ],
+      ),
+    ],
+  ),
+  _Page(
+    'the review of a payment with a long message',
+    '/send',
+    'Propose and approve',
+    () => [_address(payee), find.text('"$longMessage"')],
+    quote: quoteOf(),
+    payments: [
+      rust.PaymentInfo(address: payee, amountZat: zat(1), memo: longMessage),
+    ],
+  ),
+  _Page(
     'a request with many payees',
     '/proposal/a',
     'Approve',
@@ -407,6 +443,37 @@ void main() {
       expect(calls.first, 'unlock');
     });
   }
+
+  testWidgets('jumping past the middle of a message is not reading it', (
+    tester,
+  ) async {
+    final calls = await _open(
+      tester,
+      _page('a request with a long message'),
+      size: const Size(640, 360),
+      textScale: 2,
+    );
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    position.jumpTo(position.maxScrollExtent);
+    await settleTaps(tester);
+    expect(_tappable('Approve'), findsNothing);
+    var taps = 0;
+    while (_tappable('Approve').evaluate().isEmpty && taps++ < 30) {
+      final rest = _tappable(ActionButton.seeRest);
+      if (rest.evaluate().isNotEmpty) {
+        await tester.tap(rest);
+      } else {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -80));
+      }
+      await settleTaps(tester);
+    }
+    expect(calls, isEmpty);
+    await tester.tap(_tappable('Approve'));
+    await settleTaps(tester);
+    expect(calls.first, 'unlock');
+  });
 
   testWidgets('tapping twice in a row only shows the rest', (tester) async {
     final calls = await _open(

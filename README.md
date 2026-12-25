@@ -1,7 +1,7 @@
 # Zafe
 
-**A shared vault for Zcash.** A group of members controls one address. Any member can see the
-balance and propose a payment, and it goes out only when **k of the n** members approve.
+**A shared vault for Zcash.** A group of signers controls one address. Any signer can see the
+balance and propose a payment, and it goes out only when **k of the n** signers approve.
 
 Vaults are Zcash scripts with post-quantum keys (ZIP 48 with Bonsai signatures, since the NU8
 upgrade). The balance and the payments are public; payments out can go to shielded addresses.
@@ -17,19 +17,19 @@ Website: <https://zafe.cash> (the 3D walkthrough is at
 
 ## How it works
 
-- **Vault keys**: each member's phone makes its own key. Members compare four words on a call, so
+- **Vault keys**: each signer's phone makes its own key. Signers compare four words on a call, so
   nobody can slip in. There is no shared secret and no key ceremony.
-- **No blind signing**: before approving, every member's app checks the payment itself: recipients,
+- **No blind signing**: before approving, every signer's app checks the payment itself: recipients,
   amounts, memos, change and fee.
 - **One approval each**: a phone signs once, whenever it likes. The last approval sends the payment.
 - **Spending limit** (optional): payments over a weekly limit wait before they go out. The network
-  enforces the wait; members' apps enforce the limit.
+  enforces the wait; signers' apps enforce the limit.
 - **Blind relay**: a small server forwards signed, HPKE-encrypted envelopes between
-  members and sends content-free push notifications. It never sees keys, viewing keys,
+  signers and sends content-free push notifications. It never sees keys, viewing keys,
   amounts or addresses, and can't spend. Each vault picks its relay at creation and can
   move to another one later ([`docs/relay-move.md`](docs/relay-move.md)); anyone can run
   one ([`infra/relay`](infra/relay/README.md)). The app calls it the "server".
-- **Backups**: each member can export an encrypted backup of their key and the vault's setup
+- **Backups**: each signer can export an encrypted backup of their key and the vault's setup
   (Argon2id + XChaCha20-Poly1305).
 - **On the phone**: optional Tor for every connection (embedded arti, fail-closed), an
   encrypted wallet database (SQLCipher), an unlock to approve or send, several vaults

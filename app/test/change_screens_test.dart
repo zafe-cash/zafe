@@ -573,7 +573,7 @@ void main() {
     await _open(tester, '/signers/change/c1', changes: [c]);
     expect(
       shownText(tester),
-      contains('gets stuck: after this change nobody can move it'),
+      contains('gets stuck: after this change nobody can move it in Zafe'),
     );
   });
 
@@ -687,7 +687,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('You\'re no longer a signer of Grants'));
     expect(shown, isNot(contains('Vault balance')));
-    expect(shown, contains('Maya asked, and 2 of 3 approved.'));
+    expect(shown, contains('Maya asked on Tue, Dec 22, and 2 of 3 approved.'));
     expect(shown, isNot(contains('Maya asks to send')));
     expect(find.text('New payment'), findsNothing);
   });
@@ -800,7 +800,7 @@ void main() {
     );
     final shown = shownText(tester);
     expect(shown, contains('is at an old address'));
-    expect(shown, contains('at an old address can\'t be moved'));
+    expect(shown, contains('at an old address in Zafe'));
     expect(shown, contains('only 1 stayed.'));
     await tester.tap(find.text('Move it here'));
     await settleTaps(tester);

@@ -404,9 +404,12 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DeskBlock(
     top: 14,
-    child: Text(
-      '"$text"',
-      style: DesktopType.quote.copyWith(color: context.desk.ink),
+    child: MustSee(
+      what: text,
+      child: Text(
+        '"$text"',
+        style: DesktopType.quote.copyWith(color: context.desk.ink),
+      ),
     ),
   );
 }

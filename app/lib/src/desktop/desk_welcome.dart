@@ -6,7 +6,8 @@ import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
 import '../features/home/home_screen.dart' show AppNoticeCards;
-import '../features/onboarding/welcome_art.dart' show WelcomeArt, kWhatZafeIs;
+import '../features/onboarding/welcome_art.dart' show WelcomeArt;
+import '../features/onboarding/setup_words.dart';
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
 import 'keeper.dart';
@@ -137,12 +138,8 @@ class DeskWelcome extends StatelessWidget {
     _warmNextArt(context);
     final d = context.desk;
     final facts = [
-      (
-        DeskIcons.signers,
-        'Shared control',
-        'Payments go out only when enough members sign.',
-      ),
-      (DeskIcons.key, 'No single key', 'Each member holds their own key.'),
+      (DeskIcons.signers, 'Shared control', kSharedControl),
+      (DeskIcons.key, 'No single key', kNoSingleKey),
     ];
     return DeskWelcomeScene(
       panel: Column(

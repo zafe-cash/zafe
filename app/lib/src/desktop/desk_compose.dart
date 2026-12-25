@@ -276,6 +276,7 @@ extension _DeskCompose on _SendScreenState {
               if (!_paysPublicly)
                 _DeskField(
                   label: 'Message',
+                  mustSee: (_added.length, _memo),
                   trailing: memoLen > 0
                       ? '$memoLen/512'
                       : 'co-signers and the payee see it',
@@ -540,8 +541,6 @@ class _DeskAddedRow extends StatelessWidget {
                     if (payment.memo.isNotEmpty)
                       Text(
                         payment.memo,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: DesktopType.body.copyWith(color: d.muted),
                       ),
                     DeskPayeeLine(payees),
