@@ -534,7 +534,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   the person's click on **Relaunch to update** (`desk_update_line.dart`, Settings, the
   required dialog) applies it, because a relaunched Zafe waits at the password and warns
   nobody. One rule says when (`services/relaunch_guard.dart`): wrap new work that must not be
-  cut short in `hold(..)`, add a new typed-in page to `_pagesThatHold`. On Windows the elevated `zafe-install install-update`
+  cut short in `hold(..)`, add a new typed-in page to `_pagesThatHold`. Zafe is undumpable,
+  so its `/proc/<pid>/exe` looks gone while it runs: wait on `/proc/<pid>/stat`. On Windows
+  the elevated `zafe-install-update install-update`
   takes the setup **and the signed feed**, copies them into an admin-only
   `{app}\update\<random>`, and runs the setup only if the feed verifies there, is for the
   installed network (`{app}\zafe-release.txt`, written by the setup), names a newer version,

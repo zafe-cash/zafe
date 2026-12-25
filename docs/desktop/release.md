@@ -58,7 +58,7 @@ a repository secret: a repository secret reaches any workflow on any branch.
 | `SIGNPATH_ORGANIZATION_ID` | variable | turns the three SignPath passes on | unsigned installer, with a notice |
 | `SIGNPATH_PROJECT_SLUG` | variable | e.g. `zafe` | |
 | `SIGNPATH_SIGNING_POLICY_SLUG` | variable | `release-signing` (or `test-signing` first) | |
-| `SIGNPATH_FILES_CONFIGURATION_SLUG` | variable | artifact configuration for a ZIP of `zafe.exe`, `rust_lib_zafe.dll`, `zafe-tpm-setup.exe` and `uninst-*.e32` (all PE files: list `*.e32` as a PE file) | |
+| `SIGNPATH_FILES_CONFIGURATION_SLUG` | variable | artifact configuration for a ZIP of `zafe.exe`, `rust_lib_zafe.dll`, `zafe-install-update.exe` and `uninst-*.e32` (all PE files: list `*.e32` as a PE file) | |
 | `SIGNPATH_SETUP_CONFIGURATION_SLUG` | variable | artifact configuration for a ZIP holding the setup `.exe` | |
 
 Repository variables already used by phone releases: `ZAFE_RELAY_URL`,
@@ -142,7 +142,7 @@ sudo apt update && sudo apt install zafe-testnet
   checks the feed again: a newer version replaces the staged one first, no answer applies
   nothing. It writes that feed and its signature beside the setup, checks the sha256 again,
   and starts the **installed**
-  `zafe-tpm-setup install-update --source --feed --signature` elevated (only from a trusted
+  `zafe-install-update install-update --source --feed --signature` elevated (only from a trusted
   Program Files folder). Zafe waits for it and quits only if it succeeded; a refused prompt
   brings the line back. The helper takes only plain local drive paths (no
   UNC or device paths, no streams), opens them without following reparse points, creates

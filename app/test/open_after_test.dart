@@ -37,10 +37,11 @@ void main() {
 
   test('an app that hides its executable still counts as open', () async {
     const init = 1;
-    expect(
-      (await Process.run('/bin/sh', ['-c', '[ -e /proc/$init/exe ]'])).exitCode,
-      isNot(0),
-    );
+    final sees = await Process.run('/bin/sh', ['-c', '[ -e /proc/$init/exe ]']);
+    if (sees.exitCode == 0) {
+      markTestSkipped('this user can read every executable');
+      return;
+    }
     final waiting = await openAfter(program, init);
     addTearDown(() => Process.killPid(waiting.pid));
     expect(await opensWithin(const Duration(seconds: 2)), isFalse);
