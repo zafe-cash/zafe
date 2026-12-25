@@ -78,18 +78,18 @@ void main() {
     expect(shown, contains('Any signer can cancel.'));
     expect(shown, contains('You approved'));
     expect(shown, contains('Also locked'));
-    expect(find.text('Cancel payment'), findsOneWidget);
+    expect(find.text('Cancel for everyone'), findsOneWidget);
     expect(find.text('Approve'), findsNothing);
   });
 
   testWidgets('cancel asks, unlocks, then calls cancel once', (tester) async {
     final calls = await _open(tester, _waiting);
-    await tester.tap(find.text('Cancel payment'));
+    await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
     expect(find.text('Cancel this payment?'), findsOneWidget);
     expect(find.text('Keep it'), findsOneWidget);
     expect(calls, isEmpty);
-    await tester.tap(find.text('Cancel payment').last);
+    await tester.tap(find.text('Cancel for everyone').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'cancel a1']);
   });
@@ -99,13 +99,13 @@ void main() {
   ) async {
     await _open(tester, _waiting, textScale: 2, size: const Size(360, 640));
     await tester.scrollUntilVisible(
-      find.text('Cancel payment'),
+      find.text('Cancel for everyone'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('Cancel payment'));
+    await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
-    for (final label in ['Cancel payment', 'Keep it']) {
+    for (final label in ['Cancel for everyone', 'Keep it']) {
       final box = tester.getRect(find.text(label).last);
       expect(box.bottom, lessThanOrEqualTo(640), reason: label);
       expect(box.top, greaterThanOrEqualTo(0), reason: label);
@@ -115,7 +115,7 @@ void main() {
 
   testWidgets('Keep it cancels nothing', (tester) async {
     final calls = await _open(tester, _waiting);
-    await tester.tap(find.text('Cancel payment'));
+    await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
     await tester.tap(find.text('Keep it'));
     await settleTaps(tester);
@@ -124,9 +124,9 @@ void main() {
 
   testWidgets('a refused unlock cancels nothing', (tester) async {
     final calls = await _open(tester, _waiting, allowUnlock: false);
-    await tester.tap(find.text('Cancel payment'));
+    await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
-    await tester.tap(find.text('Cancel payment').last);
+    await tester.tap(find.text('Cancel for everyone').last);
     await settleTaps(tester);
     expect(calls, ['unlock']);
   });
@@ -139,9 +139,9 @@ void main() {
       _waiting,
       failCancel: StateError('offline'),
     );
-    await tester.tap(find.text('Cancel payment'));
+    await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
-    await tester.tap(find.text('Cancel payment').last);
+    await tester.tap(find.text('Cancel for everyone').last);
     await settleTaps(tester);
     await tester.pump(const Duration(seconds: 4));
     expect(shownText(tester), contains('The cancel wasn\'t sent'));
@@ -207,12 +207,14 @@ void main() {
     );
     final shown = shownText(tester);
     expect(shown, contains('Don\'t approve this'));
-    expect(shown, contains('It isn\'t the payment shown. Tell Maya and Ravi.'));
+    expect(
+      shown,
+      contains('something this page doesn\'t show. Call Maya and Ravi.'),
+    );
     expect(shown, isNot(contains('Checked on this phone')));
     expect(shown, isNot(contains('core says no')));
-    expect(find.text('Cancel payment'), findsOneWidget);
-    await tester.tap(find.text('Approve'), warnIfMissed: false);
-    await settleTaps(tester);
+    expect(find.text('Cancel for everyone'), findsOneWidget);
+    expect(find.textContaining('Approve'), findsNothing);
     expect(calls, isEmpty);
   });
 
@@ -231,7 +233,7 @@ void main() {
     expect(shown, contains('This phone can\'t check it now'));
     expect(shown, contains('The Zcash server\'s blocks don\'t fit the time.'));
     expect(shown, isNot(contains('core says no')));
-    expect(find.text('Cancel payment'), findsOneWidget);
+    expect(find.text('Cancel for everyone'), findsOneWidget);
     await tester.tap(find.text('Approve'), warnIfMissed: false);
     await settleTaps(tester);
     expect(calls, isEmpty);
@@ -261,7 +263,9 @@ void main() {
     expect(shown, contains('Ravi\'s 15'));
     expect(
       shown,
-      contains('was approved first. Maya must propose this again.'),
+      contains(
+        'was approved first. Nothing to do. Maya must propose it again.',
+      ),
     );
   });
 
@@ -314,7 +318,7 @@ void main() {
       waits: false,
     );
     final calls = await _open(tester, p);
-    expect(find.text('Cancel payment'), findsNothing);
+    expect(find.text('Cancel for everyone'), findsNothing);
     await tester.tap(find.text('Take back'));
     await settleTaps(tester);
     expect(find.text('Take back this payment?'), findsOneWidget);
@@ -438,20 +442,20 @@ void main() {
     await _open(tester, p);
     final shown = shownText(tester);
     expect(shown, contains('A cancel is waiting for approvals'));
-    expect(find.text('Cancel payment'), findsNothing);
+    expect(find.text('Cancel for everyone'), findsNothing);
     expect(find.text('Send now'), findsOneWidget);
   });
 
   testWidgets('a refused unlock never reads as Cancel asked', (tester) async {
     await _open(tester, _waiting, allowUnlock: false);
-    await tester.tap(find.text('Cancel payment'));
+    await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
-    await tester.tap(find.text('Cancel payment').last);
+    await tester.tap(find.text('Cancel for everyone').last);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Cancel asked'), findsNothing);
     await settleTaps(tester);
     expect(find.text('Cancel asked'), findsNothing);
-    expect(find.text('Cancel payment'), findsOneWidget);
+    expect(find.text('Cancel for everyone'), findsOneWidget);
   });
 
   testWidgets('a cancel that fails on a collecting page still says so', (
@@ -459,9 +463,9 @@ void main() {
   ) async {
     final mine = pay('f1', author: me, approvals: [me]);
     await _open(tester, mine, failCancel: StateError('offline'));
-    await tester.tap(find.text('Cancel payment'));
+    await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
-    await tester.tap(find.text('Cancel payment').last);
+    await tester.tap(find.text('Cancel for everyone').last);
     await settleTaps(tester);
     expect(shownText(tester), contains('The cancel wasn\'t sent'));
     expect(find.text('Cancel asked'), findsNothing);

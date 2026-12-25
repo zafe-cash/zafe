@@ -25,6 +25,7 @@ class RecipientsCard extends ConsumerWidget {
     required this.lines,
     this.onRemove,
     this.inFull = false,
+    this.newPayees = const {},
   });
 
   RecipientsCard.fromInputs(
@@ -46,9 +47,11 @@ class RecipientsCard extends ConsumerWidget {
     List<rust.PaymentInfo> payments, {
     Key? key,
     bool inFull = false,
+    Set<String> newPayees = const {},
   }) : this(
          key: key,
          inFull: inFull,
+         newPayees: newPayees,
          lines: [
            for (final p in payments)
              (address: p.address, amountZat: p.amountZat, memo: p.memo),
@@ -58,6 +61,7 @@ class RecipientsCard extends ConsumerWidget {
   final List<RecipientLine> lines;
   final void Function(int index)? onRemove;
   final bool inFull;
+  final Set<String> newPayees;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,6 +95,13 @@ class RecipientsCard extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (newPayees.contains(lines[i].address))
+                            Text(
+                              'First payment',
+                              style: AppTypography.labelLarge.copyWith(
+                                color: colors.text.warning,
+                              ),
+                            ),
                           AppTappable(
                             onTap: () => showMobileAddressVerifySheet(
                               context,

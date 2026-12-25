@@ -167,7 +167,7 @@ class _Recipient extends StatelessWidget {
       children: [
         Row(
           children: [
-            if (isPublic != null) ...[
+            if (isPublic ?? isDesktopPlatform) ...[
               AppIcon(
                 isPublic! ? AppIcons.eye : AppIcons.shieldKeyhole,
                 size: 12,

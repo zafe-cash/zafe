@@ -7,7 +7,7 @@ import Shot from '../../components/Shot.astro';
   <h2>Steps</h2>
   <ol class="doc-steps">
     <li>Open the request from <strong>Needs you</strong> on Home, or from the notification.</li>
-    <li>Read the amount, the recipient and the message. Tap the address to see all of it. “First payment to this address” means the vault hasn’t paid it before; otherwise the page says how often and when it last did.</li>
+    <li>Read the amount, the recipient and the message. Tap the address to see all of it. “First payment to this address” means the vault hasn’t paid it before: check the address on a call with whoever asked. In a payment to several people, each new one is marked “First payment”. Otherwise the page says how often and when it last did.</li>
     <li>Wait for <strong>Checked on this phone</strong>. You can’t approve until the check is done.</li>
     <li>Tap <strong>Approve</strong> and unlock. The button says <strong>Approve and send</strong> when yours is the last approval needed, and the payment goes out right away. If it says <strong>See the rest</strong>, a payee, part of the address or a warning is still below: tap it or scroll, then approve.</li>
   </ol>
@@ -28,7 +28,7 @@ import Shot from '../../components/Shot.astro';
     Tap <strong>Decline</strong>. The payment closes once so many signers have declined that it can’t
     reach the rule: 2 in a 2 of 3 vault. Until then the others can still approve it, and you can change
     your mind with <strong>Approve instead</strong>. Declining is only your vote. If the payment waits,
-    <strong>Cancel payment</strong> on the same page stops it for everyone once the network confirms.
+    <strong>Cancel for everyone</strong> on the same page stops it for everyone once the network confirms.
   </p>
 
   <h2>What your phone checks</h2>
@@ -50,7 +50,7 @@ import Shot from '../../components/Shot.astro';
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
-    <div><dt>“Don’t approve this”</dt><dd>The transaction isn’t the payment shown. Tell the other signers, and write to <a href="mailto:security@zafe.cash">security@zafe.cash</a>.</dd></div>
+    <div><dt>“Don’t approve this”</dt><dd>Zafe doesn’t build payments this way, so it could pay something the page doesn’t show. There is no Approve button. Call the other signers, and write to <a href="mailto:security@zafe.cash">security@zafe.cash</a>.</dd></div>
     <div><dt>“Can’t be approved”</dt><dd>Its time to approve has passed, the policy changed, or another payment used the money or the limit first. It has to be proposed again.</dd></div>
     <div><dt>“This phone can’t check it now”</dt><dd>The screen says why, such as a clock that is off or an old version of Zafe. Fix that, or try again in a few minutes.</dd></div>
     <div><dt>“Couldn’t check. Tap to retry.”</dt><dd>Usually a connection problem. Tap the line to check again.</dd></div>

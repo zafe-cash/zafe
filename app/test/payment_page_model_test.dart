@@ -654,7 +654,11 @@ void main() {
       inputOf(batch, all: [sent, batch]),
       review: null,
     );
-    expect(model.firstPayment, isTrue);
+    expect(model.newPayees, {'u1new'});
+    expect(
+      model.firstLine,
+      '1 of 2 is a first payment. Check it with Maya on a call.',
+    );
   });
 
   test('paid before counts only payments sent to exactly this address', () {
@@ -690,7 +694,7 @@ void main() {
       inputOf(all.first, all: all),
       review: reviewOk(),
     );
-    expect(model.firstPayment, isFalse);
+    expect(model.firstLine, isNull);
     expect(
       model.paidBefore,
       'Paid 2 times, last ${dayOf(DateTime(2026, 12, 18))}',
@@ -725,7 +729,7 @@ void main() {
       review: reviewOk(),
     );
     final before = asked(known([3, 5]));
-    expect(before.firstPayment, isFalse);
+    expect(before.firstLine, isNull);
     expect(
       before.paidBefore,
       'Paid 2 times, last ${dayOf(DateTime(2026, 12, 5))}',
@@ -743,31 +747,55 @@ void main() {
       ],
     );
     const unknown = rust.EarlierPayments(isKnown: false, payments: []);
-    expect(asked(known(const []), [elsewhere]).firstPayment, isTrue);
-    expect(asked(unknown, [elsewhere]).firstPayment, isFalse);
+    expect(
+      asked(known(const []), [elsewhere]).firstLine,
+      'First payment to this address. Check it with Maya on a call.',
+    );
+    expect(asked(unknown, [elsewhere]).firstLine, isNull);
     expect(asked(unknown, [elsewhere]).paidBefore, isNull);
   });
 
   test('any signer can cancel a waiting payment from the request', () {
     final model = requestModel(inputOf(pay('a')), review: reviewOk());
     expect(model.canCancel, isTrue);
-    expect(model.note, contains('A confirmed cancel stops it for everyone'));
+    expect(model.note, 'Decline is your vote. Ravi can still send it.');
   });
 
   test('a payment that does not wait has no lone cancel', () {
     final model = requestModel(
       inputOf(pay('a', waits: false)),
-      review: reviewRefused(rust.RefusalReason.dontApprove),
+      review: reviewOk(),
     );
     expect(model.canCancel, isFalse);
     expect(model.note, 'If you decline, Ravi can still approve it.');
   });
 
+  test('what must not be approved offers no approval, and a lone cancel only '
+      'where one signer can', () {
+    RequestModel refused(rust.ProposalInfo p, rust.RefusalReason why) =>
+        requestModel(inputOf(p), review: reviewRefused(why));
+    final waits = refused(pay('a'), rust.RefusalReason.dontApprove);
+    expect(waits.asksToApprove, isFalse);
+    expect(waits.canCancel, isTrue);
+    expect(waits.note, isNull);
+    expect(waits.line, contains('could pay something this page doesn\'t show'));
+    expect(waits.line, contains('Call Maya and Ravi.'));
+    final now = refused(pay('a', waits: false), rust.RefusalReason.dontApprove);
+    expect(now.canCancel, isFalse);
+    final over = refused(pay('a'), rust.RefusalReason.over);
+    expect(over.asksToApprove, isFalse);
+    expect(over.canCancel, isFalse);
+    expect(over.note, isNull);
+    expect(over.line, contains('Nothing to do. Maya must propose it again.'));
+  });
+
   test('a closing decline says nothing about who can still approve', () {
-    final model = requestModel(
-      inputOf(pay('a', waits: false, rejections: [ravi])),
-      review: reviewOk(),
-    );
-    expect(model.note, isNull);
+    for (final waits in [true, false]) {
+      final model = requestModel(
+        inputOf(pay('a', waits: waits, rejections: [ravi])),
+        review: reviewOk(),
+      );
+      expect(model.note, isNull);
+    }
   });
 }

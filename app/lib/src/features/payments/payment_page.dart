@@ -286,6 +286,21 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        switch (model.kind) {
+          RequestKind.fine || RequestKind.checking => const SizedBox.shrink(),
+          RequestKind.dontApprove => AlertCard(model.pill!, body: model.line),
+          RequestKind.cantCheck when model.opensStatus && !isDesktopPlatform =>
+            AlertCard(
+              model.pill!,
+              body: model.line,
+              onTap: () => context.push('/status'),
+            ),
+          RequestKind.cantCheck || RequestKind.over => InfoStrip(
+            model.pill!,
+            body: model.line,
+            icon: AppIcons.warningCircle,
+          ),
+        },
         const SizedBox(height: AppSpacing.md),
         Center(child: SignerTile(keyHex: p.author, size: 56)),
         const SizedBox(height: AppSpacing.s),
@@ -347,7 +362,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
                           )
                           .isPublic),
             full: true,
-            firstPayment: model.firstPayment,
+            firstPayment: model.firstLine,
             paidBefore: model.paidBefore,
             onTap: () => showMobileAddressVerifySheet(
               context,
@@ -379,13 +394,13 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         ],
         if (p.payments.length > 1) ...[
           const SizedBox(height: AppSpacing.md),
-          RecipientsCard.fromProposal(p.payments, inFull: true),
+          RecipientsCard.fromProposal(
+            p.payments,
+            inFull: true,
+            newPayees: model.newPayees,
+          ),
         ],
         const SizedBox(height: AppSpacing.md),
-        if (model.kind == RequestKind.dontApprove) ...[
-          AlertCard(model.pill!, body: model.line),
-          const SizedBox(height: AppSpacing.md),
-        ],
         if (ref.watch(hiddenActivityProvider) case final hidden?) ...[
           AlertCard(
             kMayHide,
@@ -408,23 +423,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
             error: reviewing.hasError ? reviewing.error : null,
           ),
           RequestKind.fine => const _Checked(),
-          RequestKind.dontApprove => const SizedBox.shrink(),
-          RequestKind.cantCheck when model.opensStatus && !isDesktopPlatform =>
-            AlertCard(
-              model.pill!,
-              body: model.line,
-              onTap: () => context.push('/status'),
-            ),
-          RequestKind.cantCheck || RequestKind.over => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              WaitPill(model.pill!, icon: AppIcons.warningCircle),
-              if (model.line case final text?) ...[
-                const SizedBox(height: AppSpacing.xs),
-                line(text),
-              ],
-            ],
-          ),
+          _ => const SizedBox.shrink(),
         },
         const SizedBox(height: AppSpacing.xs),
         AppTappable(

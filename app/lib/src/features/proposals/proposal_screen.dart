@@ -304,9 +304,10 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             ),
       );
       final large = ZafeScreen.largeText(context);
+      final asks = model.asksToApprove || _holdRequest;
       final decline = ActionButton(
         label: 'Decline',
-        variant: AppButtonVariant.secondary,
+        variant: asks ? AppButtonVariant.secondary : AppButtonVariant.ghost,
         doneLabel: 'Declined',
         onPressed: _declineRequest,
         onDone: () {
@@ -315,8 +316,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       );
       final cancel = model.canCancel
           ? AskThenActButton(
-              label: 'Cancel payment',
-              variant: AppButtonVariant.ghost,
+              label: cancelLabel(p),
               doneLabel: 'Cancel asked',
               ask: _askCancel,
               act: () => _cancelPayment('Cancel'),
@@ -331,25 +331,30 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ActionButton(
-              label: model.approveLabel,
-              icon: AppIcons.check,
-              doneLabel: 'Approved',
-              enabled: model.canApprove || _holdRequest,
-              afterSeen: true,
-              onPressed: _approveRequest,
-              onDone: _afterApprove,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            if (large || cancel == null)
+            if (asks) ...[
+              ActionButton(
+                label: model.approveLabel,
+                icon: AppIcons.check,
+                doneLabel: 'Approved',
+                enabled: model.canApprove || _holdRequest,
+                afterSeen: true,
+                onPressed: _approveRequest,
+                onDone: _afterApprove,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ] else if (cancel != null) ...[
+              cancel,
+              const SizedBox(height: AppSpacing.xs),
+            ],
+            if (large || cancel == null || !asks)
               decline
             else
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: decline),
+                  Expanded(flex: 2, child: decline),
                   const SizedBox(width: AppSpacing.xs),
-                  Expanded(child: cancel),
+                  Expanded(flex: 3, child: cancel),
                 ],
               ),
             if (!large && note != null) ...[
@@ -362,7 +367,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           PaymentRequestBody(input: input(), model: model),
           if (large) ...[
             if (note != null) ...[const SizedBox(height: AppSpacing.s), note],
-            if (cancel != null) ...[
+            if (cancel != null && asks) ...[
               const SizedBox(height: AppSpacing.s),
               cancel,
             ],
@@ -431,6 +436,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     ];
     return showCancelConfirm(
       context,
+      confirmLabel: p == null ? 'Cancel payment' : cancelLabel(p),
       body: [
         if (rest.isNotEmpty)
           '${joinAnd(rest)} ${rest.length == 1 ? 'sees' : 'see'} that you asked.',
@@ -533,7 +539,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         );
       case PageAct.cancel:
         return AskThenActButton(
-          label: b.label,
+          label: cancelLabel(p),
           variant: variant,
           doneLabel: 'Cancel asked',
           ask: _askCancel,

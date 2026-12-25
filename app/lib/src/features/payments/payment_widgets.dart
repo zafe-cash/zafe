@@ -240,7 +240,7 @@ class PayeeChip extends StatelessWidget {
     this.recipients = 1,
     this.isPublic,
     this.onCard = false,
-    this.firstPayment = false,
+    this.firstPayment,
     this.paidBefore,
     this.full = false,
   });
@@ -250,7 +250,7 @@ class PayeeChip extends StatelessWidget {
   final int recipients;
   final bool? isPublic;
   final bool onCard;
-  final bool firstPayment;
+  final String? firstPayment;
   final bool full;
 
   @override
@@ -286,12 +286,8 @@ class PayeeChip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (isPublic != null) ...[
-                    AppIcon(
-                      isPublic! ? AppIcons.eye : AppIcons.shieldKeyhole,
-                      size: 14,
-                      color: colors.icon.brand,
-                    ),
+                  if (isPublic ?? false) ...[
+                    AppIcon(AppIcons.eye, size: 14, color: colors.icon.brand),
                     const SizedBox(width: AppSpacing.xxs),
                   ],
                   Flexible(
@@ -315,16 +311,15 @@ class PayeeChip extends StatelessWidget {
             ),
           ),
         ),
-        if (firstPayment) ...[
+        if (firstPayment case final text?) ...[
           const SizedBox(height: AppSpacing.xs),
           MustSee(
             what: address,
             clearance: 12,
             child: Text(
-              recipients > 1
-                  ? 'Includes a first payment to an address'
-                  : 'First payment to this address',
-              style: AppTypography.bodySmall.copyWith(
+              text,
+              textAlign: TextAlign.center,
+              style: AppTypography.labelLarge.copyWith(
                 color: colors.text.warning,
               ),
             ),

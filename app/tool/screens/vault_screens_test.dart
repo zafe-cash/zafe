@@ -910,6 +910,20 @@ List<_Case> _cases() => [
     ],
   ),
   _Case(
+    'request-many-first',
+    '/proposal/a',
+    held: 100,
+    review: reviewOk(waits: true),
+    items: [
+      pay('a', steps: [_steps.first], payments: manyPayments),
+      pay(
+        'b',
+        stage: rust.ProposalStage.sent,
+        payments: manyPayments.sublist(3),
+      ),
+    ],
+  ),
+  _Case(
     'request-long-message',
     '/proposal/a',
     held: 100,

@@ -25,8 +25,8 @@ import Doc from '../../layouts/Doc.astro';
   <ul>
     <li><b>It goes out as soon as it is approved, and nobody else has approved it yet.</b> The signer who proposed it taps <strong>Take back</strong>.</li>
     <li><b>Others have approved it, but not enough.</b> Ask the rest to tap <strong>Decline</strong>. There is no cancel at this point.</li>
-    <li><b>It is over the spending limit.</b> Any signer taps <strong>Cancel payment</strong> once the page says Waiting. It is also there while the payment still collects approvals, on the request too. If the page then says Cancelling and waits for another signer’s phone, that phone signs by itself, usually within 15 minutes. Tap <strong>Tell them</strong> only if it takes longer.</li>
-    <li><b>It says Ready to send.</b> <strong>Cancel payment</strong> is still there. If the payment didn’t have to wait, the cancel needs as many approvals as a payment.</li>
+    <li><b>It is over the spending limit.</b> Any signer taps <strong>Cancel for everyone</strong> once the page says Waiting. It is also there while the payment still collects approvals, on the request too. If the page then says Cancelling and waits for another signer’s phone, that phone signs by itself, usually within 15 minutes. Tap <strong>Tell them</strong> only if it takes longer.</li>
+    <li><b>It says Ready to send.</b> If it had to wait, <strong>Cancel for everyone</strong> still works. If it didn’t, the button is <strong>Ask to cancel</strong>, and the cancel needs as many approvals as a payment.</li>
   </ul>
   <p class="doc-note">
     A cancel moves some of the payment’s money back to the vault, so the payment can no longer be

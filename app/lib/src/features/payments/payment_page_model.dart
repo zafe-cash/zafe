@@ -111,6 +111,9 @@ class PaymentPageModel {
   );
 }
 
+String cancelLabel(rust.ProposalInfo p) =>
+    p.oneMemberCancels ? 'Cancel for everyone' : 'Ask to cancel';
+
 const kReplacesNote = 'Proposing again replaces this one.';
 const kAgainAfterCancel =
     'You can propose it again once the cancel confirms, usually within a minute or two.';
@@ -786,7 +789,8 @@ class RequestModel {
     this.waitLine,
     this.canCancel = false,
     this.note,
-    this.firstPayment = false,
+    this.newPayees = const {},
+    this.firstLine,
     this.paidBefore,
     this.opensStatus = false,
   });
@@ -803,9 +807,12 @@ class RequestModel {
   final String? waitLine;
   final bool canCancel;
   final String? note;
-  final bool firstPayment;
+  final Set<String> newPayees;
+  final String? firstLine;
 
   bool get canApprove => kind == RequestKind.fine;
+  bool get asksToApprove =>
+      kind != RequestKind.dontApprove && kind != RequestKind.over;
 }
 
 bool _countsAsEarlier(rust.ProposalInfo p, rust.EarlierPayments? earlier) =>
@@ -937,6 +944,20 @@ String policyLine(SpendingPolicy policy) =>
 
 String daysText(int days) => days == 1 ? '1 day' : '$days days';
 
+String? _firstLine(PaymentPageInput input, Set<String> newPayees) {
+  if (newPayees.isEmpty) return null;
+  final p = input.proposal;
+  final rows = p.payments.where((x) => newPayees.contains(x.address)).length;
+  final call = p.author == input.me ? '' : ' with ${input.who(p.author)}';
+  if (p.payments.length == 1) {
+    return 'First payment to this address. Check it$call on a call.';
+  }
+  final all = p.payments.length;
+  return rows == 1
+      ? '1 of $all is a first payment. Check it$call on a call.'
+      : '${rows == all ? 'All $all' : '$rows of $all'} are first payments. Check them$call on a call.';
+}
+
 RequestModel requestModel(
   PaymentPageInput input, {
   required rust.ReviewInfo? review,
@@ -954,18 +975,20 @@ RequestModel requestModel(
       ? 'Waits before it goes out'
       : 'Waits until $day';
   final waitLine = waits && policy != null ? policyLine(policy) : null;
-  final first = p.payments.any(
-    (payment) => firstPaymentTo(payment.address, input.all, input.earlier),
-  );
+  final newPayees = {
+    for (final payment in p.payments)
+      if (firstPaymentTo(payment.address, input.all, input.earlier))
+        payment.address,
+  };
   final undecided = input.others([
     for (final m in input.members)
       if (!p.approvals.contains(m) && !p.rejections.contains(m)) m,
   ]);
   final myDeclineCloses = p.rejections.length + 1 >= p.rejectionThreshold;
-  final note = p.oneMemberCancels
-      ? 'Decline is only your vote. A confirmed cancel stops it for everyone.'
-      : undecided.isEmpty || myDeclineCloses
+  final note = undecided.isEmpty || myDeclineCloses
       ? null
+      : p.oneMemberCancels
+      ? 'Decline is your vote. ${undecided.length == 1 ? undecided.single : 'The others'} can still send it.'
       : 'If you decline, ${joinOr(undecided)} can still approve it.';
   RequestModel of(
     RequestKind kind, {
@@ -978,25 +1001,29 @@ RequestModel requestModel(
     approveLabel: label,
     pill: pill,
     line: line,
-    waitPill: waitPill,
-    waitLine: waitLine,
-    canCancel: p.oneMemberCancels,
-    note: note,
-    firstPayment: first,
+    waitPill: kind == RequestKind.over ? null : waitPill,
+    waitLine: kind == RequestKind.over ? null : waitLine,
+    canCancel: p.oneMemberCancels && kind != RequestKind.over,
+    note: kind == RequestKind.over || kind == RequestKind.dontApprove
+        ? null
+        : note,
+    newPayees: newPayees,
+    firstLine: _firstLine(input, newPayees),
     paidBefore: _paidBeforeLine(input),
   );
   if (isMoving) {
     return of(
       RequestKind.over,
       pill: 'Can\'t be approved now',
-      line: 'The vault is moving to a new address.',
+      line:
+          'The vault is moving to a new address. After that, ${input.whoInline(p.author)} must propose it again.',
     );
   }
   if (review == null) return of(RequestKind.checking);
   if (review.verified) return of(RequestKind.fine);
   final again = p.author == input.me
       ? 'Propose it again.'
-      : '${input.who(p.author)} must propose this again.';
+      : 'Nothing to do. ${input.who(p.author)} must propose it again.';
   switch (review.refusal) {
     case rust.RefusalReason.dontApprove:
       final rest = input.others(input.members);
@@ -1004,8 +1031,8 @@ RequestModel requestModel(
         RequestKind.dontApprove,
         pill: 'Don\'t approve this',
         line: [
-          'It isn\'t the payment shown.',
-          if (rest.isNotEmpty) 'Tell ${joinAnd(rest)}.',
+          'Zafe doesn\'t build payments this way. It could pay something this page doesn\'t show.',
+          if (rest.isNotEmpty) 'Call ${joinAnd(rest)}.',
         ].join(' '),
       );
     case rust.RefusalReason.over:
@@ -1016,8 +1043,9 @@ RequestModel requestModel(
           rust.RefusalDetail.rival when review.rival != null =>
             '${input.describe(review.rival!)} was approved first. $again',
           rust.RefusalDetail.overTheLimit => 'It is over the limit now. $again',
-          rust.RefusalDetail.policyChanged => 'The policy changed. $again',
-          rust.RefusalDetail.tooLate => 'Its time to approve has passed.',
+          rust.RefusalDetail.policyChanged => 'The limit changed. $again',
+          rust.RefusalDetail.tooLate =>
+            'Its time to approve has passed. $again',
           _ => again,
         },
       );
