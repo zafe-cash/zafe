@@ -301,12 +301,9 @@ pub async fn read(
         messages: Vec::new(),
         dropped: Vec::new(),
     };
-    let mut cursor = 0;
     let mut guard = ReplayGuard::default();
-    loop {
-        let page = relay.inbox(me, label, cursor).await?;
-        let Some((last, _)) = page.last() else { break };
-        cursor = *last;
+    let mut pages = relay.inbox_pages(me, label, 0);
+    while let Some(page) = pages.next().await? {
         for (c, envelope) in page {
             let h = &envelope.header;
             if h.mailbox != label || h.from != sender.sig_pk || !is_link_kind(h.kind) {

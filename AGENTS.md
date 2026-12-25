@@ -435,7 +435,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `db_bytes` (`ZAFE_RELAY_MAX_DB_MB`) is `max_page_count`; from `NEARLY_FULL_PERCENT`
   creations stop and mailboxes younger than `YOUNG_MAILBOX_DAYS` can't write; creations
   check room **before** the creation charge.
-  IP limits need `into_make_service_with_connect_info`.  New polling flows must stay under the
+  IP limits need `into_make_service_with_connect_info`; IPv6 counts by /64 (one client owns 2^64 addresses).
+  Clients read an inbox only through `RelayClient::inbox_pages` (40 pages at most, cursor must advance), and
+  `exchange` refuses plain http except to this machine, whatever an invite, link or log entry names.
+  New polling flows must stay under the
   hosted rate (300/min per key). No `--` comments in `SCHEMA` (breaks `DROP COLUMN`).
 - **Pushes** (`zafe_relay::push`): at most one per **device token** (one FID serves all a
   phone's vaults) per `PUSH_WINDOW_SECS`, plus one trailing push at the window's end that is
