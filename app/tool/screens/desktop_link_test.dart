@@ -617,6 +617,48 @@ void main() {
     }
 
     for (final linked in [true, false]) {
+      for (final (at, must) in [
+        ('/activity', 'Moved to a new address'),
+        ('/home', 'Moved to a new address'),
+        ('/proposal/paid', 'Audit'),
+        ('/proposal/move', 'Moved to a new address'),
+        ('/proposal/stopped', 'Venue deposit'),
+        ('/left/gone', 'Before a signer change'),
+      ]) {
+        final name =
+            'before${linked ? '' : '-member'}${at.replaceAll('/', '-')}';
+        if (!want(name)) continue;
+        for (final (size, scale, tag) in [
+          (const Size(1280, 800), 1.0, ''),
+          (const Size(940, 560), 2.0, '-min-200'),
+        ]) {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = size;
+          final boundary = GlobalKey();
+          await _pumpApp(
+            tester,
+            key: ValueKey('$name$tag'),
+            overrides: _base(
+              linked: linked,
+              items: _proposals,
+              before: sentBeforeTheChange,
+            ),
+            theme: AppThemeData.light,
+            scale: scale,
+            boundary: boundary,
+            router: _router(at),
+          );
+          await _settle(tester);
+          collect('$name$tag');
+          if (tag.isEmpty && !_texts(tester).any((t) => t.contains(must))) {
+            problems.add('$name lacks $must');
+          }
+          await _save(tester, boundary, File('${out.path}/$name$tag.png'));
+        }
+      }
+    }
+
+    for (final linked in [true, false]) {
       for (final (state, stage, canFollow, must) in [
         (
           'replaced',
@@ -673,48 +715,6 @@ void main() {
               File('${out.path}/$name$tag-$theme.png'),
             );
           }
-        }
-      }
-    }
-
-    for (final linked in [true, false]) {
-      for (final (at, must) in [
-        ('/activity', 'Moved to a new address'),
-        ('/home', 'Moved to a new address'),
-        ('/proposal/paid', 'Audit'),
-        ('/proposal/move', 'Moved to a new address'),
-        ('/proposal/stopped', 'Venue deposit'),
-        ('/left/gone', 'Before a signer change'),
-      ]) {
-        final name =
-            'before${linked ? '' : '-member'}${at.replaceAll('/', '-')}';
-        if (!want(name)) continue;
-        for (final (size, scale, tag) in [
-          (const Size(1280, 800), 1.0, ''),
-          (const Size(940, 560), 2.0, '-min-200'),
-        ]) {
-          tester.view.devicePixelRatio = 1;
-          tester.view.physicalSize = size;
-          final boundary = GlobalKey();
-          await _pumpApp(
-            tester,
-            key: ValueKey('$name$tag'),
-            overrides: _base(
-              linked: linked,
-              items: _proposals,
-              before: sentBeforeTheChange,
-            ),
-            theme: AppThemeData.light,
-            scale: scale,
-            boundary: boundary,
-            router: _router(at),
-          );
-          await _settle(tester);
-          collect('$name$tag');
-          if (tag.isEmpty && !_texts(tester).any((t) => t.contains(must))) {
-            problems.add('$name lacks $must');
-          }
-          await _save(tester, boundary, File('${out.path}/$name$tag.png'));
         }
       }
     }

@@ -483,12 +483,14 @@ void main() {
       expect(shownText(tester), isNot(contains('being replaced')));
       expect(copy().kind, DeskButtonKind.primary);
       expect(find.text('Request an amount'), findsOneWidget);
+      expect(find.text('Save QR image'), findsOneWidget);
 
       await now(members.MemberChangeStage.waiting);
       expect(shownText(tester), contains('This address is being replaced'));
       expect(shownText(tester), contains('Signers are changing.'));
       expect(copy().kind, DeskButtonKind.secondary);
       expect(find.text('Request an amount'), findsNothing);
+      expect(find.text('Save QR image'), findsNothing);
       expect(find.text(kSwitchLabel), findsNothing);
 
       api.moved = true;
@@ -503,6 +505,7 @@ void main() {
       } else {
         expect(shownText(tester), contains('This is the old address'));
         expect(copy().kind, DeskButtonKind.secondary);
+        expect(find.text('Save QR image'), findsNothing);
       }
 
       api.settled = true;
@@ -531,6 +534,7 @@ void main() {
       expect(shownText(tester), isNot(contains('The vault has moved.')));
       expect(copy().kind, DeskButtonKind.primary);
       expect(find.text('Request an amount'), findsOneWidget);
+      expect(find.text('Save QR image'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(minutes: 1));
       debugDefaultTargetPlatformOverride = null;
