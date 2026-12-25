@@ -333,6 +333,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         actionable: actionableCount(
           items,
           height: _height,
+          me: vault.myKeyHex,
           policy: policy,
           changes: ref.read(memberChangesProvider).changes,
         ),

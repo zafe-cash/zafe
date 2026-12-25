@@ -1,5 +1,6 @@
 import '../core/config/network_config.dart';
 import '../core/formatting/chain_day.dart';
+import '../core/formatting/joined.dart';
 import '../core/formatting/member_label.dart';
 import '../core/storage/member_names.dart';
 import '../features/link/link_records.dart'
@@ -8,11 +9,18 @@ import '../features/payments/payment_page_model.dart' show zecText;
 import '../features/payments/unapproved_words.dart'
     show kUnapprovedLocked, kUnapprovedTitleBelow;
 import '../features/signers/change_model.dart'
-    show ChangeInput, changeHeadline, joinersToCompare, leftKeyNote;
+    show
+        ChangeInput,
+        changeEnded,
+        changeHeadline,
+        changeOpen,
+        joinersToCompare,
+        leftKeyNote;
 import '../rust/api/link.dart' as rust_link;
 import '../rust/api/members.dart' as rust_members;
 import '../rust/api/payments.dart' as rust;
 import '../rust/api/vault_ops.dart' as rust;
+import 'actionable.dart' show isDeclinedBy;
 
 const kUnapprovedSpendText = 'Check with the other signers now.';
 
@@ -615,6 +623,33 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
   }
 }
 
+ItemNow? _declined(
+  VaultFacts f,
+  String item,
+  List<String> steps,
+  List<rust.ChangeDeclineInfo> declined, {
+  required String what,
+  required String body,
+}) {
+  final others = [
+    for (final d in declined)
+      if (d.member != f.me) d.member,
+  ];
+  if (others.isEmpty) return null;
+  final who = joinAnd([for (final key in others) f.who(key)]);
+  return ItemNow(
+    item,
+    [...steps, for (final key in others) 'declined:$key'],
+    notice: _notice(
+      f,
+      item,
+      locked: NoticeText('A signer declined a $what'),
+      title: '$what declined',
+      body: '$who declined it. $body',
+    ),
+  );
+}
+
 ItemNow _policy(VaultFacts f, rust.PolicyChangeInfo c) {
   final item = policyItem(c.id);
   final approved = c.approvedByMe || c.author == f.me;
@@ -640,7 +675,22 @@ ItemNow _policy(VaultFacts f, rust.PolicyChangeInfo c) {
             ),
     );
   }
-  if (c.lapsed || approved) return ItemNow(item, [c.lapsed ? 'over' : 'open']);
+  if (c.lapsed) return ItemNow(item, const ['over']);
+  final isMine = isDeclinedBy(f.me, c.declined);
+  final asks = [approved || isMine ? 'open' : 'asks'];
+  final what = '${c.policy == null ? 'turn off' : 'change'} the spending limit';
+  if (_declined(
+        f,
+        item,
+        asks,
+        c.declined,
+        what: 'limit change',
+        body: '${f.who(c.author)} asked to $what.',
+      )
+      case final said?) {
+    return said;
+  }
+  if (approved || isMine) return ItemNow(item, asks);
   return ItemNow(
     item,
     const ['asks'],
@@ -656,17 +706,35 @@ ItemNow _policy(VaultFacts f, rust.PolicyChangeInfo c) {
 }
 
 ItemNow _signers(VaultFacts f, rust_members.MemberChangeInfo c) {
+  final now = _signersNow(f, c);
+  if (!changeOpen(c) || changeEnded(c) || c.isPutAway) return now;
+  final asks = isDeclinedBy(f.me, c.declined) ? const ['waits'] : now.steps;
+  return _declined(
+        f,
+        now.item,
+        asks,
+        c.declined,
+        what: 'signer change',
+        body: '${_headline(f, c)}.',
+      ) ??
+      (asks == now.steps ? now : ItemNow(now.item, asks));
+}
+
+String _headline(VaultFacts f, rust_members.MemberChangeInfo c) =>
+    changeHeadline(
+      ChangeInput(
+        change: c,
+        me: f.me,
+        names: f.names,
+        clock: f.clock,
+        vaultName: f.vaultName,
+      ),
+    );
+
+ItemNow _signersNow(VaultFacts f, rust_members.MemberChangeInfo c) {
   final item = signersItem(c.id);
   if (c.isPutAway) return ItemNow(item, const ['away']);
-  final headline = changeHeadline(
-    ChangeInput(
-      change: c,
-      me: f.me,
-      names: f.names,
-      clock: f.clock,
-      vaultName: f.vaultName,
-    ),
-  );
+  final headline = _headline(f, c);
   ItemNow step(
     List<String> steps, {
     required String locked,

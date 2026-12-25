@@ -738,11 +738,13 @@ Future<void> _checkVault(
     } catch (e) {
       debugPrint('member changes read failed: ${describeError(e)}');
     }
+    final me = rust_vault.identityPublicKey(seeds: seeds);
     await VaultSummaries.write(
       v.id,
       actionable: actionableCount(
         proposals,
         height: balance?.height,
+        me: me,
         policy: policy,
         changes: changes ?? const [],
       ),
@@ -752,7 +754,6 @@ Future<void> _checkVault(
       shared: {for (final n in log.sharedNames) n.keyHex: n.name},
       local: await MemberNames.read(v.id),
     );
-    final me = rust_vault.identityPublicKey(seeds: seeds);
     final clock = ChainClock.of(balance);
     await tellVault(
       v.id,

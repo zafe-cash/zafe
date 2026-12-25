@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../home/reading_line.dart';
 import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/zec_amount.dart';
@@ -203,6 +204,7 @@ class PaymentPageBody extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (model.buttons.any((b) => b.approves)) const HiddenActivityCard(),
+        const ReadingLine(),
         if (alert != null && model.alert!.isFirst) ...[
           alert,
           const SizedBox(height: AppSpacing.s),
@@ -381,6 +383,7 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const HiddenActivityCard(),
+        const ReadingLine(),
         switch (model.kind) {
           RequestKind.fine || RequestKind.checking => const SizedBox.shrink(),
           RequestKind.dontApprove => AlertCard(

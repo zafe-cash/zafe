@@ -1,3 +1,4 @@
+import '../../notifications/actionable.dart' show isDeclinedBy;
 import '../../core/config/network_config.dart';
 import '../../core/errors/sync_failure.dart'
     show backUpNeedsHistory, isHistoryDamaged;
@@ -189,6 +190,7 @@ List<ProgressItem> inProgress(
   List<rust.ProposalInfo> proposals, {
   required ChainClock? clock,
   rust.PolicyInfo? policy,
+  String? me,
 }) {
   final items = <ProgressItem>[];
   for (final p in proposals) {
@@ -285,7 +287,10 @@ List<ProgressItem> inProgress(
       );
     }
     for (final change in policy.changes) {
-      if (!changeOpen(change) || !change.approvedByMe) continue;
+      if (!changeOpen(change) ||
+          !change.approvedByMe && !isDeclinedBy(me, change.declined)) {
+        continue;
+      }
       items.add(
         ProgressItem(
           key: 'policy:${change.id}',
@@ -306,7 +311,9 @@ List<PolicyAsk> policyAsks(
 }) => [
   if (policy != null)
     for (final change in policy.changes)
-      if (changeOpen(change) && !change.approvedByMe)
+      if (changeOpen(change) &&
+          !change.approvedByMe &&
+          !isDeclinedBy(me, change.declined))
         PolicyAsk(
           change: change,
           who:

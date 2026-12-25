@@ -1,3 +1,4 @@
+import 'reading_line.dart';
 import '../../rust/api/members.dart' as rust_members;
 import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
@@ -233,7 +234,12 @@ class HomeView extends ConsumerWidget {
         : null;
     final quietChanges = ref.watch(quietChangesProvider);
     final progress = [
-      ...inProgress(proposals.items, clock: clock, policy: policy),
+      ...inProgress(
+        proposals.items,
+        clock: clock,
+        policy: policy,
+        me: vault.myKeyHex,
+      ),
       for (final c in changes.changes)
         if (changeCard(changeInputOf(ref, c)) case final card?
             when !asksNow(card, quietChanges) &&
@@ -449,6 +455,7 @@ class HomeView extends ConsumerWidget {
                         const SizedBox(height: AppSpacing.md),
                       ],
                       if (!offline && hidden == null) const ServerTrustCards(),
+                      if (!offline) const ReadingLine(),
                       const ChangeWatch(),
                       const SwitchedCard(),
                       const JoinBackupCard(),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/home/reading_line.dart';
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/formatting/zec_amount.dart';
@@ -62,6 +63,7 @@ class DeskPaymentRequest extends ConsumerWidget {
     return DeskDocument(
       children: [
         const DeskHiddenActivity(),
+        const ReadingLine(),
         _Who(proposal: p, title: asksLine(p, input.who(p.author))),
         if (failed case final why?)
           if (cancelAlert(input, why) case final alert)
@@ -197,6 +199,7 @@ class DeskPaymentPage extends ConsumerWidget {
       children: [
         if (!isWatching && model.buttons.any((b) => b.approves))
           const DeskHiddenActivity(),
+        const ReadingLine(),
         _Who(
           proposal: p,
           title: sending?.running ?? false ? kSendingNow : model.title,

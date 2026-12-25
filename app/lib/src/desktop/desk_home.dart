@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/home/reading_line.dart';
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/feedback/app_haptics.dart';
@@ -335,7 +336,8 @@ class _Balance extends ConsumerWidget {
     final held = hide
         ? null
         : heldLine(balance, ref.watch(proposalsProvider).items);
-    final lines = [?held, ?fiat];
+    final reading = ref.watch(stillReadingProvider);
+    final lines = [?held, ?fiat, if (reading != null) readUpTo(reading)];
     final short = deskIsShort(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -13,7 +13,7 @@ import '../notifications/notices.dart' show VaultFacts;
 import '../notifications/seen.dart';
 import '../notifications/vault_watch.dart' show reregisterPush;
 import '../rust/api/members.dart' as rust;
-import '../rust/api/vault_ops.dart' show VaultSource;
+import '../rust/api/vault_ops.dart' show ChangeDeclineResult, VaultSource;
 import '../services/relaunch_guard.dart';
 import 'endpoints_provider.dart';
 import 'proposals_provider.dart';
@@ -343,6 +343,16 @@ class MemberChangeActions {
           ),
         );
     await _changed();
+  }
+
+  Future<bool> decline(String changeId) async {
+    final answer = await rust.declineMemberChange(
+      source: _source,
+      lightwalletdUrl: _url,
+      changeId: changeId,
+    );
+    await _changed();
+    return answer == ChangeDeclineResult.declined;
   }
 
   Future<void> takeBack(String changeId) async {

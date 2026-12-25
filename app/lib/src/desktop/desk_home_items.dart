@@ -96,6 +96,7 @@ extension _DeskItems on _DeskHomeState {
     final policy = ref.watch(policyProvider).value;
     for (final item in inProgress(
       proposals.items,
+      me: me,
       clock: clock,
       policy: policy,
     )) {

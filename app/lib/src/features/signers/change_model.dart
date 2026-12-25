@@ -19,6 +19,7 @@ enum ChangeAct {
   callOff,
   putAway,
   removeVault,
+  decline,
   warnOthers,
   notNow,
 }
@@ -61,6 +62,7 @@ class ChangePageModel {
     this.note,
     this.steps = const [],
     this.primary,
+    this.decline,
     this.secondary,
     this.tertiary,
     this.ask,
@@ -86,6 +88,7 @@ class ChangePageModel {
   final String? note;
   final List<ChangeStep> steps;
   final ChangeButton? primary;
+  final ChangeButton? decline;
   final ChangeButton? secondary;
   final ChangeButton? tertiary;
   final ChangeAct? ask;
@@ -93,6 +96,7 @@ class ChangePageModel {
 
   List<ChangeButton> get buttons => [
     ?primary,
+    ?decline,
     if (tertiary?.act == ChangeAct.warnOthers) ?tertiary,
     ?secondary,
     if (tertiary?.act != ChangeAct.warnOthers) ?tertiary,
@@ -172,6 +176,7 @@ String quietMoment(ChangeInput input) {
     joinersToCompare(c).length,
     c.ready.length,
     c.approvals.length,
+    c.declined.length,
     _lastDay(input) ? 'last' : 'open',
   ].join(':');
 }
@@ -375,6 +380,37 @@ String handover(ChangeInput input, {required bool isAsked}) {
   ].join(' ');
 }
 
+Iterable<String> declinersOf(rust.MemberChangeInfo c) =>
+    c.declined.map((d) => d.member);
+
+bool declinedByMe(ChangeInput input) =>
+    declinersOf(input.change).contains(input.me);
+
+bool canDecline(ChangeInput input) {
+  final c = input.change;
+  return !input.isWatching &&
+      changeOpen(c) &&
+      !changeEnded(c) &&
+      !c.canTakeBack &&
+      !c.approvals.contains(input.me) &&
+      !declinedByMe(input) &&
+      c.action != rust.MemberChangeAction.nothing;
+}
+
+DeclinedWords? changeDeclined(ChangeInput input) {
+  final c = input.change;
+  if (!changeOpen(c)) return null;
+  return declinedWords(
+    threshold: c.oldThreshold,
+    members: [...c.staying, ...c.leaving],
+    approvals: c.approvals,
+    declined: declinersOf(c),
+    me: input.me,
+    nameOf: input.who,
+    canApprove: !input.isWatching && !c.approvals.contains(input.me),
+  );
+}
+
 bool canObject(ChangeInput input) {
   final c = input.change;
   return !input.isWatching &&
@@ -397,6 +433,8 @@ String howToSayNo(ChangeInput input) {
     threshold: c.oldThreshold,
     members: [...c.staying, ...c.leaving],
     approvals: c.approvals,
+    declined: declinersOf(c),
+    canDecline: canDecline(input),
     proposer: c.proposer,
     me: input.me,
     nameOf: input.who,
@@ -807,7 +845,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
           c.joining > 0
               ? 'Approve the new signer${c.joining == 1 ? '' : 's'}'
               : 'Approve the change',
-          quiet: iLeave,
+          quiet: iLeave || declinedByMe(input),
         );
       }
     case rust.MemberChangeAction.waitForOthers:
@@ -828,6 +866,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
   }
   final putsOff =
       takeBack == null &&
+      !declinedByMe(input) &&
       (primary?.act == ChangeAct.compareWords ||
           primary?.act == ChangeAct.backUp ||
           primary?.act == ChangeAct.approve);
@@ -877,6 +916,9 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     secondary:
         takeBack ??
         (putsOff ? const ChangeButton(ChangeAct.notNow, 'Not now') : null),
+    decline: canDecline(input)
+        ? const ChangeButton(ChangeAct.decline, kDecline)
+        : null,
     tertiary: canObject(input)
         ? const ChangeButton(ChangeAct.warnOthers, kWarnOthers, quiet: true)
         : null,
@@ -910,7 +952,10 @@ ChangeCard? changeCard(ChangeInput input) {
     id: c.id,
     title: model.cardTitle ?? model.stripTitle,
     detail: model.cardDetail ?? model.headline,
-    needsMe: model.ask != null && model.ask != ChangeAct.showInvite,
+    needsMe:
+        model.ask != null &&
+        model.ask != ChangeAct.showInvite &&
+        (model.ask == ChangeAct.follow || !declinedByMe(input)),
     moment: quietMoment(input),
     follows: model.ask == ChangeAct.follow,
   );

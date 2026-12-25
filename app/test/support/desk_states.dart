@@ -103,6 +103,12 @@ class FakePolicyActions implements PolicyActions {
   }
 
   @override
+  Future<bool> decline(String changeId) async {
+    calls.add('decline limit $changeId');
+    return true;
+  }
+
+  @override
   Future<void> approve(String changeId) async =>
       calls.add('approve limit $changeId');
 }
@@ -128,6 +134,7 @@ rust.PolicyChangeInfo limitChange(
   bool mine = false,
   bool accepted = false,
   bool lapsed = false,
+  List<String> declined = const [],
 }) => rust.PolicyChangeInfo(
   id: id,
   author: mine ? me : maya,
@@ -141,6 +148,7 @@ rust.PolicyChangeInfo limitChange(
   approvedByMe: mine,
   accepted: accepted,
   lapsed: lapsed,
+  declined: [for (final d in declined) declineOf(d)],
 );
 
 const twoDays = 172800;

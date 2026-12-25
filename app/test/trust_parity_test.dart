@@ -6,6 +6,7 @@ import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/home/home_model.dart'
     show backUpBody, kReceiveFirst;
+import 'package:zafe/src/features/home/reading_line.dart';
 import 'package:zafe/src/features/home/server_trust.dart';
 import 'package:zafe/src/features/payments/payment_widgets.dart'
     show LookalikeEnds;
@@ -247,6 +248,64 @@ void main() {
         expect(_says(backUpBody(error)), isTrue, reason: '$error');
         await tester.pumpWidget(const SizedBox.shrink());
         offLinux();
+      }
+    });
+  }
+
+  for (final onComputer in [false, true]) {
+    final where = onComputer ? 'computer' : 'phone';
+    testWidgets('$where: proposing a limit warns like approving one', (
+      tester,
+    ) async {
+      for (final MapEntry(key: name, value: trust) in _states.entries) {
+        if (onComputer) onLinux();
+        await pumpDesk(
+          tester,
+          path: '/spending-policy/edit',
+          size: const Size(1200, 2600),
+          overrides: deskWith(
+            policy: policyNow(),
+            serverClock: serverClock(trust.check),
+            contact: trust.hides ? _hides : null,
+          ),
+        );
+        expect(_says(kMayHide), trust.hides, reason: name);
+        expect(_says(kPaused), _isPaused(trust), reason: name);
+        expect(_says('Propose and approve anyway'), trust.hides, reason: name);
+        await tester.pumpWidget(const SizedBox.shrink());
+        offLinux();
+      }
+    });
+
+    testWidgets('$where: how far it has read is one line, with a way out', (
+      tester,
+    ) async {
+      for (final reading in [null, (readTo: 3543000, height: 3543405)]) {
+        for (final path in ['/home', ..._asks.take(2)]) {
+          if (onComputer) onLinux();
+          await pumpDesk(
+            tester,
+            path: path,
+            size: const Size(1200, 2600),
+            overrides: [
+              ...deskWith(items: [asked], changes: [changeApprove]),
+              stillReadingProvider.overrideWithValue(reading),
+            ],
+          );
+          final isOn = reading != null;
+          expect(
+            _says('Read up to block 3543000 of 3543405.'),
+            isOn,
+            reason: path,
+          );
+          expect(
+            _says(kPickZcashServer),
+            isOn && path == '/signers/change/c1',
+            reason: path,
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+          offLinux();
+        }
       }
     });
   }

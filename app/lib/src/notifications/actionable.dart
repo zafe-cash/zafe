@@ -2,10 +2,18 @@ import '../features/proposals/proposal_status.dart' show needsMyAction;
 import '../rust/api/members.dart' as rust_members;
 import '../rust/api/vault_ops.dart' as rust;
 
-int changeStepsWaiting(List<rust_members.MemberChangeInfo> changes) => changes
+bool isDeclinedBy(String? me, List<rust.ChangeDeclineInfo> declined) =>
+    declined.any((d) => d.member == me);
+
+int changeStepsWaiting(
+  List<rust_members.MemberChangeInfo> changes, {
+  String? me,
+}) => changes
     .where(
       (c) =>
           !c.isPutAway &&
+          (c.action == rust_members.MemberChangeAction.follow ||
+              !isDeclinedBy(me, c.declined)) &&
           switch (c.action) {
             rust_members.MemberChangeAction.compareWords ||
             rust_members.MemberChangeAction.saveAndBackUp => true,
@@ -19,14 +27,21 @@ int changeStepsWaiting(List<rust_members.MemberChangeInfo> changes) => changes
 int actionableCount(
   List<rust.ProposalInfo> proposals, {
   int? height,
+  String? me,
   rust.PolicyInfo? policy,
   List<rust_members.MemberChangeInfo> changes = const [],
 }) =>
-    changeStepsWaiting(changes) +
+    changeStepsWaiting(changes, me: me) +
     proposals
         .where((p) => !p.isAtTheOldAddress && needsMyAction(p, height: height))
         .length +
     (policy?.changes
-            .where((c) => !c.accepted && !c.lapsed && !c.approvedByMe)
+            .where(
+              (c) =>
+                  !c.accepted &&
+                  !c.lapsed &&
+                  !c.approvedByMe &&
+                  !isDeclinedBy(me, c.declined),
+            )
             .length ??
         0);

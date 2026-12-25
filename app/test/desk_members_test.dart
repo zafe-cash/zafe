@@ -345,7 +345,7 @@ void main() {
     }
     primaryFocus!.previousFocus();
     await tester.pump();
-    expect(focused(), contains('Not now'));
+    expect(focused(), contains('Decline'));
     expect(calls, isEmpty);
   });
 

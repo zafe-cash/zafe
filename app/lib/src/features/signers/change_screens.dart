@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' hide StepState;
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../home/reading_line.dart';
 import '../../core/storage/member_names.dart';
 import '../../core/errors/sync_failure.dart'
     show kServerBusyBody, kServerBusyTitle;
@@ -47,7 +48,8 @@ import '../onboarding/onboarding_art.dart' show OnboardingBanner;
 import '../onboarding/setup_words.dart' show kGetBackIn;
 import '../../core/storage/vault_summaries.dart';
 import '../payments/payment_widgets.dart';
-import '../proposals/objection_words.dart' show kApproveAnyway, kWarnOthers;
+import '../proposals/declined_card.dart';
+import '../proposals/objection_words.dart';
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
 import '../../core/security/desktop_secrets.dart';
@@ -1525,6 +1527,12 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     _leavePage();
   }
 
+  Future<void> _decline(rust.MemberChangeInfo c) async {
+    final isLogged = await _actions.decline(c.id);
+    if (!isLogged && mounted) setState(() => _note = kNotDeclined);
+    if (!isLogged) throw const ActionCancelled();
+  }
+
   void _warnOthers() {
     final input = _inputNow();
     if (input == null) return;
@@ -1673,6 +1681,13 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           onPressed: () => _actions.putAway(c.id),
           onDone: _leavePage,
         );
+      case ChangeAct.decline:
+        return ActionButton(
+          label: b.label,
+          variant: AppButtonVariant.secondary,
+          doneLabel: kDeclined,
+          onPressed: () => _decline(c),
+        );
       case ChangeAct.warnOthers:
         return AppButton(
           expand: true,
@@ -1738,6 +1753,8 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           if (_shows(b, quiet: quiet, stopping: stopping)) b,
     ];
     final stuck = _movesFirst(c, buttons);
+    final declines = buttons.any((b) => b.act == ChangeAct.decline);
+    final warns = buttons.any((b) => b.act == ChangeAct.warnOthers);
     return ZafeScreen(
       title: 'Signer change',
       commits: true,
@@ -1764,10 +1781,17 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
                   MoveFirstButton(stuck, isMain: true),
                   const SizedBox(height: AppSpacing.xs),
                 ],
-                for (final (i, b) in buttons.indexed) ...[
-                  if (i > 0) const SizedBox(height: AppSpacing.xs),
-                  _button(c, b, top: i == 0, stuck: stuck),
-                ],
+                for (final (i, b) in buttons.indexed)
+                  if (b.act != ChangeAct.warnOthers || !declines) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.xs),
+                    if (b.act == ChangeAct.decline)
+                      SayNoButtons(
+                        decline: _button(c, b, top: false, stuck: stuck),
+                        onWarn: warns ? _warnOthers : null,
+                      )
+                    else
+                      _button(c, b, top: i == 0, stuck: stuck),
+                  ],
                 if (model.askAgainNote case final note?) ...[
                   const SizedBox(height: AppSpacing.xxs),
                   PageNote(note),
@@ -1820,6 +1844,11 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         const SizedBox(height: AppSpacing.md),
         if (buttons.any((b) => b.act == ChangeAct.approve))
           const ServerTrustCards(),
+        if (changeOpen(c))
+          ReadingLine(
+            offersServer: buttons.any((b) => b.act == ChangeAct.approve),
+          ),
+        DeclinedCard(changeDeclined(input)),
         CrowdAlert(
           changeOpen(c) ? c.crowd : rust.RoomCrowd.usual,
           way: crowdWay(c, me: me, names: names),

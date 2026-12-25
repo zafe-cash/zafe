@@ -84,6 +84,16 @@ class PolicyActions {
     return id;
   }
 
+  Future<bool> decline(String changeId) async {
+    final answer = await rust.declinePolicyChange(
+      source: _source,
+      lightwalletdUrl: _url,
+      changeId: changeId,
+    );
+    _changed();
+    return answer == rust.ChangeDeclineResult.declined;
+  }
+
   Future<void> approve(String changeId) async {
     await _ref
         .read(relaunchGuardProvider)

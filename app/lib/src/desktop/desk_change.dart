@@ -172,6 +172,8 @@ extension _DeskChange on _ChangeScreenState {
               ),
               SizedBox(height: gap),
               if (buttons.any(_approves)) const DeskTrustStrips(lifted: true),
+              if (changeOpen(c))
+                ReadingLine(offersServer: buttons.any(_approves)),
               CrowdAlert(
                 changeOpen(c) ? c.crowd : rust.RoomCrowd.usual,
                 way: crowdWay(c, me: input.me, names: input.names),
@@ -185,6 +187,7 @@ extension _DeskChange on _ChangeScreenState {
                 ),
                 const SizedBox(height: 10),
               ],
+              if (changeDeclined(input) case final words?) DeclinedCard(words),
               for (final joiner in differ) ...[
                 _DeskWithAction(
                   notice: DeskNext(
@@ -457,6 +460,14 @@ extension _DeskChange on _ChangeScreenState {
           onPressed: () => _actions.putAway(c.id),
           onDone: _leavePage,
         );
+      case ChangeAct.decline:
+        return DeskActionButton(
+          key: key,
+          label: b.label,
+          kind: DeskButtonKind.secondary,
+          doneLabel: kDeclined,
+          onPressed: () => _decline(c),
+        );
       case ChangeAct.warnOthers:
         return DeskButton(
           key: key,
@@ -515,6 +526,8 @@ _seatsOf(ChangeInput input) {
       ? 'Approved'
       : !open
       ? null
+      : declinersOf(c).contains(key)
+      ? kDeclined
       : c.approvals.isNotEmpty
       ? 'Not yet'
       : c.ready.contains(key)

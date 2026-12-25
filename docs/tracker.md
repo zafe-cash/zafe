@@ -98,8 +98,10 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       never deleted.
 - [x] A member can decline a change of signers or of the limit (2026-12-26, core, CLI, bridge): others see who and
       when, nothing is blocked ([member-changes.md](member-changes.md)). Tests: `tests/log_records/declined.rs`.
-- [ ] Screens for it: Decline on a change, who declined before Approve, a notice
+- [x] Screens for it (phone and computer): Decline on a change, who declined before Approve, a notice
       (`MemberChangeInfo.declined`, `PolicyChangeInfo.declined`, `decline_member_change`, `decline_policy_change`).
+- [ ] "Read up to block X of Y" on Home, a payment and a change has its place (`reading_line.dart`,
+      `stillReadingProvider`, empty): fill it from `ChainView.read_to` once the bridge sends it.
 - [x] Decided 2026-12-24: members who left don't help move late coins. A change that keeps fewer than the
       old k members is refused while a payment with k approvals could still go out
       ([member-changes.md](member-changes.md) "Decided"); the core reports stuck money

@@ -2,6 +2,10 @@ import '../../core/formatting/joined.dart';
 
 const kApproveAnyway = 'Approve anyway';
 const kWarnOthers = 'Warn the others';
+const kDecline = 'Decline';
+const kDeclined = 'Declined';
+const kDeclineStopsNothing = 'Declining only tells the others.';
+const kNotDeclined = 'You already approved this, so it isn\'t declined.';
 const kNotWithoutYou = 'It can\'t go ahead without your approval.';
 
 String _count(int count) => switch (count) {
@@ -20,17 +24,67 @@ String moreApprovals(int left, {required String one, required String many}) =>
 List<String> whoCanStillApprove({
   required Iterable<String> members,
   required Iterable<String> approvals,
+  required Iterable<String> declined,
   required String proposer,
   required String? me,
 }) => [
   for (final key in members)
-    if (key != me && key != proposer && !approvals.contains(key)) key,
+    if (key != me &&
+        key != proposer &&
+        !approvals.contains(key) &&
+        !declined.contains(key))
+      key,
 ];
 
 String callFirst(List<String> names, {required String proposer}) =>
     names.length > 3
     ? 'If this looks wrong, call the other signers before $proposer.'
     : 'If this looks wrong, call ${joinAnd(names)} before $proposer.';
+
+bool _needsMe({
+  required int threshold,
+  required Iterable<String> members,
+  required Iterable<String> approvals,
+  required String? me,
+}) =>
+    me != null &&
+    !approvals.contains(me) &&
+    members.where((key) => key != me).length < threshold;
+
+typedef DeclinedWords = ({String title, String body, bool byOthers});
+
+DeclinedWords? declinedWords({
+  required int threshold,
+  required Iterable<String> members,
+  required Iterable<String> approvals,
+  required Iterable<String> declined,
+  required String? me,
+  required String Function(String key) nameOf,
+  required bool canApprove,
+}) {
+  if (declined.isEmpty) return null;
+  final others = [
+    for (final key in declined)
+      if (key != me) nameOf(key),
+  ];
+  final mine = declined.contains(me);
+  return (
+    title: others.isEmpty
+        ? 'You declined'
+        : 'Declined by ${joinAnd([...others, if (mine) 'you'])}',
+    body: canApprove && !mine
+        ? 'Ask why before you approve.'
+        : _needsMe(
+            threshold: threshold,
+            members: members,
+            approvals: approvals,
+            me: me,
+          )
+        ? kNotWithoutYou
+        : '$threshold of ${members.length} can still approve it.',
+    byOthers: others.isNotEmpty,
+  );
+}
 
 String objectionNote({
   required int threshold,
@@ -39,27 +93,35 @@ String objectionNote({
   required String proposer,
   required String? me,
   required String Function(String key) nameOf,
+  Iterable<String> declined = const [],
+  bool canDecline = false,
   required String one,
   required String many,
   bool canGoWrong = true,
 }) {
   final left = threshold - approvals.length;
   if (left <= 0) return '';
-  final open = members.where((key) => !approvals.contains(key) && key != me);
   final others = whoCanStillApprove(
     members: members,
     approvals: approvals,
+    declined: declined,
     proposer: proposer,
+    me: me,
+  );
+  final needsMe = _needsMe(
+    threshold: threshold,
+    members: members,
+    approvals: approvals,
     me: me,
   );
   return [
     moreApprovals(left, one: one, many: many),
-    if (open.length < left && me != null && !approvals.contains(me))
-      kNotWithoutYou,
+    if (needsMe) kNotWithoutYou,
     if (canGoWrong && proposer != me && others.isNotEmpty)
       callFirst([
         for (final key in others) nameOf(key),
       ], proposer: nameOf(proposer)),
+    if (canDecline && !needsMe) kDeclineStopsNothing,
   ].join(' ');
 }
 

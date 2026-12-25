@@ -199,7 +199,10 @@ void main() {
       await checkVaultAndNotify(now: () => day.add(aDay * days));
     }
 
-    Future<void> refreshApp({required AppLifecycleState state}) async {
+    Future<void> refreshApp({
+      required AppLifecycleState state,
+      bool Function()? until,
+    }) async {
       binding.handleAppLifecycleStateChanged(state);
       final app = await phone.launch();
       app.listen(proposalsProvider, (_, _) {});
@@ -207,6 +210,9 @@ void main() {
       await app.read(proposalsProvider.notifier).refresh();
       await app.read(unapprovedSpendsProvider.notifier).refresh();
       await Future<void>.delayed(const Duration(milliseconds: 300));
+      for (var i = 0; i < 200 && !(until?.call() ?? true); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       app.dispose();
       binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     }
@@ -246,7 +252,10 @@ void main() {
       phone.api.logError = null;
       await refreshApp(state: AppLifecycleState.inactive);
       expect(board.shown, isNotEmpty);
-      await refreshApp(state: AppLifecycleState.resumed);
+      await refreshApp(
+        state: AppLifecycleState.resumed,
+        until: () => board.shown.isEmpty,
+      );
       expect(board.shown, isEmpty);
     });
   });

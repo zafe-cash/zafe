@@ -124,6 +124,7 @@ extension _DeskCompose on _SendScreenState {
             children: [
               const PaymentsResumeLine(),
               if (!linked) const DeskHiddenActivity(),
+              const ReadingLine(),
               for (var i = 0; i < _added.length; i++)
                 _DeskAddedRow(
                   index: i + 1,
