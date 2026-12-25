@@ -31,8 +31,19 @@ bridge's `linked.rs` and `linked_seat.rs` never name those types; tests read the
   the owner has backed up this vault, the vault is in effect (a member who just joined has nothing
   until the money moves) and it hasn't moved to new members. While the log holds a change
   with all its approvals, that takes a new reading of the chain: the copy on disk may be older than the
-  move. If the Zcash server doesn't answer or stands still then, there is no address.
+  move. If the Zcash server doesn't answer, stands still or tells a height the computer can't believe,
+  there is no address then.
 - **The money:** its own reading of the chain from its own Zcash server. "Sent" means mined.
+- **The height:** held against the computer's own clock, on a line kept in its own files, as on a phone
+  (spec "The height"). It takes the line along when it follows new members. A height too far ahead is cut
+  to the line; while the clock isn't sure, no change counts as settled, no address is given for a vault
+  that may have moved, and nothing is followed. Two Zcash servers that agree (`confirm_height`) end the doubt.
+- **What an earlier Zcash server said:** it reads everything again after a change of server, after a
+  history that doesn't add up, and once a day.
+- **That the vault's server shows every entry:** at most once an hour it reads the notes members leave
+  there (spec "Cancelling") and compares them with its log. A member who knows more entries, or silence
+  for 3 days, is kept for the screen (`vault_contact`). It hears its owner's phone too, and never leaves a
+  note. As on a phone this only warns.
 - **A new vault after a member change:** see below. The phone's word is not enough.
 
 It can't check that a payment on screen is what the phone will be asked to approve. The phone shows
@@ -131,8 +142,10 @@ follows again.
   sealed with the phone's `FileKey`, written when the view is sent and deleted before an unlink. It is also
   the phone's own record of whom to take along: a member change or a server move tells and grants only
   computers with a kept key, and unlinks any other reader the server lists.
-- The server is unchanged: the reader routes already grant per mailbox, and the next vault's mailbox is
-  an ordinary one.
+- The server changes in one place: a reader may read the members' notes (`/v1/notes/read`), or it couldn't
+  notice hidden entries as a phone does. A note holds the log's length, its hash and a time, less than the
+  log the reader already reads. Leaving one stays for members. Granting needed nothing new: the next vault's
+  mailbox is an ordinary one.
 
 ## Seen as an attacker
 
@@ -143,7 +156,8 @@ follows again.
 | Server replays the linking material, or change A's view after change B | Material is read only while linking; `NextVault` is bound to the old vault, label, phone and computer, and must match a change in that log |
 | Another member, or the server, sends a next view | `link::read` takes the pinned owner only, signature and seq checked |
 | Owner's phone sends a view of some other vault | The old log must name that description and key hash with k signatures behind the move |
-| Server hides entries | Same exposure as a phone: the copy catches rollback, the chain still shows money leaving; no act depends on it |
+| Server hides entries | Same exposure as a phone: the copy catches rollback, the members' notes name entries it wasn't shown or go silent, the chain still shows money leaving; no act depends on it |
 | Zcash server lies about the change being mined | It can stop the address and drafts, or allow a follow to a vault k members already signed for; no money moves |
+| Zcash server tells a height far ahead | The computer's own line cuts it: nothing settles, no address for a vault that may have moved, no follow. The first server a new computer asks sets the line, as on a new phone |
 | Server forgets an unlink, so the reader looks linked at the next change | The phone deleted that computer's key, so it gets no view and no grant. It can still serve that computer the old log, whose key the computer already has |
 | Drafts sent after unlinking, or by an unknown computer | Revoke drops them; the phone reads only computers in its own record |

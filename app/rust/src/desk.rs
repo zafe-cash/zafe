@@ -7,7 +7,9 @@ use std::{
 
 use rand::rngs::OsRng;
 use zafe_core::{
-    chain_access::{ChainServer, Lightwalletd, VaultFiles},
+    chain_access::{confirm_height, ChainServer, Lightwalletd, VaultFiles},
+    changes::claimed_names,
+    contact::Contact,
     file_key::FileKey,
     node::VaultMaterial,
     overview::Overview,
@@ -75,6 +77,40 @@ pub(crate) fn files_dir((vault_id, holder): &Key) -> Result<PathBuf, ZafeError> 
         .join(hex::encode(holder)))
 }
 
+pub(crate) fn compare_heights(
+    key: Key,
+    network: &str,
+    files: &VaultFiles,
+    lightwalletd_url: &str,
+    second_url: &str,
+) -> Result<u32, ZafeError> {
+    runtime().block_on(async {
+        let turn = turn(key);
+        let _turn = turn.lock().await;
+        forget(&key);
+        let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
+        let mut second = Lightwalletd::connect_pooled(second_url, network).await?;
+        let now = now_on(network, &mut server).await?;
+        Ok(confirm_height(&mut server, &mut second, files, now).await?)
+    })
+}
+
+pub(crate) async fn now_on(network: &str, server: &mut Lightwalletd) -> Result<u64, ZafeError> {
+    if network == "regtest" {
+        return Ok(server.tip().await?.tip.time_secs);
+    }
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs()))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Needs {
+    TheLog,
+    ItsLogCopy,
+    ItsCopies,
+}
+
 pub(crate) struct Seat {
     pub me: Identity,
     pub material: VaultMaterial,
@@ -103,18 +139,35 @@ impl Seat {
         })
     }
 
-    async fn now(&self, server: &mut Lightwalletd) -> Result<u64, ZafeError> {
-        if self.material.descriptor.network == "regtest" {
-            return Ok(server.tip().await?.tip.time_secs);
-        }
-        Ok(SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs()))
+    pub fn joiner_names(&self, change: &[u8; 32]) -> Result<Vec<([u8; 32], String)>, ZafeError> {
+        Ok(claimed_names(&self.files, change)?.into_iter().collect())
+    }
+
+    pub fn contact(&self) -> Result<Option<Contact>, ZafeError> {
+        Ok(Contact::kept(&self.files)?)
+    }
+
+    pub fn confirm_height(
+        &self,
+        lightwalletd_url: &str,
+        second_url: &str,
+    ) -> Result<u32, ZafeError> {
+        let network = &self.material.descriptor.network;
+        compare_heights(self.key, network, &self.files, lightwalletd_url, second_url)
     }
 
     pub fn at_desk<T>(
         &self,
         lightwalletd_url: &str,
+        act: impl AsyncFnOnce(&mut Desk<'_, Lightwalletd>) -> Result<T, ZafeError>,
+    ) -> Result<T, ZafeError> {
+        self.at_desk_with(lightwalletd_url, Needs::TheLog, act)
+    }
+
+    pub fn at_desk_with<T>(
+        &self,
+        lightwalletd_url: &str,
+        needs: Needs,
         act: impl AsyncFnOnce(&mut Desk<'_, Lightwalletd>) -> Result<T, ZafeError>,
     ) -> Result<T, ZafeError> {
         runtime().block_on(async {
@@ -123,23 +176,48 @@ impl Seat {
             forget(&self.key);
             let network = &self.material.descriptor.network;
             let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
-            let now = self.now(&mut server).await?;
+            let now = now_on(network, &mut server).await?;
             let relay = vault_relay(&self.material);
-            let mut desk = Box::pin(Desk::open(
-                &relay,
-                &self.me,
-                &self.material,
-                &mut server,
-                &self.files,
-                now,
-            ))
-            .await?;
+            if let Some(earlier) = &self.earlier {
+                self.files.take_clock_of(earlier)?;
+            }
+            let (me, vault, files) = (&self.me, &self.material, &self.files);
+            let mut desk = match needs {
+                Needs::TheLog => {
+                    Box::pin(Desk::open(&relay, me, vault, &mut server, files, now)).await?
+                }
+                Needs::ItsLogCopy => {
+                    Box::pin(Desk::open_with_or_without_the_relay(
+                        &relay,
+                        me,
+                        vault,
+                        &mut server,
+                        files,
+                        now,
+                    ))
+                    .await?
+                }
+                Needs::ItsCopies => {
+                    Box::pin(Desk::open_to_cancel(
+                        &relay,
+                        me,
+                        vault,
+                        &mut server,
+                        files,
+                        now,
+                    ))
+                    .await?
+                }
+            };
+            if let Some(earlier) = &self.earlier {
+                desk.keep_earlier(earlier);
+            }
             Box::pin(act(&mut desk)).await
         })
     }
 
     pub fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Overview>, ZafeError> {
-        self.at_desk(lightwalletd_url, async |desk| {
+        self.at_desk_with(lightwalletd_url, Needs::ItsLogCopy, async |desk| {
             if let Err(error) = desk.sync(&mut OsRng).await {
                 eprintln!("sending approved payments: {error}");
             }
@@ -147,6 +225,9 @@ impl Seat {
                 if let Err(error) = desk.resend_earlier(earlier).await {
                     eprintln!("sending the earlier vault's payments again: {error}");
                 }
+            }
+            if let Some(unreachable) = desk.no_log() {
+                return Err(unreachable.into());
             }
             let overview = Arc::new(Overview::of(desk)?);
             remember(self.key, overview.clone());

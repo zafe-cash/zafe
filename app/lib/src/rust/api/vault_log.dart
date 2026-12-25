@@ -8,7 +8,7 @@ import 'error.dart';
 import 'names.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `backed_up`, `log_of`, `plain_name`, `shared_names`
+// These functions are ignored because they are not marked as `pub`: `backed_up`, `claims_worth_showing`, `log_of`, `plain_name`, `shared_names`
 
 Future<VaultLog> loadVaultLog({
   required List<int> seeds,

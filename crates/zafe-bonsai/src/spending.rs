@@ -1,7 +1,7 @@
 use zcash_protocol::TxId;
 
 use crate::{
-    chain::TIP_LEAD_BLOCKS,
+    chain::{HALT_BLOCKS, TIP_LEAD_BLOCKS},
     keys::MemberId,
     payment::{Coin, WAITING_SEQUENCE},
     rules::{Delay, Period, APPROVAL_BLOCKS, SEND_BLOCKS},
@@ -53,7 +53,10 @@ impl Live {
     pub fn is_possible(&self, received: &[Coin], tip: u32, window: u32) -> bool {
         let longest = window.max(LONGEST_WAIT_BLOCKS);
         let expires_in_time = u64::from(self.expiry)
-            <= u64::from(tip) + u64::from(TIP_LEAD_BLOCKS) + u64::from(longest);
+            <= u64::from(tip)
+                + u64::from(TIP_LEAD_BLOCKS)
+                + u64::from(HALT_BLOCKS)
+                + u64::from(longest);
         expires_in_time
             && self.coins.len() == self.values.len()
             && self.coins.iter().zip(&self.values).all(|(id, value)| {
@@ -61,6 +64,13 @@ impl Live {
                     .iter()
                     .any(|coin| coin.id == *id && coin.value == *value)
             })
+    }
+
+    pub fn holds(&self, coin: CoinId, value: u64) -> bool {
+        self.coins
+            .iter()
+            .zip(&self.values)
+            .any(|held| held == (&coin, &value))
     }
 
     pub fn shares_a_coin(&self, coins: &[CoinId]) -> bool {

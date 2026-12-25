@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use zafe_core::{
-    chain_access::{ChainServer, Lightwalletd, VaultFiles},
+    chain_access::{Lightwalletd, VaultFiles},
+    contact::Contact,
     file_key::FileKey,
     link::watch::Computer,
     node::NodeError,
@@ -20,7 +21,7 @@ use crate::{
         linked::{reading, view, view_relay},
         vault::{identity, runtime},
     },
-    desk::{files_dir, forget, recent, remember, turn, Key},
+    desk::{compare_heights, files_dir, forget, now_on, recent, remember, turn, Key},
 };
 
 pub(crate) fn watching(error: PayError) -> ZafeError {
@@ -35,6 +36,7 @@ pub(crate) struct LinkedSeat {
     me: Identity,
     relay: RelayClient,
     files: VaultFiles,
+    earlier: Option<VaultFiles>,
     key: Key,
 }
 
@@ -43,11 +45,17 @@ impl LinkedSeat {
         let me = identity(seeds)?;
         let view = view(bytes)?;
         let vault_id = view.descriptor.vault_id;
-        let key = (vault_id, me.public().sig_pk);
+        let holder = me.public().sig_pk;
+        let files_of = |id: [u8; 16]| {
+            files_dir(&(id, holder)).map(|dir| VaultFiles::new(dir, FileKey::derive(seeds, &id)))
+        };
+        let before = view.before.as_ref();
+        let earlier = before.map(|before| files_of(before.descriptor.vault_id));
         Ok(Self {
-            files: VaultFiles::new(files_dir(&key)?, FileKey::derive(seeds, &vault_id)),
+            key: (vault_id, holder),
+            files: files_of(vault_id)?,
+            earlier: earlier.transpose()?,
             relay: view_relay(&view),
-            key,
             me,
             view,
         })
@@ -59,16 +67,14 @@ impl LinkedSeat {
             me: &self.me,
             view: &self.view,
             files: &self.files,
+            earlier_files: self.earlier.as_ref(),
         }
     }
 
     async fn server(&self, url: &str) -> Result<(Lightwalletd, u64), ZafeError> {
         let network = &self.view.descriptor.network;
         let mut server = Lightwalletd::connect_pooled(url, network).await?;
-        let now = match network == "regtest" {
-            true => server.tip().await?.tip.time_secs,
-            false => now(),
-        };
+        let now = now_on(network, &mut server).await?;
         Ok((server, now))
     }
 
@@ -99,6 +105,19 @@ impl LinkedSeat {
             Some(overview) => Ok(overview),
             None => self.overview(lightwalletd_url),
         }
+    }
+
+    pub fn contact(&self) -> Result<Option<Contact>, ZafeError> {
+        Ok(Contact::kept(&self.files)?)
+    }
+
+    pub fn confirm_height(
+        &self,
+        lightwalletd_url: &str,
+        second_url: &str,
+    ) -> Result<u32, ZafeError> {
+        let network = &self.view.descriptor.network;
+        compare_heights(self.key, network, &self.files, lightwalletd_url, second_url)
     }
 
     pub fn last_read_at(&self) -> Option<u64> {

@@ -14,10 +14,10 @@ use tower::ServiceExt;
 use zafe_proto::{
     relay::{
         decode_body, join_token_hash, CreateMailbox, InboxAck, InboxAckResponse, InboxRead,
-        InboxResponse, Join, LabelledAppend, LogRead, LogResponse, MailboxInfo, MailboxesRead,
-        MailboxesResponse, MembersRead, PostEnvelope, PushPlatform, ReaderGrant, ReaderList,
-        ReaderRevoke, ReadersResponse, RegisterPush, Reseed, Seal, SetThreshold, Signed,
-        WaitRequest, WaitResponse, READER_REVOKED, TOO_MANY_READERS,
+        InboxResponse, Join, LabelledAppend, LeaveNote, LogRead, LogResponse, MailboxInfo,
+        MailboxesRead, MailboxesResponse, MembersRead, NotesResponse, PostEnvelope, PushPlatform,
+        ReaderGrant, ReaderList, ReaderRevoke, ReadersResponse, RegisterPush, Reseed, Seal,
+        SetThreshold, Signed, WaitRequest, WaitResponse, READER_REVOKED, TOO_MANY_READERS,
     },
     Envelope, Identity, IdentityPublic, Kind, LogEntry, LogKey, MailboxId, Recipient,
 };
@@ -631,6 +631,8 @@ async fn readers_go_with_an_expired_mailbox_and_after_90_days_unseen() {
     let (seen, idle) = (w.readers[0].clone_for_test(), w.readers[1].clone_for_test());
     assert_eq!(w.grant(&owner, &seen).await.0, StatusCode::OK);
     assert_eq!(w.grant(&owner, &idle).await.0, StatusCode::OK);
+    let left = w.signed("/v1/notes/leave", &owner, note(&w, 1)).await;
+    assert_eq!(left.0, StatusCode::OK);
     for _ in 0..3 {
         w.advance(30 * DAY);
         assert_eq!(w.read_log(&seen).await.0, StatusCode::OK);
@@ -647,6 +649,8 @@ async fn readers_go_with_an_expired_mailbox_and_after_90_days_unseen() {
     assert_eq!(w.relay.expire().unwrap(), 1);
     let left: i64 = w.sql("SELECT COUNT(*) FROM readers");
     assert_eq!(left, 0, "delete_mailbox takes the readers");
+    let notes: i64 = w.sql("SELECT COUNT(*) FROM notes");
+    assert_eq!(notes, 0, "and the notes");
 }
 
 #[tokio::test]
@@ -1005,4 +1009,75 @@ async fn a_non_member_learns_nothing_about_the_vault_id_from_a_grant() {
             StatusCode::FORBIDDEN
         );
     }
+}
+
+async fn notes(w: &World, who: &Identity) -> (StatusCode, Vec<Signed<LeaveNote>>) {
+    let read = MembersRead {
+        mailbox: VAULT,
+        timestamp: w.now(),
+    };
+    let (status, body) = w.signed("/v1/notes/read", who, read).await;
+    let notes = match status {
+        StatusCode::OK => decode_body::<NotesResponse>(&body).unwrap().notes,
+        _ => Vec::new(),
+    };
+    let read = |note: &Vec<u8>| Signed::from_bytes(note).unwrap();
+    (status, notes.iter().map(read).collect())
+}
+
+fn note(w: &World, len: u64) -> LeaveNote {
+    LeaveNote {
+        mailbox: VAULT,
+        vault_id: VAULT,
+        len,
+        head: [len as u8; 32],
+        seen_at: w.now(),
+        timestamp: w.now(),
+    }
+}
+
+#[tokio::test]
+async fn members_leave_one_note_each_and_their_linked_computers_only_read_them() {
+    let mut w = world(60).await;
+    let route = "/v1/notes/leave";
+    for len in [1, 2] {
+        let (status, _) = w.signed(route, &w.ids[0], note(&w, len)).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let mut padded = Signed::new(&w.ids[1], note(&w, 7))
+        .unwrap()
+        .to_bytes()
+        .unwrap();
+    padded.extend([0; 5000]);
+    w.call(route, padded).await;
+    let (status, left) = notes(&w, &w.ids[1]).await;
+    assert_eq!(status, StatusCode::OK);
+    let mine: Vec<_> = left
+        .iter()
+        .filter(|note| note.signer == *w.ids[0].public())
+        .collect();
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0].verify().unwrap().len, 2);
+    let biggest: usize = rusqlite::Connection::open(&w.db)
+        .unwrap()
+        .query_row("SELECT max(length(note)) FROM notes", [], |r| r.get(0))
+        .unwrap();
+    assert!(biggest < 400, "{biggest}");
+
+    assert_eq!(w.grant(&w.ids[0], &w.readers[0]).await.0, StatusCode::OK);
+    let stranger = Identity::generate(&mut w.rng);
+    for who in [&w.readers[0], &stranger] {
+        let (status, _) = w.signed(route, who, note(&w, 9)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(notes(&w, &stranger).await.0, StatusCode::FORBIDDEN);
+    let (status, seen) = notes(&w, &w.readers[0]).await;
+    assert_eq!(status, StatusCode::OK);
+    let lens: Vec<u64> = seen.iter().map(|note| note.payload.len).collect();
+    assert!(lens.contains(&2) && !lens.contains(&9), "{lens:?}");
+    let old = LeaveNote {
+        timestamp: w.now() - DAY,
+        ..note(&w, 3)
+    };
+    assert_ne!(w.signed(route, &w.ids[0], old).await.0, StatusCode::OK);
 }

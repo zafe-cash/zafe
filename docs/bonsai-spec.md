@@ -169,10 +169,7 @@ a 1-day delay goes out 2 days after the proposal.
 - Until the cancel is mined, the payment keeps its coins. A new payment that needs them, or that pays the same
   address, is refused: the cancel would win and the new payment would be lost. Finishing the cancel takes no
   more members than approving the new payment.
-- One exception, for correcting a mistake: while nobody else has approved the payment, its proposer can propose
-  again at once. The new payment spends one of its coins, so it does the cancel's work, and phones don't sign
-  the cancel while the new payment is open. If anyone else approved, the cancel always goes first, or a
-  dishonest proposer could hold it back.
+- The payment's own proposer waits for the cancel too. (An earlier version let them propose again at once.)
 - It has to be mined before the payment goes out.
 
 **What it doesn't stop.** The network needs only the k payment signatures, so someone on modified

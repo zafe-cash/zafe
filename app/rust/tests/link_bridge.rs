@@ -5,7 +5,7 @@ use std::time::Duration;
 use rust_lib_zafe::api::{
     error::{ZafeError, ZafeErrorKind},
     link, linked, members, vault,
-    vault_ops::{self, PaymentInput, VaultSource, VaultSourceKind},
+    vault_ops::{self, PaymentInput, PaymentQuote, VaultSource, VaultSourceKind},
 };
 use two_members::{serve, two_member_vault};
 use zafe_core::{relay_client::RelayClient, view::ViewMaterial};
@@ -442,6 +442,27 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
                 id(),
                 0,
             )),
+        ),
+        (
+            "pay as quoted",
+            kind(vault_ops::propose_payment_as_quoted(
+                from(),
+                url(),
+                vec![],
+                PaymentQuote {
+                    fee_zat: 0,
+                    sends_at_height: None,
+                    approve_by_height: None,
+                    counted_zat: 0,
+                    competes_with: vec![],
+                    replaces: vec![],
+                    cancel_first: None,
+                },
+            )),
+        ),
+        (
+            "names of joiners",
+            kind(members::joiner_names(from(), id())),
         ),
         (
             "take back",

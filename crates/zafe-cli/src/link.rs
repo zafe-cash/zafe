@@ -119,11 +119,16 @@ async fn watch(cmd: &LinkCmd, home: &Home, relay: &RelayClient, server: &str) ->
     let (me, view) = (home.identity()?, home.view()?);
     let relay = view_relay(relay, &view);
     let files = pay::files_of(home, &view.descriptor.vault_id)?;
+    let before = view.before.as_ref();
+    let earlier = before
+        .map(|before| pay::files_of(home, &before.descriptor.vault_id))
+        .transpose()?;
     let computer = Computer {
         relay: &relay,
         me: &me,
         view: &view,
         files: &files,
+        earlier_files: earlier.as_ref(),
     };
     if matches!(cmd, LinkCmd::Address) {
         if let Some(address) = Box::pin(computer.known_address()).await? {

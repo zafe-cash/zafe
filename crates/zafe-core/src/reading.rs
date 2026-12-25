@@ -5,7 +5,7 @@ use zafe_bonsai::{
 use zafe_proto::{Identity, MailboxId};
 
 use crate::{
-    chain_access::{ChainServer, VaultFiles},
+    chain_access::{ChainError, ChainServer, VaultFiles},
     changes::ChangeStatus,
     member_keys::member_seed,
     payments::{
@@ -71,6 +71,12 @@ pub(crate) struct Past {
     pub(crate) before: Option<MailboxId>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Asked {
+    pub(crate) now_secs: u64,
+    pub(crate) chain_copy_will_do: bool,
+}
+
 pub struct Reading {
     pub(crate) viewer: Viewer,
     pub(crate) files: VaultFiles,
@@ -88,11 +94,20 @@ impl Reading {
         state: VaultState,
         past: Past,
         files: &VaultFiles,
-        now_secs: u64,
+        asked: Asked,
     ) -> Result<Self, PayError> {
+        let now_secs = asked.now_secs;
         let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
         let next = next_vaults(&state, &known);
-        let mut facts = read_facts(server, keys, next, files, now_secs).await?;
+        let read = read_facts(server, keys, next.clone(), files, now_secs).await;
+        let mut facts = match read {
+            Err(PayError::Chain(error))
+                if asked.chain_copy_will_do && !matches!(error, ChainError::Files(_)) =>
+            {
+                facts_from_copy(keys, next, files, Some(now_secs))?.ok_or(error)?
+            }
+            read => read?,
+        };
         let done: Vec<[u8; 32]> = state
             .changes
             .iter()
@@ -129,7 +144,7 @@ impl Reading {
     ) -> Result<Option<Self>, PayError> {
         let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
         let next = next_vaults(&state, &known);
-        Ok(facts_from_copy(keys, next, files)?.map(|facts| Self {
+        Ok(facts_from_copy(keys, next, files, None)?.map(|facts| Self {
             viewer,
             files: files.clone(),
             state,

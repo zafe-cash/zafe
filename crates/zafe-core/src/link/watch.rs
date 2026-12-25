@@ -7,11 +7,12 @@ use super::{
 };
 use crate::{
     chain_access::{ChainServer, VaultFiles},
+    contact::listen,
     moves::normalize_relay_url,
     node::{load_log, read_next_log, state_in_copy, NodeError},
     payments::{address_for, PayError, VaultKeys},
     pq::PqKeys,
-    reading::{Past, Reading, Viewer},
+    reading::{Asked, Past, Reading, Viewer},
     relay_client::RelayClient,
     state_dir,
     vault::{log_key_hash, next_label, VaultState},
@@ -23,6 +24,7 @@ pub struct Computer<'a> {
     pub me: &'a Identity,
     pub view: &'a ViewMaterial,
     pub files: &'a VaultFiles,
+    pub earlier_files: Option<&'a VaultFiles>,
 }
 
 fn seen_by(owner: &IdentityPublic, state: &VaultState) -> Result<Viewer, PayError> {
@@ -66,22 +68,20 @@ impl Computer<'_> {
         server: &mut S,
         now_secs: u64,
     ) -> Result<Reading, PayError> {
+        if let Some(earlier) = self.earlier_files {
+            self.files.take_clock_of(earlier)?;
+        }
         let policies = self.policies()?;
         let keys = VaultKeys {
             descriptor: &self.view.descriptor,
             policies: &policies,
         };
         let viewer = seen_by(&self.view.owner, &state)?;
-        Reading::open(
-            server,
-            keys,
-            viewer,
-            state,
-            self.past(),
-            self.files,
+        let asked = Asked {
             now_secs,
-        )
-        .await
+            chain_copy_will_do: false,
+        };
+        Reading::open(server, keys, viewer, state, self.past(), self.files, asked).await
     }
 
     fn seen_in_copy(&self, state: VaultState) -> Result<Option<Reading>, PayError> {
@@ -99,7 +99,15 @@ impl Computer<'_> {
         server: &mut S,
         now_secs: u64,
     ) -> Result<Reading, PayError> {
-        let (_, state) = Box::pin(load_view(self.relay, self.me, self.view)).await?;
+        let (log, state) = Box::pin(load_view(self.relay, self.me, self.view)).await?;
+        let seen = (&log, &state);
+        let heard = Box::pin(listen(
+            self.relay, self.me, self.view, self.files, seen, now_secs,
+        ))
+        .await;
+        if let Err(error) = heard {
+            tracing::warn!("reading the members' notes: {error}");
+        }
         let mut reading = Box::pin(self.read_with(state, server, now_secs)).await?;
         self.still_ours(&reading)?;
         if let (Some(before), false) = (&self.view.before, reading.waiting_before().is_empty()) {
@@ -119,7 +127,7 @@ impl Computer<'_> {
         let is_settled = reading
             .follows_at(change)
             .is_some_and(|at| at <= reading.chain().tip.height);
-        if reading.chain().is_off_the_clock || !is_settled {
+        if !reading.chain().clock.is_sure() || !is_settled {
             return Ok(());
         }
         Err(
@@ -183,7 +191,7 @@ impl Computer<'_> {
 
     pub fn address_by(&self, reading: &Reading) -> Result<String, PayError> {
         self.still_current()?;
-        if reading.chain().is_off_the_clock {
+        if !reading.chain().clock.is_sure() {
             return Err(PayError::OffTheClock);
         }
         if reading.has_moved().is_some() {
@@ -237,7 +245,7 @@ impl Computer<'_> {
     }
 
     fn check_next(&self, reading: &Reading, next: &ViewMaterial) -> Result<(), PayError> {
-        if reading.chain().is_off_the_clock {
+        if !reading.chain().clock.is_sure() {
             return Err(PayError::OffTheClock);
         }
         let tip = reading.chain().tip.height;

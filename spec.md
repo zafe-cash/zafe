@@ -179,17 +179,43 @@ a 1-day delay goes out 2 days after the proposal.
 | Expiry | `T +` the vault's window | `lock_time +` 2 days |
 
 - The app checks a payment again at the moment it signs, not only when it showed it.
-- A server could report a low height with a fresh time and make a delay look longer than it is. So an app
-  remembers the furthest tip it saw and refuses to sign when a height is off by more than 3% of the
-  blocks due since, plus 3 hours, in either direction. Heights like that are not remembered. A phone's
-  very first tip can't be checked this way, and one that was off for a month allows about a day.
-- An app signs an over-limit payment only while `lock_time ≥ its own tip + D`, so the full delay is still
-  ahead of every signature. The tip has to be within 30 minutes of the phone's clock.
+- An app signs an over-limit payment only while `lock_time ≥ F + D`, so the full delay is still ahead of
+  every signature. `F` is the height waits count from: the tip, or higher if the tip looks low ("The
+  height" below). The tip's time has to be within 30 minutes of the phone's clock.
 - With `0xFFFFFFFF` everywhere the lock is ignored, so apps check the sequence.
 - Neither height may cross a network upgrade the app knows of: signatures stop working there. A
   payment without a delay gets an earlier expiry if at least a day is left. One with a delay is refused,
   and the app shows the date from which it can be proposed.
 - The app shows the date it goes out, not the length of the delay.
+
+### The height
+
+A server says how high the chain is, and it can lie. An app trusts three things: its own clock, the first
+server it ever read, and two different servers that agree. From the first height it keeps a line: 25
+seconds a block, 3% and 3 hours either way. The line follows what it reads at most once a day and never by
+more than 3% of the time passed, so a lie moves it by 43 minutes a day at most, however often it is told.
+
+| What happens | Paying and approving | Waits | Cancelling | Reading |
+|---|---|---|---|---|
+| Server too high | Refused | Counted from the line, so none ends early | Works | Works, with heights cut to the line |
+| Server too low, or the chain halted | Works | Longer by the missing blocks | Works | Works |
+| Server's time or the phone's clock wrong | Refused until they agree | Unchanged | Works | Works |
+| Chain halt of 3 h | Works | Unchanged | Works | Works |
+| Halt of 12 h or 3 days | Works | Longer by about 9 h or 67 h, less 43 minutes a day | Works | Works |
+| Blocks up to 3% fast or slow | Works | Unchanged | Works | Works |
+| Blocks faster than that for days | Refused until two servers confirm the height | Unchanged | Works | Works |
+
+- Leaving a server that lied is enough: the line never moved to its height.
+- "Confirm height" asks a second server. If both are fresh and within 72 blocks of each other, the line
+  starts again there. Two servers run by one operator are one server; the app can't tell.
+- A phone set up on a lying server starts with a wrong line, until its height is confirmed.
+- After a long halt a phone that is older can find a payment by a newer phone too late to sign, because it
+  counts more blocks. The older phone proposes it instead, or confirms the height.
+- Block headers don't help. The light server's interface leaves the compact block's header empty, and the
+  tree state holds only a hash and a time. A header doesn't state its height either: checking one means
+  checking the work of every block before it, about 5 MB a day.
+- The network enforces the wait itself. A wrong height can only make an app agree to a lock that is too
+  early, forget what was spent this period, or refuse.
 
 ### Cancelling
 
@@ -203,18 +229,46 @@ a 1-day delay goes out 2 days after the proposal.
 - A member who cancels before k approvals stops the payment in every app. If fewer than k cancel
   signatures exist, the next phones that open add theirs by themselves. This is the same for the proposer: a
   waiting payment is never only taken back.
+- **Cancelling needs neither our server nor the log.** Every waiting payment that k members approved has k
+  cancel signatures in the phone's own copy. The app sends the cancel to the chain first and logs it
+  afterwards, also when our server is down, refuses, or the log is full, and when the chain server's
+  history or height doesn't add up. Sending a payment that is due works from the copy too. A cancel that
+  still lacks signatures, and taking back a payment that doesn't wait, need the log.
 - Until the cancel is mined, the payment keeps its coins. A new payment that needs them, or that pays the same
   address, is refused: the cancel would win and the new payment would be lost. Finishing the cancel takes no
   more members than approving the new payment.
-- One exception, for correcting a mistake: while nobody else has approved the payment, its proposer can propose
-  again at once. The new payment spends one of its coins, so it does the cancel's work, and phones don't sign
-  the cancel while the new payment is open. If anyone else approved, the cancel always goes first, or a
-  dishonest proposer could hold it back.
+- That refusal is a hold on everyone, so it applies only while the payment could still go out and its cancel
+  is one the app would sign (right coin, value, expiry and destination). A payment only its author signed
+  holds others only if it is that author's first cancelled one in a day. So one member can hold payments
+  for as long as one honest cancel takes, once a day, however much they log.
+- A completed cancel spends a coin, so a payment that is still being approved and shares that coin has to be
+  proposed again. A member can cause that as often as they log a waiting payment and cancel it. A payment
+  within the limit is safe once its last approval is in, since it goes out at once.
+- There is no exception for the payment's own proposer: they wait for the cancel too, even when nobody else
+  approved. (An earlier version let them propose again at once; the first payment could then still go out.)
+- The hold also covers the address before a change of members. A payment still being cancelled there keeps
+  the new vault from paying the same address until the cancel is in a block, if k members approved it or
+  this phone did. The app reads the old log again before it quotes or proposes.
 - It has to be mined before the payment goes out.
 
 **What it doesn't stop.** The network needs only the k payment signatures, so someone on modified
 software can sign the payment and keep back the cancel signature. With one such approver, a member who
 didn't approve can still cancel alone. With more, or in 2 of 2 and 3 of 3, it can fail.
+
+**What the wait relies on.** A member can only cancel what they can see. Our server can't forge entries,
+but it can stop showing new ones to one member, and that phone can't prove it. A server working with k
+dishonest approvers can hide a payment from the others for the whole wait. The app notices silence:
+
+- Once a day, when it syncs, each phone leaves a signed note on the server: the length and hash of the log it
+  saw, and when. Only the latest per member is kept; it isn't in the log. The server learns nothing it
+  didn't know: who synced, and a hash of entries it stores.
+- A note that names entries this phone wasn't shown is reported with its author's name. No note from anyone
+  else for 3 days is reported as "not heard from the others".
+- A server that hides entries has to hide the notes too, or show old ones, so the phone goes quiet after 3
+  days. **That is longer than a 1-day wait**, and a dishonest member can sign fresh notes for a server they
+  work with. A dishonest member alone can only claim to know more than they do, under their own name.
+- So with a 1-day delay the wait relies on the server showing the entry. Longer delays give the notes time.
+  The chain itself never shows a payment before it is mined.
 
 **What it costs.** One member can block every payment over the limit until the others replace them.
 So a change of members or of the policy can't be cancelled by one member: that takes k.
@@ -381,7 +435,7 @@ m = max(k, n − k + 1) current members have signed the same target, so those le
 old one. Design: [docs/relay-move.md](docs/relay-move.md).
 
 **Linked computers.** A member can link a computer that sees the vault and can't sign. The server lets it
-read and never write.
+read, the members' notes too, and never write.
 
 **Network.** With Tor on, nothing connects directly. There is no telemetry.
 

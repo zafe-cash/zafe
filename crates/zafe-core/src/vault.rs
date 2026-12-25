@@ -570,7 +570,7 @@ impl ReadyCancel {
             && live.outflow == 0
             && live.expiry == payment.expiry
             && live.coins.len() == 1
-            && payment.shares_a_coin(&live.coins);
+            && payment.holds(live.coins[0], live.values[0]);
         undoes_it.then_some(Self {
             id: live.id,
             pczt,
@@ -647,6 +647,12 @@ impl LoggedPayment {
             self.held_at.get_or_insert(index);
         }
         self.live.stays_out_of_moves = self.held_at.is_some();
+    }
+
+    pub(crate) fn note_kept_cancel(&mut self, author: [u8; 32]) {
+        if let Some(cancel) = &mut self.cancel {
+            cancel.asked_by.get_or_insert(author);
+        }
     }
 
     pub fn is_fully_approved(&self) -> bool {

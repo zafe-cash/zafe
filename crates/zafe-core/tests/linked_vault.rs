@@ -6,15 +6,16 @@ use std::{
 };
 
 use common::{
-    chain::{TestChain, NOW, ZEC},
+    chain::{chain_like, TestChain, NOW, ZEC},
     regtest_terms,
     relay_vault::{start_relay_holding, start_relay_with, vault_with, HeldGrants},
 };
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::rules::{Delay, Period, Rules};
 use zafe_core::{
-    chain_access::VaultFiles,
+    chain_access::{confirm_height, Clock, VaultFiles},
     changes::{ChangeRequest, ChangeStatus},
+    contact::Contact,
     file_key::FileKey,
     link::{
         computer::{self, PendingLink},
@@ -24,7 +25,8 @@ use zafe_core::{
     },
     log_cache::LogCache,
     member_keys::PolicyTerms,
-    node::{append_event, load_state, NodeError, SeqCounter, VaultMaterial},
+    network::ZafeNetwork,
+    node::{append_event, load_state, LogAnchor, NodeError, SeqCounter, Terms, VaultMaterial},
     overview::{changes_watched, ChangeAction, Overview, Stage},
     payments::{Desk, PayError},
     pq::PqKeys,
@@ -37,6 +39,7 @@ use zcash_address::{ToAddress, ZcashAddress};
 use zcash_protocol::consensus::NetworkType;
 
 const DEEP: u32 = 30;
+const DAY_SECS: u64 = 24 * 3600;
 
 fn rng() -> StdRng {
     StdRng::from_entropy()
@@ -187,17 +190,29 @@ impl Watcher {
 
     async fn with<T>(&self, act: impl AsyncFnOnce(Computer<'_>, TestChain) -> T) -> T {
         let files = files_in(&self.dir, self.me(), self.view.descriptor.vault_id);
+        let before = self.view.before.as_ref();
+        let earlier = before.map(|view| files_in(&self.dir, self.me(), view.descriptor.vault_id));
         let computer = Computer {
             relay: &self.relay,
             me: self.me(),
             view: &self.view,
             files: &files,
+            earlier_files: earlier.as_ref(),
         };
         act(computer, self.chain.clone()).await
     }
 
     async fn overview(&self) -> Result<Overview, PayError> {
-        self.with(async |computer, mut chain| Overview::of(&computer.read(&mut chain, NOW).await?))
+        self.overview_at(NOW).await
+    }
+
+    async fn overview_at(&self, now: u64) -> Result<Overview, PayError> {
+        self.with(async |computer, mut chain| Overview::of(&computer.read(&mut chain, now).await?))
+            .await
+    }
+
+    async fn contact(&self) -> Contact {
+        self.with(async |computer, _| Contact::kept(computer.files).unwrap().unwrap())
             .await
     }
 
@@ -238,10 +253,25 @@ async fn world(seed: u64, size: (u16, u16), policy: Option<PolicyTerms>) -> Worl
     world_with(seed, size, policy, None).await
 }
 
+async fn testnet_world(seed: u64) -> World {
+    world_of(seed, (2, 3), Terms::new(&ZafeNetwork::Test, 2), None).await
+}
+
 async fn world_with(
     seed: u64,
     size: (u16, u16),
     policy: Option<PolicyTerms>,
+    held: Option<Arc<HeldGrants>>,
+) -> World {
+    let mut terms = regtest_terms();
+    terms.policy = policy;
+    world_of(seed, size, terms, held).await
+}
+
+async fn world_of(
+    seed: u64,
+    size: (u16, u16),
+    terms: Terms,
     held: Option<Arc<HeldGrants>>,
 ) -> World {
     let dir = tempfile::tempdir().unwrap();
@@ -251,8 +281,6 @@ async fn world_with(
         Some(held) => start_relay_holding(store, held).await,
         None => start_relay_with(store).await,
     };
-    let mut terms = regtest_terms();
-    terms.policy = policy;
     let (ids, materials) = vault_with(&relay, size.0, size.1, seed, terms).await;
     let chain = TestChain::new();
     let old_address = materials[0].descriptor.vault().unwrap().address();
@@ -853,6 +881,14 @@ async fn a_payment_that_can_still_leave_the_old_address_shows_after_following() 
     let payment = seen.payment(&id).expect("the old vault's payment shows");
     assert!(payment.is_at_an_earlier_address);
     assert_eq!(payment.stage, Stage::Approved);
+    let terms = computer
+        .with(async |computer, mut chain| {
+            let reading = computer.read(&mut chain, NOW).await.unwrap();
+            reading.terms_before(&id)
+        })
+        .await
+        .expect("its fee shows without a review by the new members");
+    assert!(terms.is_approved && terms.waits && terms.fee > 0);
     assert_eq!(world.chain.offered(), offered);
 }
 
@@ -1060,4 +1096,212 @@ async fn a_link_left_open_before_the_members_changed_ends_at_the_next_sweep() {
         .is_empty());
     let there = phone::linked(&phone.relay, &phone.id, &old).await.unwrap();
     assert!(there.iter().all(|reader| reader.revoked));
+}
+
+#[tokio::test]
+async fn a_height_a_server_made_up_never_moves_a_computer_or_gives_an_address() {
+    let mut world = testnet_world(401).await;
+    let mut computer = world.link(0).await;
+    world.phones[0].back_up().await;
+    assert_eq!(computer.overview().await.unwrap().clock, Clock::Fits);
+    let change = world.remove(2, &[0, 1], 2).await;
+    assert_eq!(computer.address().await.unwrap(), world.old_address);
+
+    let liar = chain_like(&world.chain);
+    liar.mine(5000);
+    computer.chain = liar.clone();
+    let seen = computer.overview().await.unwrap();
+    assert_eq!(seen.clock, Clock::Ahead);
+    assert_eq!(seen.server_height, liar.height());
+    assert!(
+        seen.tip.height < world.chain.height() + 1000,
+        "the computer shows its own clock's height, not {}",
+        seen.tip.height
+    );
+    let views = computer
+        .with(async |computer, mut chain| {
+            changes_watched(&computer.read(&mut chain, NOW).await.unwrap()).unwrap()
+        })
+        .await;
+    assert_eq!(views[0].id, change);
+    assert!(
+        matches!(views[0].status, ChangeStatus::Approved { .. }),
+        "{:?}",
+        views[0].status
+    );
+    let shown = computer.address().await;
+    assert!(matches!(shown, Err(PayError::OffTheClock)), "{shown:?}");
+
+    world.chain.mine(1);
+    let liar = chain_like(&world.chain);
+    liar.mine(5000);
+    computer.chain = liar;
+    let seen = computer.overview().await;
+    assert!(seen.is_ok(), "mined, but not known to be settled: {seen:?}");
+    assert!(matches!(
+        link_error(computer.address().await),
+        LinkError::NewMembers
+    ));
+
+    computer.chain = world.chain.clone();
+    world.chain.mine(DEEP);
+    assert!(matches!(
+        link_error(computer.overview().await),
+        LinkError::NewMembers
+    ));
+}
+
+#[tokio::test]
+async fn a_computer_follows_nobody_on_a_made_up_height() {
+    let mut world = testnet_world(402).await;
+    let mut computer = world.link(0).await;
+    computer.overview().await.unwrap();
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    world.phones[0].follow().await;
+    let liar = chain_like(&world.chain);
+    liar.mine(5000);
+    computer.chain = liar;
+    let followed = computer.next().await.map(drop);
+    assert!(
+        matches!(followed, Err(PayError::OffTheClock)),
+        "{followed:?}"
+    );
+    computer.chain = world.chain.clone();
+    computer.follow().await;
+}
+
+#[tokio::test]
+async fn a_computer_keeps_its_clock_when_it_follows_new_members() {
+    let mut world = testnet_world(403).await;
+    let mut computer = world.link(0).await;
+    computer.overview().await.unwrap();
+    world.remove(2, &[0, 1], 2).await;
+    world.chain.mine(1 + DEEP);
+    world.phones[0].follow().await;
+    computer.follow().await;
+
+    let liar = chain_like(&world.chain);
+    liar.mine(5000);
+    computer.chain = liar;
+    assert_eq!(computer.overview().await.unwrap().clock, Clock::Ahead);
+    computer.chain = world.chain.clone();
+    assert_eq!(computer.overview().await.unwrap().clock, Clock::Fits);
+}
+
+#[tokio::test]
+async fn two_servers_that_agree_end_a_computers_doubt_about_the_height() {
+    let world = testnet_world(404).await;
+    let computer = world.link(0).await;
+    computer.overview().await.unwrap();
+    world.chain.mine(2000);
+    assert_eq!(computer.overview().await.unwrap().clock, Clock::Ahead);
+    let mut second = chain_like(&world.chain);
+    computer
+        .with(async |computer, mut chain| {
+            confirm_height(&mut chain, &mut second, computer.files, NOW)
+                .await
+                .unwrap()
+        })
+        .await;
+    assert_eq!(computer.overview().await.unwrap().clock, Clock::Fits);
+}
+
+#[tokio::test]
+async fn money_one_server_made_up_or_hid_leaves_the_computer_with_that_server() {
+    let world = world(405, (2, 3), None).await;
+    let mut computer = world.link(0).await;
+    let total = |seen: Overview| seen.balance.total;
+    let honest = world.chain.clone();
+    assert_eq!(total(computer.overview().await.unwrap()), 50 * ZEC);
+
+    let liar = chain_like(&honest);
+    liar.fund(&world.old_address, &[1000 * ZEC]);
+    liar.mine(500);
+    computer.chain = liar;
+    assert_eq!(total(computer.overview().await.unwrap()), 1050 * ZEC);
+
+    honest.fund(&world.old_address, &[7 * ZEC]);
+    honest.mine(600);
+    let hider = chain_like(&honest);
+    hider.set(|node| node.hides = vec![2]);
+    computer.chain = hider;
+    assert_eq!(total(computer.overview().await.unwrap()), 50 * ZEC);
+    honest.mine(600);
+    computer.chain = honest;
+    assert_eq!(total(computer.overview().await.unwrap()), 57 * ZEC);
+}
+
+#[tokio::test]
+async fn a_deposit_a_server_hid_at_first_shows_on_the_computer_within_a_day() {
+    let world = world(406, (2, 3), None).await;
+    let computer = world.link(0).await;
+    world.chain.set(|node| node.hides = vec![1]);
+    assert_eq!(computer.overview().await.unwrap().balance.total, 30 * ZEC);
+    world.chain.set(|node| node.hides = Vec::new());
+    world.chain.mine(500);
+    let seen = computer.overview_at(NOW + DAY_SECS).await.unwrap();
+    assert_eq!(seen.balance.total, 50 * ZEC);
+}
+
+#[tokio::test]
+async fn a_computer_notices_a_server_that_hides_entries() {
+    let mut world = world(407, (2, 3), None).await;
+    let computer = world.link(0).await;
+    let owner = world.phones[0].pk();
+    world.phones[0].sync().await;
+    computer.overview().await.unwrap();
+    let told = computer.contact().await;
+    assert_eq!(told.others.len(), 3);
+    assert!(told.others.iter().all(|other| !other.knows_other_entries));
+    assert!(told
+        .others
+        .iter()
+        .all(|other| other.at.is_some() == (other.member == owner)));
+    assert_eq!(told.quiet_since(NOW + 2 * DAY_SECS), None);
+    assert_eq!(told.quiet_since(NOW + 3 * DAY_SECS), Some(NOW));
+
+    world.phones[0].back_up().await;
+    let phone = &world.phones[0];
+    let (log, _) = load_state(&phone.relay, &phone.id, &phone.material)
+        .await
+        .unwrap();
+    let relay = rusqlite::Connection::open(&world.db).unwrap();
+    relay
+        .execute(
+            "DELETE FROM log_entries WHERE mailbox = ?1 AND idx =
+             (SELECT MAX(idx) FROM log_entries WHERE mailbox = ?1)",
+            [&computer.view.label()[..]],
+        )
+        .unwrap();
+    phone
+        .relay
+        .leave_note(
+            &phone.id,
+            phone.material.label(),
+            &LogAnchor::of(&log),
+            NOW + 3600,
+        )
+        .await
+        .unwrap();
+    computer.overview_at(NOW + 3600).await.unwrap();
+    let told = computer.contact().await;
+    for other in &told.others {
+        assert_eq!(other.knows_other_entries, other.member == owner);
+    }
+}
+
+#[tokio::test]
+async fn a_computer_leaves_no_note_and_works_with_a_server_that_shows_it_none() {
+    let world = world(408, (2, 3), None).await;
+    let computer = world.link(0).await;
+    computer.overview().await.unwrap();
+    let relay = rusqlite::Connection::open(&world.db).unwrap();
+    let notes: i64 = relay
+        .query_row("SELECT COUNT(*) FROM notes", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(notes, 0);
+    relay.execute("DROP TABLE notes", []).unwrap();
+    computer.overview_at(NOW + 2 * 3600).await.unwrap();
+    assert_eq!(computer.contact().await.read_at, NOW);
 }

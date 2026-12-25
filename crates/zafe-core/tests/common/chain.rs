@@ -129,6 +129,19 @@ impl TestChain {
     }
 }
 
+pub fn chain_like(real: &TestChain) -> TestChain {
+    let twin = TestChain::new();
+    let (height, mined) = {
+        let node = real.0.lock().unwrap();
+        (node.height, node.mined.clone())
+    };
+    twin.set(|node| {
+        node.height = height;
+        node.mined = mined;
+    });
+    twin
+}
+
 fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -173,6 +186,7 @@ fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
         let view = View {
             chain: &chain,
             tip,
+            wait_from: tip.height,
             now_secs: NOW,
             vault: &payer,
             current: &payer,
@@ -195,6 +209,10 @@ fn payment_from_outside(address: &str, amount: u64) -> Vec<u8> {
 }
 
 impl ChainServer for TestChain {
+    fn name(&self) -> String {
+        format!("{:p}", Arc::as_ptr(&self.0))
+    }
+
     async fn tip(&mut self) -> Result<ServerTip, ServerError> {
         let node = self.0.lock().unwrap();
         Ok(ServerTip {

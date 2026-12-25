@@ -158,6 +158,7 @@ pub struct World {
     pub vault: Vault,
     pub me: MemberKey,
     pub tip: Tip,
+    pub wait_from: Option<u32>,
     pub now_secs: u64,
     pub coins: Vec<Coin>,
     pub current: Option<Vault>,
@@ -176,6 +177,7 @@ impl World {
             vault: vault(0, 2, &[1, 2, 3]),
             me: member(1, 0),
             tip: tip(),
+            wait_from: None,
             now_secs: NOW,
             coins: vec![coin(1, COIN), coin(2, COIN)],
             current: None,
@@ -199,6 +201,7 @@ impl World {
         View {
             chain: &self.chain,
             tip: self.tip,
+            wait_from: self.wait_from.unwrap_or(self.tip.height),
             now_secs: self.now_secs,
             vault: &self.vault,
             me: self.me,
