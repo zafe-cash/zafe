@@ -103,6 +103,7 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
         leaving: vec![[3; 32]],
         staying: vec![[2; 32], [4; 32]],
         joiners: Vec::new(),
+        crowd: zafe_core::pairs::Crowd::Unusual,
         old_size: (2, 3),
         new_size: (2, 2),
         everyone_must_approve: true,
@@ -136,6 +137,7 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
         action: ChangeAction::Nothing,
     };
     let info = members::member_change_info(view);
+    assert!(matches!(info.crowd, members::RoomCrowd::Unusual));
     assert_eq!(info.moving_zat, 4_237_480_000);
     assert_eq!(info.left_behind_zat, 10_000_000_000);
     assert!(!info.late_coins_can_follow);

@@ -197,7 +197,8 @@ fn passphrase_rules() {
         ),
         "Patterns are easy to guess."
     );
-    assert_eq!(hint("horse"), "Add a few unrelated words.");
+    assert_eq!(hint("horse"), "Too close to a common password.");
+    assert_eq!(hint("xq7fw"), "Add a few unrelated words.");
 
     let mut rng = StdRng::seed_from_u64(4);
     let suggested = backup::suggest_passphrase(&mut rng);

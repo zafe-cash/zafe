@@ -35,6 +35,14 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 member() { local who=$1; shift; "$BIN/zafe" --home "$WORK/$who" "$@"; }
 field() { sed -n "s/^$1 //p" | head -1; }
 ths() { "$THS" --name "$ZAFE_REGTEST_NAME" "$@"; }
+fund() {
+  for _ in $(seq 10); do
+    ths faucet "$1" --amount "$2" >/dev/null 2>"$WORK/faucet" && return 0
+    grep -q "is pending" "$WORK/faucet" || break
+  done
+  cat "$WORK/faucet" >&2
+  fail "the faucet did not pay $1"
+}
 tip() { member A history | field tip; }
 mine() {
   local before; before=$(tip)
@@ -87,7 +95,7 @@ ADDRESS=$(member A address)
 for who in B C; do expect "$who's address" "$(member "$who" address)" "$ADDRESS"; done
 
 step "receive"
-for _ in 1 2 3; do ths faucet "$ADDRESS" --amount 5 >/dev/null; done
+for _ in 1 2 3; do fund "$ADDRESS" 5; done
 mine 1
 expect "C's total" "$(member C balance | field total)" 15.00000000
 PAYEE=${ZAFE_E2E_PAYEE:-tmAMWUnnjjpM7TDb81PykSxGJpThsw453ND}
