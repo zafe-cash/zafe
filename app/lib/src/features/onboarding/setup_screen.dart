@@ -29,6 +29,9 @@ import 'key_shards_art.dart';
 import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import '../../core/storage/member_names.dart' show SignerNames;
+import '../../providers/member_names_provider.dart';
+import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../../core/widgets/mobile/zafe_detail.dart'
     show SignerRow, SignerTag, SignerTile;
 import '../../desktop/desktop_kit.dart';
@@ -146,14 +149,16 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
   }
 
-  Future<void> _abandon() async {
+  Future<void> _abandon({bool differ = false}) async {
     if (_leaving) return;
     final go = await showAppConfirm(
       context,
-      title: 'Abandon this setup?',
-      body: 'No keys or funds exist yet. Start over with a new invite.',
+      title: differ ? kDifferTitle : 'Abandon this setup?',
+      body: differ
+          ? kDifferSetup
+          : 'No keys or funds exist yet. Start over with a new invite.',
       confirmLabel: 'Abandon setup',
-      cancelLabel: 'Keep waiting',
+      cancelLabel: differ ? 'Go back' : 'Keep waiting',
     );
     if (!go || !mounted) return;
     setState(() => _leaving = true);
@@ -217,7 +222,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         onReady: () {
           if (mounted) context.go('/backup-prompt');
         },
-        onAbandon: _leaving ? null : _abandon,
+        onAbandon: _leaving ? null : () => unawaited(_abandon()),
       );
     }
 
@@ -231,11 +236,24 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         child: const Text('Leave setup'),
       );
     } else if (sealed && words != null && !_stopped) {
-      bottom = ActionButton(
-        label: kReadOutAndMatch,
-        icon: AppIcons.check,
-        errorFallback: 'Couldn\'t start. Try again.',
-        onPressed: _confirm,
+      bottom = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ActionButton(
+            label: kAllReadAndMatch(info.members),
+            icon: AppIcons.check,
+            errorFallback: 'Couldn\'t start. Try again.',
+            onPressed: _confirm,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          AppButton(
+            expand: true,
+            variant: AppButtonVariant.ghost,
+            onPressed: _leaving ? null : () => _abandon(differ: true),
+            child: const Text(kDontMatch),
+          ),
+        ],
       );
     }
 
@@ -247,6 +265,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       child: ZafeScreen(
         title: info.name,
         showBack: false,
+        pinAtLargeText: namesBelow,
         bottom: bottom,
         children: [
           if (_gone && !sealed) ...[
@@ -266,13 +285,33 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
+          if (namesBelow) ...[
+            SetupSafetyWordsCard(
+              words: words,
+              waiting: 0,
+              note: '${readTogether(info.members)} $kNotInThatChat',
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (!sealed && !isCreator && !_gone) ...[
+            const OnboardingBanner('join_doorway'),
+            const SizedBox(height: AppSpacing.md),
+          ],
           _MembersCard(
             members: membership?.members ?? const [],
             expected: info.members,
             threshold: info.threshold,
             myKeyHex: _myKeyHex(vault),
             waiting: sealed ? membership?.waitingFor ?? const [] : const [],
-            namesBelow: namesBelow,
+            names: ref.watch(signerNamesProvider),
+            onName: (key) => unawaited(
+              showRenameSignerSheet(
+                context,
+                ref,
+                key,
+                title: 'Whose code is this?',
+              ),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           if ((_stopped
@@ -290,24 +329,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             _Hint(
               text: 'You can close Zafe. It tells you when it\'s your turn.',
             ),
-          if (sealed && membership != null && !_stopped)
+          if (sealed && membership != null && !_stopped && !namesBelow)
             SetupSafetyWordsCard(
               words: words,
               waiting: membership.waitingFor.length,
             ),
-          if (namesBelow) ...[
-            const SizedBox(height: AppSpacing.sm),
-            const _NamesNote(),
-          ],
-          if (sealed || _stopped) ...[
+          if ((sealed || _stopped) && !namesBelow) ...[
             const SizedBox(height: AppSpacing.sm),
             AppButton(
               expand: true,
               variant: AppButtonVariant.ghost,
-              onPressed: _leaving ? null : _abandon,
-              child: Text(
-                words != null && !_stopped ? kDontMatch : 'Abandon setup',
-              ),
+              onPressed: _leaving ? null : () => _abandon(differ: _stopped),
+              child: const Text('Abandon setup'),
             ),
           ],
           if (!sealed && !_gone && !_stopped) ...[
@@ -421,7 +454,7 @@ class _NamesNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    'Names show once the vault is ready. Until then, ask each person for the code on their screen.',
+    '$kWhoIsEachCode Tap one to name it.',
     style: AppTypography.bodySmall.copyWith(
       color: context.colors.text.secondary,
     ),
@@ -434,11 +467,13 @@ class _MembersCard extends StatelessWidget {
     required this.expected,
     required this.threshold,
     required this.myKeyHex,
+    required this.names,
+    required this.onName,
     this.waiting = const [],
-    this.namesBelow = false,
   });
 
-  final bool namesBelow;
+  final SignerNames names;
+  final ValueChanged<String> onName;
   final List<String> members;
   final int expected;
   final int threshold;
@@ -480,7 +515,9 @@ class _MembersCard extends StatelessWidget {
             SignerRow(
               keyHex: m,
               me: myKeyHex,
-              name: m == myKeyHex ? 'your code' : null,
+              name: names.nameOf(m),
+              action: m == myKeyHex ? null : AppIcons.edit,
+              onTap: m == myKeyHex ? null : () => onName(m),
               trailing: waiting.contains(m)
                   ? SignerTag(
                       label: 'Waiting',
@@ -512,10 +549,8 @@ class _MembersCard extends StatelessWidget {
                 ],
               ),
             ),
-          if (!namesBelow) ...[
-            const SizedBox(height: AppSpacing.xs),
-            const _NamesNote(),
-          ],
+          const SizedBox(height: AppSpacing.xs),
+          const _NamesNote(),
         ],
       ),
     );
@@ -565,10 +600,12 @@ class SetupSafetyWordsCard extends StatelessWidget {
                 color: colors.text.darkCard,
               ),
               const SizedBox(width: AppSpacing.xs),
-              Text(
-                'Safety words',
-                style: AppTypography.labelMedium.copyWith(
-                  color: colors.text.darkCard,
+              Flexible(
+                child: Text(
+                  'Safety words',
+                  style: AppTypography.labelMedium.copyWith(
+                    color: colors.text.darkCard,
+                  ),
                 ),
               ),
             ],

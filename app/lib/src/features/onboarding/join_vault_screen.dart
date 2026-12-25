@@ -3,6 +3,7 @@ import '../../core/formatting/member_label.dart' show shortKey;
 import '../../core/storage/join_invite.dart';
 import '../policy/spending_policy_screen.dart' show PolicyRuleCard;
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/member_names.dart';
@@ -19,7 +20,8 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile_text_field.dart';
-import '../payments/payment_widgets.dart' show InfoStrip, kPublicVaultNote;
+import '../payments/payment_widgets.dart'
+    show InfoStrip, PageNote, kPublicVaultNote;
 import '../../providers/vault_provider.dart';
 import '../settings/relay_picker.dart' show relayHost;
 import '../../rust/api/vault.dart' as rust;
@@ -132,6 +134,37 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
     }
   }
 
+  bool _askedName = false;
+  final _nameKey = GlobalKey();
+
+  bool get _nameless => _myName.text.trim().isEmpty;
+
+  void _askName(BuildContext button) {
+    setState(() => _askedName = true);
+    _showName(Scrollable.maybeOf(button)?.position);
+  }
+
+  void _showName(ScrollPosition? page) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final field = _nameKey.currentContext;
+      if (field != null) {
+        _myNameFocus.requestFocus();
+        unawaited(
+          Scrollable.ensureVisible(
+            field,
+            alignment: 0.5,
+            duration: const Duration(milliseconds: 200),
+          ),
+        );
+      } else if (page != null && page.pixels > 0) {
+        page.jumpTo(math.max(0, page.pixels - page.viewportDimension / 2));
+        _showName(page);
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   Future<void> _join() async {
     final invite = extractInvite(_invite.text) ?? _invite.text;
     final vaults = ref.read(vaultProvider.notifier);
@@ -183,12 +216,22 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     return ZafeScreen(
       title: 'Join a vault',
-      bottom: ActionButton(
-        label: 'Join vault',
-        enabled: info != null,
-        errorFallback: 'Couldn\'t join. Try again.',
-        onPressed: _join,
-      ),
+      bottom: info != null && _nameless && !_askedName
+          ? Builder(
+              builder: (button) => AppButton(
+                expand: true,
+                onPressed: () => _askName(button),
+                child: const Text('Join vault'),
+              ),
+            )
+          : ActionButton(
+              label: _nameless && info != null
+                  ? 'Join without a name'
+                  : 'Join vault',
+              enabled: info != null,
+              errorFallback: 'Couldn\'t join. Try again.',
+              onPressed: _join,
+            ),
       children: [
         const OnboardingBanner('join_doorway'),
         const SizedBox(height: AppSpacing.md),
@@ -246,18 +289,6 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          const InfoStrip(kPublicVaultNote, icon: AppIcons.globe),
-        ],
-        if (info?.policy case final policy?) ...[
-          const SizedBox(height: AppSpacing.md),
-          PolicyRuleCard(
-            policy: policy,
-            threshold: info!.threshold,
-            members: info.members,
-          ),
-        ],
-        if (info != null) ...[
-          const SizedBox(height: AppSpacing.md),
           Text(
             'Your name',
             style: AppTypography.labelMedium.copyWith(
@@ -266,15 +297,32 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
           ),
           const SizedBox(height: AppSpacing.xs),
           MobileTextField(
+            key: _nameKey,
             controller: _myName,
             focusNode: _myNameFocus,
-            hintText: isJoinInvite(extractInvite(_invite.text) ?? '')
-                ? 'Kept on this phone'
-                : 'Shown to the other signers',
+            hintText: 'e.g. Alice',
+            onChanged: (_) => setState(() {}),
             inputFormatters: [
               MemberNames.ownName,
               LengthLimitingTextInputFormatter(MemberNames.maxLength),
             ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          PageNote(
+            _askedName && _nameless
+                ? 'Without a name, the others see only a code for you.'
+                : 'The other signers see it.',
+            warning: _askedName && _nameless,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const InfoStrip(kPublicVaultNote, icon: AppIcons.globe),
+        ],
+        if (info?.policy case final policy?) ...[
+          const SizedBox(height: AppSpacing.md),
+          PolicyRuleCard(
+            policy: policy,
+            threshold: info!.threshold,
+            members: info.members,
           ),
         ],
         if (info != null && _fromLink) ...[

@@ -56,7 +56,7 @@ class WelcomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.s),
           Text(
-            'A multisig for Zcash.',
+            'A shared vault for Zcash.',
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.secondary,
             ),

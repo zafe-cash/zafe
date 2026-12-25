@@ -1,0 +1,113 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
+import 'package:zafe/src/features/onboarding/setup_screen.dart';
+import 'package:zafe/src/features/signers/safety_words.dart';
+
+import '../tool/screens/ui3_kit.dart' show loadFonts;
+import 'support/fakes.dart';
+import 'support/payments.dart';
+import 'support/setup.dart';
+
+const _small = Size(360, 640);
+const _words = 'regular fancy about business';
+
+Future<void> _setup(WidgetTester tester, double scale) async {
+  await tester.runAsync(loadFonts);
+  await pumpRoute(
+    tester,
+    location: '/setup',
+    size: _small,
+    textScale: scale,
+    routes: {'/setup': (_) => const SetupScreen()},
+    overrides: vaultOverrides(
+      notifier: () => SetupVault(
+        setupProgress(members: members3, sealed: true, words: _words),
+      ),
+      items: const [],
+      calls: [],
+    ),
+  );
+  await settleTaps(tester);
+}
+
+void main() {
+  setUpAll(() {
+    mockBridge();
+    emptyPreferences();
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('both answers and the words are in view at $scale', (
+      tester,
+    ) async {
+      await _setup(tester, scale);
+      for (final answer in [kAllReadAndMatch(3), kDontMatch]) {
+        final rect = tester.getRect(find.text(answer));
+        expect(rect.bottom, lessThanOrEqualTo(_small.height));
+        expect(find.text(answer).hitTestable(), findsOneWidget);
+      }
+      expect(find.text('regular').hitTestable(), findsOneWidget);
+      expect(shownText(tester), contains('All 3 of you'));
+    });
+  }
+
+  testWidgets('different words say someone else may be in', (tester) async {
+    await _setup(tester, 1);
+    await tester.tap(find.text(kDontMatch));
+    await settleTaps(tester);
+    expect(shownText(tester), contains('Someone else may be in this setup'));
+    expect(shownText(tester), contains('another way'));
+  });
+
+  testWidgets('at 2.0 the first tap brings the empty name into view', (
+    tester,
+  ) async {
+    await tester.runAsync(loadFonts);
+    await pumpRoute(
+      tester,
+      location: '/join',
+      size: _small,
+      textScale: 2,
+      routes: {
+        '/join': (GoRouterState _) =>
+            const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
+      },
+      overrides: vaultOverrides(items: const [], calls: []),
+    );
+    await settleTaps(tester);
+    await tester.scrollUntilVisible(
+      find.text('Join vault'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Join vault'));
+    await settleTaps(tester);
+    expect(find.textContaining('Without a name').hitTestable(), findsOneWidget);
+    expect(find.text('e.g. Alice').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('joining without a name takes a second, deliberate tap', (
+    tester,
+  ) async {
+    await pumpRoute(
+      tester,
+      location: '/join',
+      size: _small,
+      routes: {
+        '/join': (GoRouterState _) =>
+            const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
+      },
+      overrides: vaultOverrides(items: const [], calls: []),
+    );
+    await settleTaps(tester);
+    await tester.tap(find.text('Join vault'));
+    await settleTaps(tester);
+    expect(find.text('Join without a name'), findsOneWidget);
+    expect(shownText(tester), contains('the others see only a code for you'));
+    await tester.enterText(find.byType(EditableText).last, 'Sam');
+    await settleTaps(tester);
+    expect(find.text('Join vault'), findsOneWidget);
+  });
+}

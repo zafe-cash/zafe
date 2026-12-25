@@ -250,7 +250,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
           secret: true,
           controller: _pass,
           focusNode: _passFocus,
-          hintText: 'The 12 words, or your passphrase',
+          hintText: 'The 12 words from your backup',
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: AppSpacing.s),
