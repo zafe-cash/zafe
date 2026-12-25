@@ -2,6 +2,7 @@ use super::*;
 use crate::moves::{
     normalize_relay_url, unix_now, MoveLink, MoveMessage, MoveState, MoveTarget, MOVE_LIFETIME_SECS,
 };
+use crate::vault::MemberInfo;
 
 #[derive(Clone, Debug)]
 pub struct MoveStarted {
@@ -107,25 +108,28 @@ async fn send_move_message<R: RngCore + CryptoRng>(
     relay: &RelayClient,
     me: &Identity,
     label: MailboxId,
-    to: &IdentityPublic,
+    to: &MemberInfo,
     kind: Kind,
     msg: &MoveMessage,
     seq: &mut SeqCounter,
     rng: &mut R,
 ) -> Result<(), NodeError> {
-    let payload = msg.to_padded();
+    let pq_key = PqPublic::from_bytes(&to.pq_key).map_err(proto)?;
+    let to = &to.identity;
+    let payload = msg.seal(me, to, &pq_key, &label, rng);
     send_fresh(relay, me, seq, |n| {
         Envelope::sealed(me, to, label, n, kind, &payload, rng).map_err(proto)
     })
     .await
 }
 
-fn others(state: &VaultState, me: &Identity) -> Vec<IdentityPublic> {
+fn others<'a>(state: &'a VaultState, me: &Identity) -> Vec<&'a MemberInfo> {
+    let my_pk = me.public().sig_pk;
     state
         .descriptor
-        .member_identities()
-        .into_iter()
-        .filter(|m| m.sig_pk != me.public().sig_pk)
+        .members
+        .iter()
+        .filter(|member| member.identity.sig_pk != my_pk)
         .collect()
 }
 
@@ -148,7 +152,7 @@ async fn send_arrival<R: RngCore + CryptoRng>(
             new,
             me,
             ms.target.label,
-            &to,
+            to,
             Kind::Arrival,
             &msg,
             &mut seq,
@@ -192,14 +196,14 @@ async fn send_notices<R: RngCore + CryptoRng>(
     let mut seq = SeqCounter::default();
     let mut all = true;
     for to in others(state, me) {
-        if moved.is_none() && ms.notified.contains(&to.sig_pk) {
+        if moved.is_none() && ms.notified.contains(&to.identity.sig_pk) {
             continue;
         }
         let sent = send_move_message(
             old,
             me,
             material.label(),
-            &to,
+            to,
             Kind::MoveNotice,
             &msg,
             &mut seq,
@@ -207,7 +211,7 @@ async fn send_notices<R: RngCore + CryptoRng>(
         )
         .await;
         match sent {
-            Ok(()) if moved.is_none() => ms.notified.push(to.sig_pk),
+            Ok(()) if moved.is_none() => ms.notified.push(to.identity.sig_pk),
             Ok(()) => {}
             Err(e) => {
                 all = false;
@@ -350,11 +354,7 @@ async fn read_arrivals(
         if !matches!(env.header.kind, Kind::Arrival | Kind::MoveCancelled) {
             continue;
         }
-        let Ok(msg) = env
-            .open(me, &sender)
-            .map_err(|_| ())
-            .and_then(|b| MoveMessage::from_padded(&b).map_err(|_| ()))
-        else {
+        let Some(msg) = MoveMessage::open(me, &sender, &link.label, &env) else {
             continue;
         };
         match msg {
@@ -410,7 +410,7 @@ async fn cancels_on_old(
         .into_iter()
         .filter(|(_, _, env)| env.header.kind == Kind::MoveCancelled)
         .filter_map(|(_, sender, env)| {
-            let msg = MoveMessage::from_padded(&env.open(me, &sender).ok()?).ok()?;
+            let msg = MoveMessage::open(me, &sender, &material.label(), &env)?;
             matches!(msg, MoveMessage::Cancelled { move_id: id } if &id == move_id)
                 .then_some(sender.sig_pk)
         })
@@ -915,7 +915,7 @@ pub async fn cancel_move<R: RngCore + CryptoRng>(
                 &new,
                 me,
                 ms.target.label,
-                &to,
+                to,
                 Kind::MoveCancelled,
                 &msg,
                 &mut seq,
@@ -935,7 +935,7 @@ pub async fn cancel_move<R: RngCore + CryptoRng>(
                 relay,
                 me,
                 material.label(),
-                &to,
+                to,
                 Kind::MoveCancelled,
                 &msg,
                 &mut seq,
@@ -1015,11 +1015,7 @@ pub async fn move_notice(
         if !matches!(env.header.kind, Kind::MoveNotice | Kind::MoveCancelled) {
             continue;
         }
-        let Ok(msg) = env
-            .open(me, &sender)
-            .map_err(|_| ())
-            .and_then(|b| MoveMessage::from_padded(&b).map_err(|_| ()))
-        else {
+        let Some(msg) = MoveMessage::open(me, &sender, &material.label(), &env) else {
             continue;
         };
         match msg {
