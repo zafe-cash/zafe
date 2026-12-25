@@ -362,7 +362,10 @@ void main() {
       'You asked, and 2 of 3 approved.',
     );
     expect(left(canFollow: true).stripBody, contains('You can remove this'));
-    expect(left(canFollow: false).stripBody, startsWith('Keep your backup.'));
+    expect(
+      left(canFollow: false).stripBody,
+      startsWith('Zafe can\'t move money sent to the old address now'),
+    );
   });
 
   test('a swap of one signer asks if it is only a new phone', () {

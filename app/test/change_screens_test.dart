@@ -691,7 +691,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains(kSomeoneCancels));
     expect(shown, contains('1 of 2 approved.'));
-    expect(shown, isNot(contains('Ask to cancel the change')));
+    expect(shown, contains('Ask to cancel the change'));
   });
 
   testWidgets('Activity keeps one row for a switch this phone made', (

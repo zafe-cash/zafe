@@ -429,7 +429,7 @@ String whoRemoved(ChangeInput input) {
 
 String leftKeyNote(rust.MemberChangeInfo c) => c.lateCoinsCanFollow
     ? 'The others don\'t need your key any more. You can remove this vault.'
-    : 'Keep your backup. Money sent to the old address may need your key.';
+    : 'Zafe can\'t move money sent to the old address now, even with your key. You can remove this vault.';
 
 bool iLeft(rust.MemberChangeInfo c) =>
     c.stage == rust.MemberChangeStage.done &&

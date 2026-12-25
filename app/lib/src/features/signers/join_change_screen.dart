@@ -33,7 +33,6 @@ import '../../providers/vault_reads.dart';
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/members.dart' as rust;
 import '../onboarding/onboarding_art.dart';
-import '../../rust/api/vault.dart' show SpendingPolicy;
 import '../payments/payment_page_model.dart' show daysText;
 import '../payments/payment_widgets.dart';
 import '../policy/policy_words.dart' show shownDelayDays;
@@ -721,11 +720,14 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
   }
 }
 
-final policyOfInviteProvider = Provider.autoDispose<SpendingPolicy?>((ref) {
+final moveWaitProvider = Provider.autoDispose<String?>((ref) {
   final invite = ref.watch(vaultProvider.select((v) => v.invite));
   if (invite == null) return null;
   try {
-    return rust.readJoinInvite(invite: invite.trim()).policy;
+    final policy = rust.readJoinInvite(invite: invite.trim()).policy;
+    return policy == null
+        ? 'in a few minutes'
+        : 'in about ${daysText(shownDelayDays(policy))}';
   } catch (_) {
     return null;
   }
@@ -739,7 +741,7 @@ class JoinedScreen extends ConsumerWidget {
     final colors = context.colors;
     final summary = ref.watch(vaultProvider).summary;
     final name = summary?.name ?? 'the vault';
-    final policy = ref.watch(policyOfInviteProvider);
+    final wait = ref.watch(moveWaitProvider);
     return ZafeScreen(
       title: name,
       showBack: false,
@@ -762,9 +764,7 @@ class JoinedScreen extends ConsumerWidget {
         Text(
           [
             'Your backup is saved. Now the other signers approve.',
-            policy == null
-                ? 'After that the money moves in a few minutes.'
-                : 'After that the money moves in about ${daysText(shownDelayDays(policy))}.',
+            'After that the money moves${wait == null ? '' : ' $wait'}.',
           ].join(' '),
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium.copyWith(

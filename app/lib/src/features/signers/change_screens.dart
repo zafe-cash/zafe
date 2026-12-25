@@ -37,6 +37,7 @@ import '../../providers/vault_provider.dart';
 import '../../rust/api/error.dart';
 import '../../rust/api/members.dart' as rust;
 import '../home/rename_sheet.dart' show showRenameSignerSheet;
+import '../onboarding/onboarding_art.dart' show OnboardingBanner;
 import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
@@ -247,11 +248,6 @@ class LeftCard extends ConsumerWidget {
 
 void removeLeftVault(BuildContext context, WidgetRef ref) {
   final vault = ref.read(vaultProvider);
-  final left = ref
-      .read(memberChangesProvider)
-      .changes
-      .where((c) => c.action == rust.MemberChangeAction.left)
-      .firstOrNull;
   unawaited(
     confirmRemoveVault(
       context,
@@ -259,7 +255,7 @@ void removeLeftVault(BuildContext context, WidgetRef ref) {
       vaultId: vault.activeId!,
       name: vault.summary?.name ?? 'this vault',
       body:
-          'This deletes your key from this phone. ${left?.lateCoinsCanFollow ?? false ? 'The others don\'t need it any more.' : 'Money sent to the old address may need it: keep your backup.'}',
+          'This deletes your key from this phone. The others don\'t need it any more.',
     ),
   );
 }
@@ -1320,9 +1316,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     final buttons = [
       if (vault.canSign)
         for (final b in model.buttons)
-          if ((!quiet || b.act != ChangeAct.notNow) &&
-              (stopping == null || b.act != ChangeAct.callOff))
-            b,
+          if (!quiet || b.act != ChangeAct.notNow) b,
     ];
     return ZafeScreen(
       title: 'Signer change',
@@ -1356,6 +1350,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
             body: kServerBusyBody,
             icon: AppIcons.renew,
           ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (c.stage == rust.MemberChangeStage.done && !iLeft(c)) ...[
+          const OnboardingBanner('create_stones', aspectRatio: 1080 / 280),
           const SizedBox(height: AppSpacing.md),
         ],
         if (c.action != rust.MemberChangeAction.left) ...[
