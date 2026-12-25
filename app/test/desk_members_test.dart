@@ -154,7 +154,7 @@ void main() {
       path: _change,
     );
     expect(find.textContaining('1 of 2 approved'), findsOneWidget);
-    expect(find.text('Ask to cancel the change'), findsNothing);
+    expect(find.text('Ask to cancel the change'), findsOneWidget);
     await press(tester, kAskedToCancel);
     expect(where(router), contains('cancel1'));
   });

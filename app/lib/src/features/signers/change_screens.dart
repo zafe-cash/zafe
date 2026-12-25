@@ -44,7 +44,7 @@ import '../vaults/vault_actions.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desk_rows.dart';
 import '../proposals/tell_sheet.dart';
-import '../../rust/api/vault_ops.dart' show ProposalInfo, ProposalStage;
+import '../../rust/api/vault_ops.dart' show MyVote, ProposalInfo, ProposalStage;
 import '../../core/formatting/chain_day.dart' show kBlockSeconds;
 import '../../core/formatting/zec_amount.dart';
 import '../../core/security/unlock_act.dart';

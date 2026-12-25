@@ -9,9 +9,10 @@ import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import 'desktop_kit.dart';
 
 class DeskWords extends StatelessWidget {
-  const DeskWords(this.words, {super.key});
+  const DeskWords(this.words, {super.key, this.fills = false});
 
   final String words;
+  final bool fills;
 
   @override
   Widget build(BuildContext context) {
@@ -32,10 +33,10 @@ class DeskWords extends StatelessWidget {
                 : room >= 330
                 ? 2
                 : 1;
-            final width = math.min(
-              columns == 4 ? 180.0 : 200 * scale,
-              (box.maxWidth - gap * (columns - 1)) / columns,
-            );
+            final share = (box.maxWidth - gap * (columns - 1)) / columns;
+            final width = fills
+                ? share
+                : math.min(columns == 4 ? 180.0 : 200 * scale, share);
             return Center(
               child: SizedBox(
                 width: width * columns + gap * (columns - 1),

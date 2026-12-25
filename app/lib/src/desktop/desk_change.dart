@@ -93,7 +93,8 @@ extension _DeskChange on _ChangeScreenState {
           (p) =>
               p.payments.isEmpty &&
               !p.isAtTheOldAddress &&
-              p.stage == ProposalStage.open,
+              p.stage == ProposalStage.open &&
+              p.createdAt >= c.createdAt,
         )
         .firstOrNull;
   }
@@ -129,7 +130,8 @@ extension _DeskChange on _ChangeScreenState {
       if (canSign)
         for (final b in model.buttons)
           if (!(quiet && b.act == ChangeAct.notNow) &&
-              !(stopping != null && b.act == ChangeAct.callOff))
+              !(stopping?.myVote == MyVote.approved &&
+                  b.act == ChangeAct.callOff))
             b,
     ];
     final differ = canSign && changeOpen(c)
@@ -155,7 +157,12 @@ extension _DeskChange on _ChangeScreenState {
           art: art.art,
           muted: art.muted,
           alignment: art.alignment,
-          dense: risky || blocked || crowd || differ.isNotEmpty,
+          dense:
+              risky ||
+              blocked ||
+              crowd ||
+              stopping != null ||
+              differ.isNotEmpty,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -215,12 +222,7 @@ extension _DeskChange on _ChangeScreenState {
               ],
               StuckMoney(stuck: c.stuckAtOldAddresses),
               for (final warning in model.warnings) _DeskWarning(warning),
-              if (model.showsStrip && !blocked && differ.isEmpty) ...[
-                if (risky) const SizedBox(height: 10),
-                _strip(input, model),
-              ],
               if (stopping != null) ...[
-                const SizedBox(height: 10),
                 DeskNext(
                   kAskedToCancel,
                   body:
@@ -230,6 +232,11 @@ extension _DeskChange on _ChangeScreenState {
                   lifted: true,
                   onTap: () => openProposal(context, stopping.id),
                 ),
+                const SizedBox(height: 10),
+              ],
+              if (model.showsStrip && !blocked && differ.isEmpty) ...[
+                if (risky) const SizedBox(height: 10),
+                _strip(input, model),
               ],
               if (model.note case final note?) _DeskNote(note),
               if (model.steps.isNotEmpty) ...[
