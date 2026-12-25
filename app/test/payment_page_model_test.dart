@@ -291,7 +291,7 @@ void main() {
 
   test('a payment at the old address: no approval, its cancel stays', () {
     PaymentPageModel page(rust.ProposalInfo p) =>
-        paymentPage(inputOf(p, atOldAddress: true));
+        paymentPage(inputOf(atOld(p)));
     final open = page(pay('a'));
     expect(open.nextTitle, 'Can\'t be approved any more');
     expect(open.buttons, const [PageButton(PageAct.cancel, _quiet)]);
@@ -684,6 +684,50 @@ void main() {
       requestModel(inputOf(pay('x'), all: [pay('x')]), review: null).paidBefore,
       isNull,
     );
+  });
+
+  test('payments from before the signers changed count as paid', () {
+    rust.EarlierPayments known(List<int> heights) => rust.EarlierPayments(
+      isKnown: true,
+      payments: [
+        for (final h in heights)
+          rust.EarlierPayment(
+            address: payee,
+            amountZat: zat(1),
+            minedHeight: h,
+            blockTimeSecs: secs(DateTime(2026, 12, h)).toInt(),
+          ),
+      ],
+    );
+    RequestModel asked(
+      rust.EarlierPayments earlier, [
+      List<rust.ProposalInfo> all = const [],
+    ]) => requestModel(
+      inputOf(pay('a'), all: all, earlier: earlier),
+      review: reviewOk(),
+    );
+    final before = asked(known([3, 5]));
+    expect(before.firstPayment, isFalse);
+    expect(
+      before.paidBefore,
+      'Paid 2 times, last ${dayOf(DateTime(2026, 12, 5))}',
+    );
+    final moved = atOld(pay('o', stage: rust.ProposalStage.sent));
+    expect(
+      asked(known([5]), [moved]).paidBefore,
+      'Paid once, ${dayOf(DateTime(2026, 12, 5))}',
+    );
+    final elsewhere = pay(
+      'e',
+      stage: rust.ProposalStage.sent,
+      payments: [
+        rust.PaymentInfo(address: 't1elsewhere', amountZat: zat(1), memo: ''),
+      ],
+    );
+    const unknown = rust.EarlierPayments(isKnown: false, payments: []);
+    expect(asked(known(const []), [elsewhere]).firstPayment, isTrue);
+    expect(asked(unknown, [elsewhere]).firstPayment, isFalse);
+    expect(asked(unknown, [elsewhere]).paidBefore, isNull);
   });
 
   test('any signer can cancel a waiting payment from the request', () {

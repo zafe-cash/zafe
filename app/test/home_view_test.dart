@@ -29,7 +29,7 @@ Future<void> _home(
   rust.PolicyInfo? policy,
   VaultState? vault,
   DateTime? clockNow,
-  List<rust.UnapprovedSpendInfo> unapproved = const [],
+  List<rust.UnapprovedSpendDetail> unapproved = const [],
 }) async {
   SharedPreferences.setMockInitialValues({});
   await pumpRoute(
@@ -107,9 +107,7 @@ void main() {
     await _home(
       tester,
       items: [pay('a')],
-      unapproved: [
-        rust.UnapprovedSpendInfo(txid: 'f' * 64, minedHeight: tipHeight - 40),
-      ],
+      unapproved: [spent('f' * 64, minedHeight: tipHeight - 40)],
     );
     final shown = shownText(tester);
     expect(

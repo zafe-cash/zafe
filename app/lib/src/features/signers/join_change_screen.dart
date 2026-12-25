@@ -153,6 +153,14 @@ class JoinActions {
       stateDir: await (await ZafePaths.get()).stateDir(id),
       confirmedWords: confirmedWords,
     );
+    unawaited(
+      sayMyName(
+        id,
+        seeds: vault.identity!,
+        invite: vault.invite!.trim(),
+        step: step,
+      ),
+    );
     markSeen(
       _ref,
       id,

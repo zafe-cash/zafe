@@ -113,7 +113,7 @@ class ActivityScreen extends ConsumerWidget {
     final names = ref.watch(signerNamesProvider);
     final progress = [
       for (final p in proposals.items)
-        if (needsMe(p, clock) && !proposals.isOld(p.id))
+        if (needsMe(p, clock) && !p.isAtTheOldAddress)
           ProgressItem(
             key: 'ask:${p.id}',
             title: askWho(p, me: me, names: names),
@@ -126,7 +126,6 @@ class ActivityScreen extends ConsumerWidget {
         proposals.items,
         clock: clock,
         policy: ref.watch(policyProvider).value,
-        atOldAddress: proposals.atOldAddress,
       ),
     ];
     final vaultName =

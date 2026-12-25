@@ -385,21 +385,22 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
   }
 
-  Future<String> _proposeOrWait() async {
-    final proposals = ref.read(proposalsProvider.notifier);
-    final payments = _payments;
+  rust.PaymentQuote? _shownBefore;
+
+  Future<String> _proposeAsShown(
+    List<rust.PaymentInput> payments,
+    rust.PaymentQuote shown,
+  ) async {
     try {
-      return await proposals.proposePayment(payments);
+      return await ref
+          .read(proposalsProvider.notifier)
+          .proposePayment(payments, quote: shown);
     } on ZafeError catch (e) {
-      if (e.kind != ZafeErrorKind.paymentRefused) rethrow;
-      final rust.PaymentQuote now;
-      try {
-        now = await proposals.quote(payments);
-      } catch (_) {
-        throw e;
-      }
-      if (now.cancelFirst == null) rethrow;
+      final hasChanged = e.kind == ZafeErrorKind.quoteChanged;
+      if (!hasChanged && e.blockingPayment == null) rethrow;
       _quoteFor = null;
+      if (isDesktopPlatform) rethrow;
+      if (mounted) setState(() => _shownBefore = hasChanged ? shown : null);
       throw const ActionCancelled();
     }
   }
@@ -415,6 +416,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   Future<void> _proposeOnce() async {
     _refuseOwn();
     final reviewed = _vaultKey;
+    final payments = _payments;
+    final shown = await _quoteOf(payments);
+    if (!mounted) throw const ActionCancelled();
     if (!await confirmUnlock(
       context,
       ref,
@@ -434,7 +438,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
     setState(() => _busy = true);
     try {
-      final id = await _proposeOrWait();
+      final id = await _proposeAsShown(payments, shown);
       if (widget.prefill?.draft case final draft?) {
         unawaited(
           ref
@@ -585,6 +589,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                       known: [
                         for (final k in paidBefore(
                           ref.watch(proposalsProvider).items,
+                          ref.watch(proposalsProvider).earlierPayments,
                         ))
                           if (!_isOwn(k.address) &&
                               !_added.any((a) => a.address == k.address))
@@ -822,6 +827,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       for (final p in payments) '${p.address}|${p.amountZat}|${p.memo}',
     ].join(';');
     if (key != _quoteFor || _quote == null) {
+      if (key != _shownBeforeFor) _shownBefore = null;
+      _shownBeforeFor = key;
       _quoteFor = key;
       final asked = ref.read(proposalsProvider.notifier).quote(payments);
       _quote = asked;
@@ -829,6 +836,8 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
     return _quote!;
   }
+
+  String? _shownBeforeFor;
 
   static const _cancelCheck = Duration(seconds: 10);
   Timer? _cancelSoon;
@@ -900,7 +909,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     rust.ProposalInfo? found;
     final proposals = ref.read(proposalsProvider);
     for (final p in proposals.items) {
-      if (proposals.isOld(p.id)) continue;
+      if (p.isAtTheOldAddress) continue;
       final live =
           p.stage == rust.ProposalStage.open ||
           p.stage == rust.ProposalStage.waiting ||
@@ -959,7 +968,21 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final amount = ZecAmount.fromZatoshi(total).receipt;
     final address = payments.first.address;
     final batch = payments.length > 1;
+    final before = _shownBefore;
     final buttons = <Widget>[
+      if (before != null)
+        FutureBuilder<rust.PaymentQuote>(
+          future: quoting,
+          builder: (context, snap) => !snap.hasData
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.s),
+                  child: AlertCard(
+                    'This payment changed',
+                    body: quoteChanges(before, snap.data!, clock).join(' '),
+                  ),
+                ),
+        ),
       FutureBuilder<rust.PaymentQuote>(
         future: quoting,
         builder: (context, snap) => ActionButton(

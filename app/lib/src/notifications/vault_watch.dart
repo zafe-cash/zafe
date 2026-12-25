@@ -504,6 +504,7 @@ Future<void> _checkJoin(StoredVault v) async {
       stateDir: await (await ZafePaths.get()).stateDir(v.id),
       confirmedWords: confirmed,
     );
+    await sayMyName(v.id, seeds: v.identity!, invite: invite, step: step);
     await tellVault(
       v.id,
       joinFacts(
@@ -591,13 +592,24 @@ Future<void> _checkVault(
         );
       }
     } catch (_) {}
-    List<rust.UnapprovedSpendInfo>? unapproved;
+    List<rust.UnapprovedSpendDetail>? unapproved;
     try {
-      unapproved = await rust.unapprovedSpends(
+      unapproved = await rust.unapprovedSpendDetails(
         source: source,
         lightwalletdUrl: lightwalletdUrl,
       );
     } catch (_) {}
+    int? seatSince;
+    try {
+      if (isJoiner) {
+        seatSince = await rust.seatSinceHeight(
+          source: source,
+          lightwalletdUrl: lightwalletdUrl,
+        );
+      }
+    } catch (e) {
+      debugPrint('seat start read failed: ${describeError(e)}');
+    }
     final log = await rust_log.loadVaultLog(seeds: seeds, material: material);
     if (log.updatedMaterial case final updated?) {
       await ZafeSecureStore.instance.writeMaterial(v.id, updated);
@@ -618,16 +630,6 @@ Future<void> _checkVault(
         ),
       );
       rethrow;
-    }
-    var atOldAddress = const <String>{};
-    try {
-      atOldAddress = await readOldAddressPayments(
-        source,
-        lightwalletdUrl,
-        proposals,
-      );
-    } catch (e) {
-      debugPrint('old address payments failed: ${describeError(e)}');
     }
     rust.PolicyInfo? policy;
     try {
@@ -651,7 +653,6 @@ Future<void> _checkVault(
       v.id,
       actionable: actionableCount(
         proposals,
-        atOldAddress: atOldAddress,
         height: balance?.height,
         policy: policy,
         changes: changes ?? const [],
@@ -668,7 +669,6 @@ Future<void> _checkVault(
       v.id,
       VaultFacts(
         proposals: proposals,
-        atOldAddress: atOldAddress,
         policy: policy,
         changes: changes,
         received: received,
@@ -678,7 +678,7 @@ Future<void> _checkVault(
         names: names,
         vaultName: vaultName,
         hideAmounts: hideAmounts,
-        joinedByChange: isJoiner,
+        seatSince: seatSince,
       ),
     );
     try {

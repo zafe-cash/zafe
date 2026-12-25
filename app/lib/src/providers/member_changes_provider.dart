@@ -23,7 +23,9 @@ class MemberChangesState {
     this.late = const [],
     this.loaded = false,
     this.error,
+    this.joinerNames = const {},
   });
+  final Map<String, String> joinerNames;
   final List<rust.MemberChangeInfo> changes;
   final List<rust.LateCoinsInfo> late;
   final bool loaded;
@@ -77,6 +79,25 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
     unawaited(refresh());
   }
 
+  static Future<Map<String, String>> _namesOf(
+    List<rust.MemberChangeInfo> changes,
+    VaultSource source,
+  ) async {
+    final named = <String, String>{};
+    for (final c in changes) {
+      if (c.joiners.every((j) => j.member == null)) continue;
+      try {
+        final said = await rust.joinerNames(source: source, changeId: c.id);
+        for (final n in said) {
+          named[n.keyHex] = n.name;
+        }
+      } catch (e) {
+        debugPrint('joiner names failed: ${describeError(e)}');
+      }
+    }
+    return named;
+  }
+
   Future<void> refresh() async {
     final vault = ref.read(vaultProvider);
     final source = vault.source;
@@ -101,8 +122,14 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
       } catch (e) {
         debugPrint('late coins failed: ${describeError(e)}');
       }
+      final named = await _namesOf(changes, source);
       if (!isOver()) {
-        state = MemberChangesState(changes: changes, late: late, loaded: true);
+        state = MemberChangesState(
+          changes: changes,
+          late: late,
+          loaded: true,
+          joinerNames: named,
+        );
         recordInView();
       }
     } catch (e) {
@@ -112,6 +139,7 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
         changes: state.changes,
         late: state.late,
         loaded: state.loaded,
+        joinerNames: state.joinerNames,
         error: zafeErrorMessage(e, fallback: 'Couldn\'t reach the server.'),
       );
     } finally {

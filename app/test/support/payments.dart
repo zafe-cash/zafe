@@ -96,14 +96,46 @@ rust.ProposalInfo pay(
   nobodyAskedToCancel: nobodyAsked,
 );
 
+rust.ProposalInfo atOld(rust.ProposalInfo p) => rust.ProposalInfo(
+  id: p.id,
+  author: p.author,
+  isMine: p.isMine,
+  payments: p.payments,
+  totalZat: p.totalZat,
+  stage: p.stage,
+  approvals: p.approvals,
+  rejections: p.rejections,
+  myVote: p.myVote,
+  threshold: p.threshold,
+  rejectionThreshold: p.rejectionThreshold,
+  createdAt: p.createdAt,
+  txid: p.txid,
+  expiryHeight: p.expiryHeight,
+  sendsAtHeight: p.sendsAtHeight,
+  holdsZat: p.holdsZat,
+  steps: p.steps,
+  cancelSigners: p.cancelSigners,
+  spender: p.spender,
+  settledHeight: p.settledHeight,
+  settledTimeSecs: p.settledTimeSecs,
+  sentAnyway: p.sentAnyway,
+  oneMemberCancels: p.oneMemberCancels,
+  canceller: p.canceller,
+  replacedBy: p.replacedBy,
+  competesWith: p.competesWith,
+  approveByHeight: p.approveByHeight,
+  nobodyAskedToCancel: p.nobodyAskedToCancel,
+  isAtTheOldAddress: true,
+);
+
 PaymentPageInput inputOf(
   rust.ProposalInfo p, {
   List<rust.ProposalInfo> all = const [],
   String? cancelFailed,
   bool? replacesOld,
   String? cancelFirst,
-  bool atOldAddress = false,
   ChainClock? clock,
+  rust.EarlierPayments? earlier,
 }) => PaymentPageInput(
   proposal: p,
   me: me,
@@ -114,5 +146,21 @@ PaymentPageInput inputOf(
   cancelFailed: cancelFailed,
   replacesOld: replacesOld,
   cancelFirst: cancelFirst,
-  atOldAddress: atOldAddress,
+  earlier: earlier,
+);
+
+rust.UnapprovedSpendDetail spent(
+  String txid, {
+  int minedHeight = tipHeight - 3,
+  num left = 4.2,
+  int blockTimeSecs = 0,
+  List<rust.SpendPayee> payees = const [],
+  bool hidden = false,
+}) => rust.UnapprovedSpendDetail(
+  txid: txid,
+  minedHeight: minedHeight,
+  leftZat: zat(left),
+  blockTimeSecs: blockTimeSecs,
+  payees: payees,
+  hasHiddenPayees: hidden,
 );

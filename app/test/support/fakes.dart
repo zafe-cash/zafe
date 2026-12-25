@@ -148,10 +148,14 @@ class RecordingProposals extends ProposalsNotifier {
     this.failCancel,
     this.after,
     this.error,
-    this.atOldAddress = const {},
+    this.earlier = const rust.EarlierPayments(isKnown: true, payments: []),
+    this.serverClock,
+    this.contact,
   });
+  final rust.EarlierPayments? earlier;
+  final rust.ChainClockInfo? serverClock;
+  final rust.ContactInfo? contact;
   final Object? error;
-  final Set<String> atOldAddress;
   final List<rust.ProposalInfo> items;
   final List<String> calls;
   final Object? failCancel;
@@ -162,7 +166,9 @@ class RecordingProposals extends ProposalsNotifier {
     items: items,
     loaded: true,
     error: error,
-    atOldAddress: atOldAddress,
+    earlier: earlier,
+    serverClock: serverClock,
+    contact: contact,
   );
 
   @override
@@ -206,12 +212,17 @@ class RecordingProposals extends ProposalsNotifier {
 
   Completer<void>? holdPropose;
   Object? refusePropose;
+  rust.PaymentQuote? quoted;
 
   void show(List<rust.ProposalInfo> now) => state = state.copyWith(items: now);
 
   @override
-  Future<String> proposePayment(List<rust.PaymentInput> payments) async {
+  Future<String> proposePayment(
+    List<rust.PaymentInput> payments, {
+    required rust.PaymentQuote quote,
+  }) async {
     calls.add('propose ${payments.length}');
+    quoted = quote;
     await holdPropose?.future;
     if (refusePropose case final error?) throw error;
     return 'new';
@@ -219,13 +230,14 @@ class RecordingProposals extends ProposalsNotifier {
 }
 
 rust.PaymentQuote quoteOf({
+  int fee = 10000,
   int? sendsAt,
   int? approveBy,
   List<String> competesWith = const [],
   List<String> replaces = const [],
   String? cancelFirst,
 }) => rust.PaymentQuote(
-  feeZat: BigInt.from(10000),
+  feeZat: BigInt.from(fee),
   sendsAtHeight: sendsAt,
   approveByHeight: approveBy,
   countedZat: BigInt.zero,
@@ -318,7 +330,6 @@ List<Override> vaultOverrides({
   bool realAgain = false,
   List<rust.SpendingPolicy?>? created,
   rust.PaymentQuote? again,
-  Set<String> atOldAddress = const {},
 }) => [
   vaultProvider.overrideWith(
     notifier ?? () => FakeVault(vault ?? FakeVaultState(), created: created),
@@ -331,7 +342,6 @@ List<Override> vaultOverrides({
             failCancel: failCancel,
             after: after,
             error: relayError,
-            atOldAddress: atOldAddress,
           )
           ..nextQuote = quote
           ..holdPropose = holdPropose,
@@ -558,10 +568,10 @@ class FakeReceived extends ReceivedNotifier {
 
 class FakeSpends extends UnapprovedSpendsNotifier {
   FakeSpends([this.spends = const []]);
-  final List<rust.UnapprovedSpendInfo> spends;
+  final List<rust.UnapprovedSpendDetail> spends;
 
   @override
-  List<rust.UnapprovedSpendInfo> build() => spends;
+  List<rust.UnapprovedSpendDetail> build() => spends;
 }
 
 class FakeSeen extends SeenCancels {
@@ -593,7 +603,7 @@ class FakeUpdate extends AppUpdateNotifier {
 }
 
 List<Override> homeOverrides({
-  List<rust.UnapprovedSpendInfo> unapproved = const [],
+  List<rust.UnapprovedSpendDetail> unapproved = const [],
 }) => [
   zecPriceProvider.overrideWith(FakePrice.new),
   appUpdateProvider.overrideWith(FakeUpdate.new),
@@ -610,6 +620,12 @@ const offlineError = ZafeError(
   kind: ZafeErrorKind.network,
   message: 'no route',
   endpoint: ZafeEndpoint.none,
+);
+
+const relayDownError = ZafeError(
+  kind: ZafeErrorKind.network,
+  message: 'connection refused',
+  endpoint: ZafeEndpoint.relay,
 );
 
 const nina = '0b92e4a1c3d5e7f9012a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c9d8c';

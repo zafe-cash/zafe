@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/storage/member_names.dart';
+import 'member_changes_provider.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
 
@@ -39,6 +40,9 @@ final memberNamesProvider =
 final signerNamesProvider = Provider<SignerNames>(
   (ref) => SignerNames(
     local: ref.watch(memberNamesProvider),
-    shared: ref.watch(proposalsProvider.select((s) => s.sharedNames)),
+    shared: {
+      ...ref.watch(memberChangesProvider.select((c) => c.joinerNames)),
+      ...ref.watch(proposalsProvider.select((s) => s.sharedNames)),
+    },
   ),
 );

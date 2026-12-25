@@ -19,6 +19,9 @@ String zafeErrorMessage(
 }) {
   if (error is UserFacingError) return error.message;
   if (error is! ZafeError) return fallback;
+  if (error.blockingPayment != null) {
+    return 'Another payment is being cancelled first. Try again once that confirms.';
+  }
   return switch (error.kind) {
     ZafeErrorKind.network =>
       error.endpoint == ZafeEndpoint.none

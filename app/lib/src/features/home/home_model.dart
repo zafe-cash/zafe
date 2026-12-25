@@ -66,14 +66,13 @@ String? heldLine(
   List<rust.ProposalInfo> proposals, {
   required ChainClock? clock,
   required String? me,
-  Set<String> atOldAddress = const {},
 }) {
   if (balance == null || balance.heldZat <= BigInt.zero) return null;
   String zec(BigInt zat) => ZecAmount.fromZatoshi(zat).activity.amountText;
   final lead = 'Only ${zec(balance.spendableZat)} free';
   final holders = [
     for (final p in proposals)
-      if (_holds(p) && !atOldAddress.contains(p.id)) p,
+      if (_holds(p) && !p.isAtTheOldAddress) p,
   ];
   if (clock == null) return lead;
   if (holders.isEmpty) return '$lead${_freeing(proposals, clock)}';
@@ -191,13 +190,12 @@ const kFromOldAddress = 'from the old address';
 List<ProgressItem> inProgress(
   List<rust.ProposalInfo> proposals, {
   required ChainClock? clock,
-  Set<String> atOldAddress = const {},
   rust.PolicyInfo? policy,
 }) {
   final items = <ProgressItem>[];
   for (final p in proposals) {
     if (pastExpiry(p, clock)) continue;
-    final isOld = atOldAddress.contains(p.id);
+    final isOld = p.isAtTheOldAddress;
     if (isOld) {
       if (_oldProgress(p) case final item?) {
         items.add(item);

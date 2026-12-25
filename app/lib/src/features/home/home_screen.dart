@@ -233,12 +233,7 @@ class HomeView extends ConsumerWidget {
         : null;
     final quietChanges = ref.watch(quietChangesProvider);
     final progress = [
-      ...inProgress(
-        proposals.items,
-        clock: clock,
-        policy: policy,
-        atOldAddress: proposals.atOldAddress,
-      ),
+      ...inProgress(proposals.items, clock: clock, policy: policy),
       for (final c in changes.changes)
         if (changeCard(changeInputOf(ref, c)) case final card?
             when !asksNow(card, quietChanges) &&
@@ -364,7 +359,6 @@ class HomeView extends ConsumerWidget {
                               proposals.items,
                               clock: clock,
                               me: vault.myKeyHex,
-                              atOldAddress: proposals.atOldAddress,
                             ),
                             hidden: ref.watch(privacyModeProvider),
                             threshold: summary.threshold,

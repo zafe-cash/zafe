@@ -258,7 +258,6 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final sending = send?.running ?? false;
     final clock = ref.watch(chainClockProvider);
     final names = ref.watch(signerNamesProvider);
-    final isOld = proposals.isOld(p.id);
     PaymentPageInput input({rust.PaymentQuote? quote}) => PaymentPageInput(
       proposal: p,
       me: me,
@@ -270,7 +269,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       cancelFailed: _cancelFailed,
       replacesOld: quote?.replaces.contains(p.id),
       cancelFirst: quote?.cancelFirst,
-      atOldAddress: isOld,
+      earlier: proposals.earlierPayments,
     );
 
     final request =
@@ -279,7 +278,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             p.stage == rust.ProposalStage.open &&
             p.myVote == rust.MyVote.none &&
             !p.isMine &&
-            !isOld &&
+            !p.isAtTheOldAddress &&
             !pastExpiry(p, clock);
     if (request) {
       final review = ref.watch(proposalReviewProvider(p.id));
@@ -404,7 +403,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     final vault = ref.read(vaultProvider);
     final p = ref.read(proposalsProvider).byId(widget.id);
     final alone = p == null || p.oneMemberCancels;
-    final isOld = ref.read(proposalsProvider).isOld(widget.id);
+    final isOld = p?.isAtTheOldAddress ?? false;
     final rest = [
       for (final m in vault.summary!.members)
         if (m != vault.myKeyHex && !isOld)

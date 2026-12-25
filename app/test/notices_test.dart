@@ -11,7 +11,8 @@ import 'package:zafe/src/rust/api/payments.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart';
 
 import 'support/fakes.dart' show change, joiner, nina;
-import 'support/payments.dart' show clockAt, maya, me, ravi, tipHeight, zat;
+import 'support/payments.dart'
+    show atOld, clockAt, maya, me, ravi, spent, tipHeight, zat;
 import 'support/proposals.dart';
 
 const _day = 24 * 3600 ~/ kBlockSeconds;
@@ -28,10 +29,10 @@ VaultFacts _facts({
   List<MemberChangeInfo>? changes,
   List<LateCoinsInfo>? late,
   List<ReceivedInfo>? received,
-  List<UnapprovedSpendInfo>? unapproved,
+  List<UnapprovedSpendDetail>? unapproved,
   bool hide = false,
   bool hasClock = true,
-  bool joined = false,
+  int? seatSince,
 }) => VaultFacts(
   proposals: proposals,
   policy: policy == null
@@ -46,7 +47,7 @@ VaultFacts _facts({
   names: _names,
   vaultName: 'Grants',
   hideAmounts: hide,
-  joinedByChange: joined,
+  seatSince: seatSince,
 );
 
 class _Phone {
@@ -124,15 +125,16 @@ PolicyChangeInfo _policyChange({
   lapsed: lapsed,
 );
 
-ReceivedInfo _receipt(String txid, {bool coinbase = false}) => ReceivedInfo(
-  txid: txid,
-  amountZat: BigInt.from(250000000),
-  minedHeight: 10,
-  blockTimeSecs: 1700000000,
-  confirmations: 3,
-  memo: '',
-  isCoinbase: coinbase,
-);
+ReceivedInfo _receipt(String txid, {bool coinbase = false, int height = 10}) =>
+    ReceivedInfo(
+      txid: txid,
+      amountZat: BigInt.from(250000000),
+      minedHeight: height,
+      blockTimeSecs: 1700000000,
+      confirmations: 3,
+      memo: '',
+      isCoinbase: coinbase,
+    );
 
 LateCoinsInfo _late({bool canSign = true, String? move}) => LateCoinsInfo(
   address: 'uold1',
@@ -594,29 +596,21 @@ void main() {
       expect(phone.check(facts).post, isEmpty);
     });
 
-    test('a newcomer does not read the vault\'s own move as money', () {
+    test('a newcomer hears only of money that came after their seat', () {
       final phone = _ready();
-      expect(
-        phone.check(_facts(received: [_receipt('move')], joined: true)).post,
-        isEmpty,
+      final facts = _facts(
+        received: [
+          _receipt('move', height: tipHeight - 200),
+          _receipt('mine', height: tipHeight - 20),
+        ],
+        seatSince: tipHeight - 100,
       );
-      expect(
-        phone
-            .check(
-              _facts(
-                received: [_receipt('t2'), _receipt('move')],
-                joined: true,
-              ),
-            )
-            .post
-            .single
-            .item,
-        receivedItem('t2'),
-      );
+      expect(phone.check(facts).post.single.item, receivedItem('mine'));
+      expect(phone.check(facts).post, isEmpty);
     });
 
     test('money that left without approval is told even on a first look', () {
-      final spend = UnapprovedSpendInfo(txid: 'ab12', minedHeight: 0);
+      final spend = spent('ab12', minedHeight: 0);
       final phone = _Phone();
       final facts = _facts(unapproved: [spend]);
       expect(phone.check(facts).post.single.item, unapprovedItem('ab12'));
@@ -659,7 +653,7 @@ void main() {
         ),
     _facts(late: [_late()]),
     _facts(received: [_receipt('t1'), _receipt('t2', coinbase: true)]),
-    _facts(unapproved: [UnapprovedSpendInfo(txid: 'ab', minedHeight: 0)]),
+    _facts(unapproved: [spent('ab', minedHeight: 0)]),
     setupFacts(vaultName: 'Grants', hasWords: true),
     computerFacts(vaultName: 'Grants', unknown: const ['aa']),
   ];
@@ -768,9 +762,7 @@ void main() {
 
   test('an old payment nobody can approve any more asks for nothing', () {
     final phone = _ready()..check(_facts(proposals: [_pay()]));
-    final plan = phone.check(
-      VaultFacts(proposals: [_pay()], atOldAddress: const {'p1'}, me: me),
-    );
+    final plan = phone.check(VaultFacts(proposals: [atOld(_pay())], me: me));
     expect(plan.post, isEmpty);
     expect(plan.remove, {'p1'});
   });

@@ -58,7 +58,7 @@ class DeskHome extends ConsumerWidget {
     final recent = mergeActivity([
       for (final p in proposals.items)
         if (canSign
-            ? proposals.isOld(p.id) || !needsMyAction(p, height: height)
+            ? p.isAtTheOldAddress || !needsMyAction(p, height: height)
             : !linkedWaiting(p, height: height))
           p,
     ], received.items).take(5).toList();
@@ -675,7 +675,7 @@ class _DeskNeedsYouState extends ConsumerState<DeskNeedsYou> {
           onAction: () => context.go('/activity'),
         ),
       for (final p in proposals.items)
-        if (!proposals.isOld(p.id) &&
+        if (!p.isAtTheOldAddress &&
             needsMyAction(p, height: height) &&
             !declines.pending.contains(p.id))
           _paymentAsk(p, me, names, hide, expiry(p), serverDown),

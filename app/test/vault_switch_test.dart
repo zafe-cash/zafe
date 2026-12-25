@@ -32,7 +32,9 @@ import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/link.dart' as link_api;
+import 'package:zafe/src/providers/member_names_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as members_api;
+import 'package:zafe/src/rust/api/names.dart' as rust_names;
 import 'package:zafe/src/rust/api/payments.dart' as rust;
 import 'package:zafe/src/rust/api/relay_move.dart' as move_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
@@ -50,6 +52,11 @@ class _Api extends FakeApi {
   final watched = <int>[];
   List<String> backedUp = [me];
   Uint8List? moved;
+  var failedAttests = 0;
+  final spoken = <String>[];
+  rust.HeightCheck check = rust.HeightCheck.fits;
+  List<members_api.JoinerInfo> joiners = const [];
+  bool relayDown = false;
 
   void reset() {
     held.clear();
@@ -59,6 +66,11 @@ class _Api extends FakeApi {
     watched.clear();
     backedUp = [me];
     moved = null;
+    failedAttests = 0;
+    spoken.clear();
+    check = rust.HeightCheck.fits;
+    joiners = const [];
+    relayDown = false;
   }
 
   final kept = <String, String>{};
@@ -89,7 +101,11 @@ class _Api extends FakeApi {
   @override
   rust.VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
       rust.VaultSummary(
-        vaultId: material.first == 2 ? 'next' : vaultId,
+        vaultId: switch (material.first) {
+          2 => 'next',
+          3 => 'third',
+          _ => vaultId,
+        },
         name: 'Grants',
         network: 'main',
         threshold: 2,
@@ -118,6 +134,10 @@ class _Api extends FakeApi {
     required List<int> material,
   }) async {
     attested.add(material.first);
+    if (failedAttests > 0) {
+      failedAttests--;
+      throw offlineError;
+    }
     backedUp = [me];
   }
 
@@ -125,7 +145,52 @@ class _Api extends FakeApi {
   Future<List<rust.ProposalInfo>> crateApiVaultOpsListProposals({
     required rust.VaultSource source,
     required String lightwalletdUrl,
-  }) => _of(source.bytes, (n) => [pay('p$n', stage: rust.ProposalStage.sent)]);
+  }) => _of(source.bytes, (n) {
+    if (relayDown) throw relayDownError;
+    return [pay('p$n', stage: rust.ProposalStage.sent)];
+  });
+
+  @override
+  Future<rust.ChainClockInfo> crateApiVaultOpsChainClock({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(
+    source.bytes,
+    (n) => rust.ChainClockInfo(
+      check: check,
+      serverHeight: tipHeight + n,
+      height: tipHeight,
+      waitsFromHeight: tipHeight,
+    ),
+  );
+
+  @override
+  Future<rust.EarlierPayments> crateApiVaultOpsPaymentsBeforeMemberChanges({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _of(
+    source.bytes,
+    (n) => rust.EarlierPayments(
+      isKnown: true,
+      payments: [
+        rust.EarlierPayment(
+          address: 'earlier$n',
+          amountZat: zat(1),
+          minedHeight: 10,
+          blockTimeSecs: 0,
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<List<rust_names.SignerName>> crateApiMembersJoinerNames({
+    required rust.VaultSource source,
+    required String changeId,
+  }) => _of(
+    source.bytes,
+    (_) => const [rust_names.SignerName(keyHex: nina, name: 'Nina')],
+  );
 
   @override
   Future<String> crateApiVaultOpsVaultAddress({
@@ -136,7 +201,7 @@ class _Api extends FakeApi {
   Future<List<members_api.MemberChangeInfo>> crateApiMembersMemberChanges({
     required rust.VaultSource source,
     required String lightwalletdUrl,
-  }) => _of(source.bytes, (n) => [change('c$n')]);
+  }) => _of(source.bytes, (n) => [change('c$n', joiners: joiners)]);
 
   @override
   Future<List<members_api.LateCoinsInfo>> crateApiMembersLateCoins({
@@ -188,13 +253,11 @@ class _Api extends FakeApi {
   );
 
   @override
-  Future<List<rust.UnapprovedSpendInfo>> crateApiVaultOpsUnapprovedSpends({
+  Future<List<rust.UnapprovedSpendDetail>>
+  crateApiVaultOpsUnapprovedSpendDetails({
     required rust.VaultSource source,
     required String lightwalletdUrl,
-  }) => _of(
-    source.bytes,
-    (n) => [rust.UnapprovedSpendInfo(txid: 's$n', minedHeight: tipHeight)],
-  );
+  }) => _of(source.bytes, (n) => [spent('s$n', minedHeight: tipHeight)]);
 
   @override
   Future<rust.PolicyInfo> crateApiVaultOpsVaultPolicy({
@@ -377,6 +440,13 @@ void main() {
     expect(shown(c), wanted);
   }
 
+  Future<void> settled(bool Function() isDone) async {
+    for (var i = 0; i < 200 && !isDone(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await pumpEventQueue(times: 50);
+  }
+
   Future<ProviderContainer> open({List<Override> overrides = const []}) async {
     final store = ZafeSecureStore.instance;
     await store.add(id: vaultId, identity: Uint8List(32), invite: 'zafe');
@@ -509,6 +579,57 @@ void main() {
     await c.read(proposalsProvider.notifier).refreshFresh();
     await until(c, about(2));
     expect(api.attested, [1, 2]);
+  });
+
+  test(
+    'a backup the vault didn\'t hear of is told at the next refresh',
+    () async {
+      final c = await open();
+      api
+        ..backedUp = const []
+        ..failedAttests = 1;
+      await VaultSummaries.write(vaultId, backedUp: true);
+      await c.read(vaultProvider.notifier).replaceMaterial(vaultId, [3]);
+      await c.read(proposalsProvider.notifier).refreshFresh();
+      await until(c, about(3));
+      expect(api.attested, [3]);
+      await c.read(proposalsProvider.notifier).refresh();
+      await until(c, about(3));
+      expect(api.attested, [3, 3]);
+    },
+  );
+
+  test(
+    'what was paid before and a newcomer\'s name follow the vault',
+    () async {
+      api.joiners = [joiner()];
+      final c = await open();
+      ProposalsState state() => c.read(proposalsProvider);
+      expect(state().earlier!.payments.single.address, 'earlier1');
+      expect(c.read(signerNamesProvider).shared[nina], 'Nina');
+      expect(c.read(signerNamesProvider).isClaim(nina), isTrue);
+      final gate = api.held[2] = Completer();
+      unawaited(follow(c));
+      await until(c, nothing);
+      expect(state().earlier, isNull);
+      expect(state().earlierPayments!.isKnown, isFalse);
+      expect(state().serverClock, isNull);
+      api.held.clear();
+      gate.complete();
+      await until(c, about(2));
+      await pumpEventQueue(times: 50);
+      expect(state().earlier!.payments.single.address, 'earlier2');
+      expect(state().serverClock!.serverHeight, tipHeight + 2);
+    },
+  );
+
+  test('a clock that can\'t be read is forgotten, not kept', () async {
+    api.check = rust.HeightCheck.ahead;
+    final c = await open();
+    expect(c.read(proposalsProvider).serverClock!.check, api.check);
+    api.offline.add(1);
+    await c.read(proposalsProvider.notifier).refresh();
+    expect(c.read(proposalsProvider).serverClock, isNull);
   });
 
   test('a new key without a backup asks for one by itself', () async {

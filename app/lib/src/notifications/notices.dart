@@ -82,8 +82,7 @@ class VaultFacts {
     SignerNames? names,
     this.vaultName = '',
     this.hideAmounts = false,
-    this.joinedByChange = false,
-    this.atOldAddress = const {},
+    this.seatSince,
     this.others = const {},
   }) : names = names ?? SignerNames.none;
 
@@ -92,14 +91,13 @@ class VaultFacts {
   final List<rust_members.MemberChangeInfo>? changes;
   final List<rust_members.LateCoinsInfo>? late;
   final List<rust.ReceivedInfo>? received;
-  final List<rust.UnapprovedSpendInfo>? unapproved;
+  final List<rust.UnapprovedSpendDetail>? unapproved;
   final ChainClock? clock;
   final String? me;
   final SignerNames names;
   final String vaultName;
   final bool hideAmounts;
-  final bool joinedByChange;
-  final Set<String> atOldAddress;
+  final int? seatSince;
 
   final Map<NoticeKind, List<ItemNow>> others;
 
@@ -124,7 +122,10 @@ class ItemNow {
     this.isPast = false,
     this.quietAfter = const {},
     this.quietWithin,
+    this.isBeforeMe,
   });
+
+  final bool? isBeforeMe;
 
   final String item;
 
@@ -222,9 +223,6 @@ NoticePlan planNotices(
     for (final e in old.items.entries)
       if (!read.contains(NoticeKind.of(e.key))) e.key: e.value,
   };
-  final knowsMoney = old.items.keys.any(
-    (item) => NoticeKind.of(item) == NoticeKind.received,
-  );
   for (final it in itemsNow(facts)) {
     final kind = NoticeKind.of(it.item);
     final told = old.items[it.item] ?? const <String, int>{};
@@ -233,11 +231,7 @@ NoticePlan planNotices(
       if (told.isNotEmpty) remove.add(it.item);
     } else if (it.steps.any((step) => !told.containsKey(step))) {
       final isHistory =
-          it.isPast &&
-          (!old.kinds.contains(kind.name) ||
-              (kind == NoticeKind.received &&
-                  facts.joinedByChange &&
-                  !knowsMoney));
+          it.isPast && (it.isBeforeMe ?? !old.kinds.contains(kind.name));
       if (!isHistory) {
         (it.isQuiet(told, secs) ? replace : post).add(notice);
       }
@@ -294,7 +288,7 @@ bool _isOldNews(Map<String, int> told, List<String> steps) {
 }
 
 List<ItemNow> itemsNow(VaultFacts f) => [
-  for (final s in f.unapproved ?? const <rust.UnapprovedSpendInfo>[])
+  for (final s in f.unapproved ?? const <rust.UnapprovedSpendDetail>[])
     _unapproved(f, s),
   for (final p in f.proposals ?? const <rust.ProposalInfo>[]) _payment(f, p),
   for (final c in f.policy?.changes ?? const <rust.PolicyChangeInfo>[])
@@ -335,7 +329,7 @@ Notice _notice(
   full: NoticeText('${f.vaultName}: $title', body),
 );
 
-ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendInfo s) {
+ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendDetail s) {
   final item = unapprovedItem(s.txid);
   return ItemNow(
     item,
@@ -362,6 +356,9 @@ ItemNow _received(VaultFacts f, rust.ReceivedInfo r) {
     item,
     const ['received'],
     isPast: true,
+    isBeforeMe: f.seatSince == null || r.minedHeight == 0
+        ? null
+        : r.minedHeight < f.seatSince!,
     notice: _notice(
       f,
       item,
@@ -413,7 +410,7 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
       if (passed(p.expiryHeight) || passed(p.approveByHeight)) {
         return quiet('late');
       }
-      if (f.atOldAddress.contains(p.id)) return quiet('old');
+      if (p.isAtTheOldAddress) return quiet('old');
       final out = _dayAhead(clock, p.sendsAtHeight);
       final by = _lastCall(clock, p.approveByHeight);
       return ItemNow(

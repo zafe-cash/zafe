@@ -170,7 +170,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         proposals.items
             .where(
               (p) =>
-                  !proposals.isOld(p.id) &&
+                  !p.isAtTheOldAddress &&
                   needsMyAction(p, height: height) &&
                   !declines.pending.contains(p.id),
             )
@@ -276,7 +276,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
           );
         }(),
       for (final p in proposals.items)
-        if (!proposals.isOld(p.id) &&
+        if (!p.isAtTheOldAddress &&
             needsMyAction(p, height: height) &&
             !declines.pending.contains(p.id))
           RequestCard(

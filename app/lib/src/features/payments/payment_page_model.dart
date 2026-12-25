@@ -150,9 +150,11 @@ class PaymentPageInput {
     this.cancelFailed,
     this.replacesOld,
     this.cancelFirst,
-    this.atOldAddress = false,
     this.hideAmounts = false,
+    this.earlier,
   });
+
+  final rust.EarlierPayments? earlier;
 
   final rust.ProposalInfo proposal;
   final String? me;
@@ -163,7 +165,6 @@ class PaymentPageInput {
   final String? cancelFailed;
   final bool? replacesOld;
   final String? cancelFirst;
-  final bool atOldAddress;
   final bool hideAmounts;
 
   String amount(BigInt zat) =>
@@ -315,7 +316,9 @@ bool pastExpiry(rust.ProposalInfo p, ChainClock? clock) =>
     clock.height >= p.expiryHeight;
 
 PaymentPageModel paymentPage(PaymentPageInput input) {
-  final own = input.atOldAddress && !pastExpiry(input.proposal, input.clock)
+  final own =
+      input.proposal.isAtTheOldAddress &&
+          !pastExpiry(input.proposal, input.clock)
       ? _atOldAddress(input)
       : _pageOf(input);
   final first = input.cancelFirst;
@@ -508,7 +511,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
     case rust.ProposalStage.cancelling:
       final failed = input.cancelFailed;
       if (p.cancelSigners.length < p.threshold) {
-        final rest = input.atOldAddress
+        final rest = p.isAtTheOldAddress
             ? const <String>[]
             : input.others(
                 input.members.where((m) => !p.cancelSigners.contains(m)),
@@ -772,8 +775,18 @@ class RequestModel {
   bool get canApprove => kind == RequestKind.fine;
 }
 
-bool firstPaymentTo(String address, List<rust.ProposalInfo> all) {
-  var sentAny = false;
+bool _countsAsEarlier(rust.ProposalInfo p, rust.EarlierPayments? earlier) =>
+    p.isAtTheOldAddress && (earlier?.isKnown ?? false);
+
+bool firstPaymentTo(
+  String address,
+  List<rust.ProposalInfo> all, [
+  rust.EarlierPayments? earlier,
+]) {
+  if (earlier != null && !earlier.isKnown) return false;
+  final before = earlier?.payments ?? const <rust.EarlierPayment>[];
+  if (before.any((x) => x.address == address)) return false;
+  var sentAny = before.isNotEmpty;
   for (final p in all) {
     if (p.stage != rust.ProposalStage.sent) continue;
     sentAny = true;
@@ -803,11 +816,17 @@ class PaidBefore {
   }
 }
 
-List<PaidBefore> paidBefore(List<rust.ProposalInfo> all) {
+List<PaidBefore> paidBefore(
+  List<rust.ProposalInfo> all, [
+  rust.EarlierPayments? earlier,
+]) {
   final found = <String, PaidBefore>{};
   final sent = [
     for (final p in all)
-      if (p.stage == rust.ProposalStage.sent && !p.sentAnyway) p,
+      if (p.stage == rust.ProposalStage.sent &&
+          !p.sentAnyway &&
+          !_countsAsEarlier(p, earlier))
+        p,
   ];
   BigInt at(rust.ProposalInfo p) => p.settledTimeSecs ?? p.createdAt;
   sent.sort((a, b) => at(b).compareTo(at(a)));
@@ -825,17 +844,60 @@ List<PaidBefore> paidBefore(List<rust.ProposalInfo> all) {
       );
     }
   }
+  final before = [...?earlier?.payments]
+    ..sort((a, b) => b.minedHeight.compareTo(a.minedHeight));
+  for (final x in before) {
+    final known = found[x.address];
+    found[x.address] = PaidBefore(
+      address: x.address,
+      times: (known?.times ?? 0) + 1,
+      last:
+          known?.last ??
+          (x.blockTimeSecs > 0 ? BigInt.from(x.blockTimeSecs) : null),
+      memo: known?.memo ?? '',
+    );
+  }
   return found.values.toList();
 }
 
 String? _paidBeforeLine(PaymentPageInput input) {
   final payments = input.proposal.payments;
   if (payments.length != 1) return null;
-  for (final known in paidBefore(input.all)) {
+  for (final known in paidBefore(input.all, input.earlier)) {
     if (known.address == payments.single.address) return known.line;
   }
   return null;
 }
+
+List<String> quoteChanges(
+  rust.PaymentQuote before,
+  rust.PaymentQuote now,
+  ChainClock? clock,
+) {
+  final (was, at) = (before.sendsAtHeight, now.sendsAtHeight);
+  String day(int height) => clock?.day(height) ?? '';
+  final replaced = {...before.replaces};
+  final changes = [
+    if (now.feeZat != before.feeZat)
+      'The network fee is ${feeText(now.feeZat)} now, not ${feeText(before.feeZat)}.',
+    if (was == null && at != null)
+      clock == null
+          ? 'It waits before it goes out now.'
+          : 'It waits until ${day(at)} now.',
+    if (was != null && at == null)
+      'It doesn\'t wait any more: it goes out once approved.',
+    if (was != null && at != null && day(was) != day(at))
+      'It waits until ${day(at)} now, not ${day(was)}.',
+    if (!replaced.containsAll(now.replaces))
+      'It replaces another payment now.'
+    else if (replaced.length > now.replaces.length)
+      'The payment it replaced can still go out.',
+  ];
+  return changes.isEmpty ? const ['Look at it once more.'] : changes;
+}
+
+String feeText(BigInt zat) =>
+    '${ZecAmount.fromZatoshi(zat).fee.amountText} $kZcashDefaultCurrencyTicker';
 
 String policyLine(SpendingPolicy policy) =>
     'Over ${zecText(policy.limitZat)} in ${daysText(policy.periodDays)}.';
@@ -860,7 +922,7 @@ RequestModel requestModel(
       : 'Waits until $day';
   final waitLine = waits && policy != null ? policyLine(policy) : null;
   final first = p.payments.any(
-    (payment) => firstPaymentTo(payment.address, input.all),
+    (payment) => firstPaymentTo(payment.address, input.all, input.earlier),
   );
   final undecided = input.others([
     for (final m in input.members)

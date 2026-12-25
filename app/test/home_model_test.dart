@@ -63,26 +63,19 @@ void main() {
       approvals: [maya, me],
       stage: rust.ProposalStage.approved,
     );
-    final old = {'a', 'b', 'c'};
-    final items = inProgress(
-      [open, waits, ready],
-      clock: clockAt(),
-      atOldAddress: old,
-    );
+    final items = inProgress([
+      atOld(open),
+      atOld(waits),
+      atOld(ready),
+    ], clock: clockAt());
     expect(items.map((i) => i.proposalId), ['a', 'b', 'c']);
     for (final item in items) {
       expect(item.detail, contains(kFromOldAddress));
     }
     expect(actionableCount([open, ready]), 2);
-    expect(actionableCount([open, ready], atOldAddress: old), 0);
+    expect(actionableCount([atOld(open), atOld(ready)]), 0);
     expect(
-      heldLine(
-        _balance(),
-        [waits],
-        clock: clockAt(),
-        me: me,
-        atOldAddress: old,
-      ),
+      heldLine(_balance(), [atOld(waits)], clock: clockAt(), me: me),
       isNot(contains('until')),
     );
   });

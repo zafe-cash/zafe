@@ -204,7 +204,7 @@ class FakeEndpoints extends EndpointsNotifier {
 
 class FakeSpends extends UnapprovedSpendsNotifier {
   @override
-  List<rust.UnapprovedSpendInfo> build() => const [];
+  List<rust.UnapprovedSpendDetail> build() => const [];
 }
 
 class FakeApi implements RustLibApi {

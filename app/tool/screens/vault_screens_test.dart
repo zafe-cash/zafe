@@ -123,7 +123,7 @@ class _Case {
   final bool seatFails;
   final rust.PaymentQuote? again;
   final bool quiet;
-  final List<rust.UnapprovedSpendInfo> unapproved;
+  final List<rust.UnapprovedSpendDetail> unapproved;
   final FakeVault Function()? vault;
   final bool keyboard;
   final List<PastChange> past;
@@ -1590,16 +1590,12 @@ List<_Case> _cases() => [
     'home-unapproved',
     '/home',
     items: [_sent1],
-    unapproved: [
-      rust.UnapprovedSpendInfo(txid: _txid, minedHeight: tipHeight - 3),
-    ],
+    unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
   ),
   _Case(
     'unapproved',
     '/unapproved',
-    unapproved: [
-      rust.UnapprovedSpendInfo(txid: _txid, minedHeight: tipHeight - 3),
-    ],
+    unapproved: [spent(_txid, minedHeight: tipHeight - 3)],
   ),
   const _Case('home-empty', '/home', total: 0),
   _Case(
@@ -1770,7 +1766,10 @@ void main() {
         final overrides = <Override>[
           ...vaultOverrides(
             notifier: c.vault,
-            items: c.items,
+            items: [
+              for (final p in c.items)
+                c.atOldAddress.contains(p.id) ? atOld(p) : p,
+            ],
             calls: [],
             changes: false,
             vault: c.joining
@@ -1789,7 +1788,6 @@ void main() {
             policy: c.policy ?? _pol(),
             quote: c.quote,
             failCancel: c.failCancel,
-            atOldAddress: c.atOldAddress,
             again: c.again,
             clockNow: c.clockNow,
           ),
