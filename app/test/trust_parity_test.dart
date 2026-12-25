@@ -152,12 +152,17 @@ void main() {
         final phone = await _look(tester, path, trust, onComputer: false);
         final computer = await _look(tester, path, trust, onComputer: true);
         expect('$computer', '$phone', reason: '$name at $path');
+        final pausedFirst = path == '/status' && _isPaused(trust);
+        expect(
+          computer.hides,
+          trust.hides && !pausedFirst,
+          reason: '$name at $path',
+        );
         if (path == '/home') {
           expect(phone.canPay, !_isPaused(trust), reason: name);
         }
         if (_asks.contains(path)) {
           expect(phone.canApprove, !_isPaused(trust), reason: '$name $path');
-          expect(phone.hides, trust.hides, reason: '$name $path');
           expect(
             phone.paused || phone.cantCheck,
             _isPaused(trust),
