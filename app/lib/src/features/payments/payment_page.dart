@@ -30,6 +30,7 @@ import '../proposals/past_words.dart';
 import '../proposals/proposal_parts.dart';
 import '../proposals/proposal_status.dart';
 import '../proposals/proposal_timeline.dart';
+import 'cancel_words.dart' show kServerSaid;
 import 'payment_page_model.dart';
 import 'payment_widgets.dart';
 
@@ -73,6 +74,12 @@ List<(String, String)> requestFacts(
   ),
 ];
 
+(String, String)? serverSaidFact(PaymentPageInput input) =>
+    switch (input.cancelFailed?.serverSaid) {
+      null => null,
+      final said => (kServerSaid, said),
+    };
+
 (String, String) _feeFact(BigInt fee, bool hide) => (
   'Network fee',
   amountWithTicker(ZecAmount.fromZatoshi(fee).fee.amountText, hide: hide),
@@ -112,6 +119,7 @@ List<(String, String)> paymentFacts(
       final clock?,
     ) when !clock.reached(held.untilHeight))
       (kHeldWithIt, heldUntil(held, clock, hide: hide)),
+    ?serverSaidFact(input),
     if (countedStill(input) case final counted?)
       (
         'Counts to the limit',
@@ -194,6 +202,7 @@ class PaymentPageBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (model.buttons.any((b) => b.approves)) const HiddenActivityCard(),
         if (alert != null && model.alert!.isFirst) ...[
           alert,
           const SizedBox(height: AppSpacing.s),
@@ -315,6 +324,24 @@ class WaitPill extends StatelessWidget {
   }
 }
 
+class HiddenActivityCard extends ConsumerWidget {
+  const HiddenActivityCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(hiddenActivityProvider)) {
+        null => const SizedBox.shrink(),
+        final hidden => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: AlertCard(
+            kMayHide,
+            body: hidden,
+            onTap: () => context.push('/status'),
+          ),
+        ),
+      };
+}
+
 class PaymentRequestBody extends ConsumerStatefulWidget {
   const PaymentRequestBody({
     super.key,
@@ -353,9 +380,14 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const HiddenActivityCard(),
         switch (model.kind) {
           RequestKind.fine || RequestKind.checking => const SizedBox.shrink(),
-          RequestKind.dontApprove => AlertCard(model.pill!, body: model.line),
+          RequestKind.dontApprove => AlertCard(
+            model.pill!,
+            body: model.line,
+            urgent: true,
+          ),
           RequestKind.cantCheck when model.opensStatus => AlertCard(
             model.pill!,
             body: model.line,
@@ -464,14 +496,6 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
           ),
         ],
         const SizedBox(height: AppSpacing.md),
-        if (ref.watch(hiddenActivityProvider) case final hidden?) ...[
-          AlertCard(
-            kMayHide,
-            body: hidden,
-            onTap: () => context.push('/status'),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
         if (model.waitPill case final pill?) ...[
           WaitPill(pill),
           if (model.waitLine case final text?) ...[
@@ -530,6 +554,13 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       ProposalTimeline(steps: historySteps(input)),
+                      if (serverSaidFact(input) case (
+                        final label,
+                        final said,
+                      )) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        DetailRow(label: label, value: said),
+                      ],
                       if (checked != null) ...[
                         const SizedBox(height: AppSpacing.md),
                         MobileSurfaceCard(

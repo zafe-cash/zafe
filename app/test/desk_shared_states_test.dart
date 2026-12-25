@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:go_router/go_router.dart';
+import 'package:zafe/src/desktop/desktop_kit.dart' show GroupedAddress;
 import 'package:zafe/src/features/home/home_model.dart' show kReceiveFirst;
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/features/signers/safety_words.dart';
@@ -44,7 +46,11 @@ void main() {
       overrides: signersWith(left: [spent('x')]),
       path: '/receive',
     );
-    await tester.tap(find.text('Don\'t receive here'));
+    expect(find.text('Don\'t receive here'), findsOneWidget);
+    expect(find.byType(PrettyQrView), findsNothing);
+    expect(find.textContaining('Copy'), findsNothing);
+    expect(find.byType(GroupedAddress), findsNothing);
+    await tester.tap(find.text('See what to do'));
     await settleDesk(tester);
     expect(_where(router), '/unapproved');
     expect(find.text('Call Maya and Ravi'), findsOneWidget);

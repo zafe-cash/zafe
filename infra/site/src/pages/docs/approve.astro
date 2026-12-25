@@ -7,7 +7,7 @@ import Shot from '../../components/Shot.astro';
   <h2>Steps</h2>
   <ol class="doc-steps">
     <li>Open the request from <strong>Needs you</strong> on Home, or from the notification.</li>
-    <li>Read the amount, the recipient and the message. Tap the address to see all of it. “First payment to this address” means the vault hasn’t paid it before: check the address on a call with whoever asked. In a payment to several people, each new one is marked “First payment”. Otherwise the page says how often and when it last did.</li>
+    <li>Read the amount, the recipient and the message. Tap the address to see all of it. “First payment to this address” means the vault hasn’t paid it before: ask whoever asked for the payment if the payee confirmed it on a call. In a payment to several people, each new one is marked “First payment”. Otherwise the page says how often and when it last did.</li>
     <li>If a warning says the address looks like another one, stop. See <a href="#lookalikes">Addresses that look alike</a>.</li>
     <li>Wait for <strong>Checked on this phone</strong>. You can’t approve until the check is done.</li>
     <li>Tap <strong>Approve</strong> and unlock. The button says <strong>Approve and send</strong> when yours is the last approval needed, and the payment goes out right away. If it says <strong>See the rest</strong>, a payee, part of the address, part of the message or a warning is still below: tap it or scroll, then approve.</li>
@@ -28,7 +28,7 @@ import Shot from '../../components/Shot.astro';
   <p>
     Tap <strong>Decline</strong>. The payment closes once so many signers have declined that it can’t
     reach the rule: 2 in a 2 of 3 vault. Until then the others can still approve it, and you can change
-    your mind with <strong>Approve instead</strong>. Declining is only your vote. If the payment waits,
+    your mind with <strong>Approve instead</strong>. Declining won’t stop a payment that waits:
     <strong>Cancel for everyone</strong> on the same page stops it for everyone once the network confirms.
   </p>
 

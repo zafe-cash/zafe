@@ -26,6 +26,7 @@ cargo test --workspace
 scripts/vault-e2e.sh
 scripts/bridge-e2e.sh                   # the app's bridge calls, two members (offset 30600, same `ths`)
 scripts/members-e2e.sh                  # replace a member with a policy set, late coin, restore (offset 30700)
+# The e2e scripts read ZAFE_REGTEST_NAME, ZAFE_REGTEST_PORT_OFFSET and ZAFE_E2E_RELAY_PORT: set all three to run two at once
 
 cargo test -p zafe-core --test tls -- --include-ignored   # TLS clients + live testnet lightwalletd
 

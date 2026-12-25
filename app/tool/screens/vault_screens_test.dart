@@ -84,12 +84,12 @@ class _Policy implements PolicyActions {
 
 const _notTaken = rust.CancelResult(
   missingSignatures: 0,
-  refused: 'no Zcash server has taken it yet',
+  problem: rust.CancelProblem.noAnswer,
 );
 const _refusedByServer = rust.CancelResult(
   missingSignatures: 0,
-  refused: 'the network refused the transaction: bad-txns-inputs-spent',
-  networkSaid: 'bad-txns-inputs-spent',
+  problem: rust.CancelProblem.refused,
+  networkSaid: 'transaction dropped because the queue is full',
 );
 final _asides = [
   rust.SetAsideInfo(
@@ -1443,7 +1443,7 @@ List<_Case> _cases() => [
     over: [maya],
     total: 0,
   ),
-  const _Case('home-just-became-signer', '/home', joined: true, total: 0),
+  const _Case('home-just-became-signer', '/home', joined: true),
   _Case(
     'change-in-the-way',
     '/signers/change/c1',

@@ -58,10 +58,29 @@ class HomeNotice {
   final String proposalId;
 }
 
-String? heldLine(rust.Balance? balance) =>
-    balance == null || balance.heldZat <= BigInt.zero
-    ? null
-    : '${ZecAmount.fromZatoshi(balance.spendableZat).activity.amountText} to spend now. Payments hold ${ZecAmount.fromZatoshi(balance.heldZat).activity.amountText}.';
+String? heldLine(rust.Balance? balance, List<rust.ProposalInfo> payments) {
+  if (balance == null || balance.heldZat <= BigInt.zero) return null;
+  String amount(BigInt zat) => ZecAmount.fromZatoshi(zat).activity.amountText;
+  final holding = [
+    for (final p in payments)
+      if (_canHold(p.stage) && p.holdsZat > BigInt.zero) p,
+  ];
+  final only = holding.length == 1 && holding.single.holdsZat == balance.heldZat
+      ? holding.single
+      : null;
+  final by = only == null || only.payments.isEmpty
+      ? 'Payments tie up'
+      : 'The ${zecText(only.totalZat)} payment ties up';
+  return '${amount(balance.spendableZat)} to spend now. $by ${amount(balance.heldZat)}. What\'s left over comes back.';
+}
+
+bool _canHold(rust.ProposalStage stage) => switch (stage) {
+  rust.ProposalStage.open ||
+  rust.ProposalStage.waiting ||
+  rust.ProposalStage.approved ||
+  rust.ProposalStage.cancelling => true,
+  _ => false,
+};
 
 String payeeLine(rust.ProposalInfo p) {
   if (p.payments.isEmpty) return 'Back to the vault';
@@ -420,7 +439,42 @@ const kUpdateZafeBody =
 String get backUpBody =>
     'It holds money, and your key lives only on $thisDevice';
 
-String offlineBody(DateTime? syncedAt) => [
+String offlineBody(
+  DateTime? syncedAt, {
+  required bool canCancel,
+  String? stillGoesOut,
+}) => [
   if (syncedAt != null) 'Shown as of ${momentOf(syncedAt)}.',
-  'Nothing can be approved or cancelled.',
+  canCancel
+      ? 'Nothing can be approved.'
+      : 'Nothing can be approved or cancelled.',
+  ?stillGoesOut,
 ].join(' ');
+
+String? stillGoesOut(
+  List<rust.ProposalInfo> payments, {
+  required ChainClock? clock,
+  required List<String> others,
+  required bool hide,
+}) {
+  if (clock == null) return null;
+  final waiting = [
+    for (final p in payments)
+      if (p.stage == rust.ProposalStage.waiting && !p.isAtTheOldAddress)
+        if (p.sendsAtHeight case final at? when clock.at(at).isAfter(clock.now))
+          (p, at),
+  ]..sort((a, b) => a.$2.compareTo(b.$2));
+  if (waiting.isEmpty) return null;
+  final (first, at) = waiting.first;
+  final day = clock.day(at);
+  final what = switch ((waiting.length, hide)) {
+    (1, true) => 'A payment still goes out $day.',
+    (1, false) => '${zecText(first.totalZat)} still goes out $day.',
+    (final many, _) => '$many payments still go out, the first $day.',
+  };
+  final canStop =
+      others.isNotEmpty && waiting.every((w) => w.$1.oneMemberCancels);
+  return canStop
+      ? '$what To stop ${waiting.length == 1 ? 'it' : 'them'}, ask ${nameSome(others)}.'
+      : what;
+}

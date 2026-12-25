@@ -416,6 +416,35 @@ void main() {
       }
     });
 
+    test('one nobody sent is told to every signer once, on its last day', () {
+      for (final (author, vote) in [
+        (me, MyVote.approved),
+        (maya, MyVote.approved),
+        (maya, MyVote.none),
+      ]) {
+        ProposalInfo ready(int blocks) => _pay(
+          stage: ProposalStage.approved,
+          author: author,
+          vote: vote,
+          expiryHeight: tipHeight + blocks,
+        );
+        final phone = _ready();
+        final early = phone.check(_facts(proposals: [ready(2 * _day)]));
+        expect(early.post, author == me ? hasLength(1) : isEmpty);
+        phone.now = phone.now.add(const Duration(hours: 30));
+        final last = phone.check(_facts(proposals: [ready(_day ~/ 2)]));
+        expect(last.post, hasLength(1), reason: '$author $vote');
+        expect(
+          last.post.single.full.body,
+          contains('Any signer can send it. After'),
+        );
+        expect(
+          phone.check(_facts(proposals: [ready(_day ~/ 4)])).post,
+          isEmpty,
+        );
+      }
+    });
+
     test('a first look tells no history', () {
       final plan = _Phone().check(
         _facts(

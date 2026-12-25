@@ -5,6 +5,8 @@ import '../core/storage/member_names.dart';
 import '../features/link/link_records.dart'
     show kDraftPrefix, kLinkedComputersPayload;
 import '../features/payments/payment_page_model.dart' show zecText;
+import '../features/payments/unapproved_words.dart'
+    show kUnapprovedLocked, kUnapprovedTitleBelow;
 import '../features/signers/change_model.dart'
     show ChangeInput, changeHeadline, joinersToCompare, leftKeyNote;
 import '../rust/api/link.dart' as rust_link;
@@ -312,6 +314,12 @@ String? _lastCall(ChainClock? clock, int? height) {
   return clock.day(height);
 }
 
+String? _onLastDay(ChainClock? clock, int? height) {
+  if (clock == null || height == null || height <= 0) return null;
+  final left = height - clock.height;
+  return left <= 0 || left > _blocksInADay ? null : clock.day(height);
+}
+
 String? _dayAhead(ChainClock? clock, int? height) =>
     clock == null || height == null || clock.reached(height)
     ? null
@@ -337,11 +345,8 @@ ItemNow _unapproved(VaultFacts f, rust.UnapprovedSpendDetail s) {
     notice: _notice(
       f,
       item,
-      locked: const NoticeText(
-        'Money left a vault without approval in Zafe',
-        kUnapprovedSpendText,
-      ),
-      title: 'money left without approval in Zafe',
+      locked: const NoticeText(kUnapprovedLocked, kUnapprovedSpendText),
+      title: kUnapprovedTitleBelow,
       body: kUnapprovedSpendText,
     ),
   );
@@ -459,10 +464,18 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
       );
     case rust.ProposalStage.approved:
       if (passed(p.expiryHeight)) return quiet('late');
+      final last = _onLastDay(clock, p.expiryHeight);
       return ItemNow(
         p.id,
-        const ['ready'],
-        notice: p.isMine
+        ['ready', if (last != null) 'lastDay'],
+        quietAfter: last == null ? const {} : const {'ready'},
+        quietWithin: const Duration(hours: 1),
+        notice: last != null
+            ? same(
+                'payment is approved but not sent',
+                'Any signer can send it. After $last it can\'t go out.',
+              )
+            : p.isMine
             ? same('payment is approved but not sent', 'Open Zafe to send it.')
             : null,
       );

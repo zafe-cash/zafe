@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
@@ -111,15 +112,22 @@ void main() {
     await _home(
       tester,
       items: [pay('a')],
-      unapproved: [spent('f' * 64, minedHeight: tipHeight - 40)],
+      unapproved: [spent('f' * 64, minedHeight: tipHeight - 40, left: 4.2)],
     );
     final shown = shownText(tester);
+    expect(shown, contains('4.20 $kZcashDefaultCurrencyTicker was sent'));
     expect(
-      shown.indexOf('Money left without approval in Zafe'),
+      shown.indexOf(
+        '4.20 $kZcashDefaultCurrencyTicker was sent without approval in Zafe',
+      ),
       lessThan(shown.indexOf('Vault balance')),
     );
     expect(shown, contains('Call Maya and Ravi now.'));
-    await tester.tap(find.text('Money left without approval in Zafe'));
+    await tester.tap(
+      find.text(
+        '4.20 $kZcashDefaultCurrencyTicker was sent without approval in Zafe',
+      ),
+    );
     await settleTaps(tester);
     expect(find.text('UNAPPROVED'), findsOneWidget);
   });

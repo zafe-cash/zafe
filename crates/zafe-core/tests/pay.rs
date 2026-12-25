@@ -23,7 +23,7 @@ use zafe_bonsai::{
 };
 use zafe_core::{
     backup::{self, BackupError, Contents, KdfParams},
-    chain_access::{confirm_height, ChainError, VaultFiles},
+    chain_access::{confirm_height, ChainError, NotSentBecause, VaultFiles},
     contact::Contact,
     file_key::FileKey,
     log_cache::LogCache,
@@ -2601,7 +2601,7 @@ async fn a_vault_among_liars(seed: u64) {
                 };
                 let is_stopped_already = refused
                     .as_ref()
-                    .is_none_or(|why| why.contains("already spent"));
+                    .is_none_or(|why| why.because == NotSentBecause::CoinsMayBeSpent);
                 assert!(is_stopped_already, "seed {seed} step {step}: {refused:?}");
                 honest.mine(1);
                 let member = &world.members[who];
@@ -3426,7 +3426,7 @@ async fn a_server_cant_show_a_waiting_payment_as_sent_before_its_date() {
             Ok(Cancelled::Asked {
                 missing: 0,
                 refused: Some(why)
-            }) if why.contains("the network refused")
+            }) if why.because == NotSentBecause::Refused && why.said.is_some()
         ),
         "{answer:?}"
     );
@@ -3453,11 +3453,13 @@ async fn a_cancel_is_logged_and_kept_without_any_zcash_server() {
         let answer = world.members[2].cancel(id).await;
         let Ok(Cancelled::Asked {
             missing: 0,
-            refused: Some(_),
+            refused: Some(why),
         }) = answer
         else {
             panic!("{answer:?}");
         };
+        assert_eq!(why.because, NotSentBecause::NoAnswer);
+        assert_eq!(why.said, None);
         world.chain.set(|node| node.is_down = false);
         assert_eq!(world.members[1].status(id).await, PaymentStatus::Cancelled);
         assert_eq!(world.members[1].sync().await, [SendResult::Accepted]);
@@ -3468,6 +3470,33 @@ async fn a_cancel_is_logged_and_kept_without_any_zcash_server() {
             PaymentStatus::CoinsSpentElsewhere { .. }
         ));
     }
+}
+
+#[tokio::test]
+async fn a_cancel_too_late_says_the_coins_may_be_spent() {
+    let mut world = world(724, Some(policy()), &[50 * ZEC]).await;
+    let (id, sends_at) = waiting(&mut world, &[1, 2]).await;
+    for member in &mut world.members {
+        assert_eq!(member.sync().await, []);
+    }
+    world.chain.mine_to(sends_at);
+    assert_eq!(world.members[1].sync().await, [SendResult::Accepted]);
+    let answer = world.members[2].cancel(id).await;
+    assert!(
+        matches!(
+            &answer,
+            Ok(Cancelled::Asked {
+                missing: 0,
+                refused: Some(why)
+            }) if why.because == NotSentBecause::CoinsMayBeSpent
+        ),
+        "{answer:?}"
+    );
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[2].status(id).await,
+        PaymentStatus::Mined { .. }
+    ));
 }
 
 #[tokio::test]

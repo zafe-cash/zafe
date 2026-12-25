@@ -6250,6 +6250,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CancelProblem dco_decode_box_autoadd_cancel_problem(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_cancel_problem(raw);
+  }
+
+  @protected
   ContactInfo dco_decode_box_autoadd_contact_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_contact_info(raw);
@@ -6376,6 +6382,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CancelProblem dco_decode_cancel_problem(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return CancelProblem.values[raw as int];
+  }
+
+  @protected
   CancelResult dco_decode_cancel_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -6384,7 +6396,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return CancelResult(
       replacedBy: dco_decode_opt_String(arr[0]),
       missingSignatures: dco_decode_u_32(arr[1]),
-      refused: dco_decode_opt_String(arr[2]),
+      problem: dco_decode_opt_box_autoadd_cancel_problem(arr[2]),
       networkSaid: dco_decode_opt_String(arr[3]),
     );
   }
@@ -7136,6 +7148,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bool(raw);
+  }
+
+  @protected
+  CancelProblem? dco_decode_opt_box_autoadd_cancel_problem(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_cancel_problem(raw);
   }
 
   @protected
@@ -8172,6 +8190,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CancelProblem sse_decode_box_autoadd_cancel_problem(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_cancel_problem(deserializer));
+  }
+
+  @protected
   ContactInfo sse_decode_box_autoadd_contact_info(
     SseDeserializer deserializer,
   ) {
@@ -8324,16 +8350,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CancelProblem sse_decode_cancel_problem(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return CancelProblem.values[inner];
+  }
+
+  @protected
   CancelResult sse_decode_cancel_result(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_replacedBy = sse_decode_opt_String(deserializer);
     var var_missingSignatures = sse_decode_u_32(deserializer);
-    var var_refused = sse_decode_opt_String(deserializer);
+    var var_problem = sse_decode_opt_box_autoadd_cancel_problem(deserializer);
     var var_networkSaid = sse_decode_opt_String(deserializer);
     return CancelResult(
       replacedBy: var_replacedBy,
       missingSignatures: var_missingSignatures,
-      refused: var_refused,
+      problem: var_problem,
       networkSaid: var_networkSaid,
     );
   }
@@ -9372,6 +9405,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_bool(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CancelProblem? sse_decode_opt_box_autoadd_cancel_problem(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_cancel_problem(deserializer));
     } else {
       return null;
     }
@@ -10582,6 +10628,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_cancel_problem(
+    CancelProblem self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_cancel_problem(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_contact_info(
     ContactInfo self,
     SseSerializer serializer,
@@ -10765,11 +10820,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_cancel_problem(CancelProblem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_cancel_result(CancelResult self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.replacedBy, serializer);
     sse_encode_u_32(self.missingSignatures, serializer);
-    sse_encode_opt_String(self.refused, serializer);
+    sse_encode_opt_box_autoadd_cancel_problem(self.problem, serializer);
     sse_encode_opt_String(self.networkSaid, serializer);
   }
 
@@ -11615,6 +11676,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bool(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_cancel_problem(
+    CancelProblem? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_cancel_problem(self, serializer);
     }
   }
 

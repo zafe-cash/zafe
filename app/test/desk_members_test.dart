@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/signers/change_screens.dart'
@@ -555,14 +556,10 @@ void main() {
         path: '/receive',
       );
       expect(find.text('Request an amount'), findsNothing);
-      expect(
-        tester
-            .widgetList<Opacity>(find.byType(Opacity))
-            .any((o) => o.opacity < 0.5),
-        isTrue,
-      );
+      expect(find.byType(PrettyQrView), findsNothing);
+      expect(find.text('Copy vault address'), findsNothing);
     }
-    expect(find.textContaining('Ask its signers'), findsOneWidget);
+    expect(find.textContaining('for the new address'), findsOneWidget);
   });
 
   desk('a newcomer gets no address before they are a signer', (tester) async {
@@ -614,7 +611,7 @@ void main() {
       ),
       path: '/activity',
     );
-    await press(tester, 'Left without approval');
+    await press(tester, 'Sent without approval');
     expect(where(router), isNot('/activity'));
   });
 

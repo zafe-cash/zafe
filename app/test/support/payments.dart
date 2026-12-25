@@ -1,5 +1,6 @@
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
+import 'package:zafe/src/features/payments/cancel_words.dart';
 import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/rust/api/payees.dart' show PayeeCheck;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -187,7 +188,7 @@ rust.ProposalInfo withHeld(rust.ProposalInfo p, rust.StillHeld held) =>
 PaymentPageInput inputOf(
   rust.ProposalInfo p, {
   List<rust.ProposalInfo> all = const [],
-  String? cancelFailed,
+  CancelFailure? cancelFailed,
   bool? replacesOld,
   String? cancelFirst,
   ChainClock? clock,

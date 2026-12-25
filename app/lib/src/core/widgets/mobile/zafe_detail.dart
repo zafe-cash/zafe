@@ -398,7 +398,7 @@ class _TxIdRowState extends State<TxIdRow> {
         child: DetailRow(
           label: 'Tx ID',
           value: txid.length > 16
-              ? '${txid.substring(0, 8)}...${txid.substring(txid.length - 8)}'
+              ? '${txid.substring(0, 6)}...${txid.substring(txid.length - 6)}'
               : txid,
           trailing: AnimatedSwitcher(
             duration: const Duration(milliseconds: 160),

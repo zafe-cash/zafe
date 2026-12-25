@@ -40,9 +40,10 @@ import Doc from '../../layouts/Doc.astro';
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
-    <div><dt>“The cancel wasn’t sent”</dt><dd>The line below it says why. Zafe keeps trying while the app is open; to try now, tap <strong>Send the cancel again</strong>. Until a cancel gets through, the payment can still go out.</dd></div>
+    <div><dt>“The cancel hasn’t gone through”</dt><dd>The payment can still go out. Zafe keeps trying while the app is open. Tap <strong>Try again</strong> or <strong>Pick another server</strong>, or ask another signer to open Zafe. If the server gave a reason, it is under <strong>Details</strong>.</dd></div>
+    <div><dt>“Checking whether it already went out”</dt><dd>The Zcash server says the money may be spent: the payment or another cancel may have gone through first. Tap <strong>Check now</strong>. The page changes once the network shows which.</dd></div>
     <div><dt>“Sent anyway”</dt><dd>The cancel was too late, or someone sent the payment from another app. Ask the other signers.</dd></div>
-    <div><dt>“Money left without approval in Zafe”</dt><dd>Enough signers’ keys approved it outside Zafe. Tap the warning for what to do: call everyone, don’t receive here, and move the rest to a new vault on phones that weren’t used.</dd></div>
+    <div><dt>“… was sent without approval in Zafe”</dt><dd>Enough signers’ keys approved it outside Zafe. Tap the warning for what to do: call everyone, don’t receive here, and move the rest to a new vault on phones that weren’t used.</dd></div>
     <div><dt>“Payments resume when 1 more signer moves to …”</dt><dd>The vault’s server is down and a move is under way. See <a href="/docs/move-servers">Move to another server</a>.</dd></div>
   </dl>
 </Doc>

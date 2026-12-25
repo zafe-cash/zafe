@@ -160,6 +160,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
   - [ ] Nothing in a signer change says "new phone for the same person" (`ChangeTerms` is hashed): only the
         phone that proposes knows, the others are asked to check by the words.
   - [ ] Names don't cross during setup, so codes can only be named on this phone.
+- [x] Fifth review of the phone screens and the shared half of the second computer review (2026-12-26, branch
+      `bonsai-phone4`): why a cancel didn't get out is sorted in Rust (`NotSentBecause`), no copyable address
+      where money isn't safe, Home says what is tied up, the last day of an approved payment nobody sent.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,

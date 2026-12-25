@@ -58,6 +58,34 @@ pub enum SendError {
     Refused(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotSentBecause {
+    CoinsMayBeSpent,
+    Refused,
+    NoAnswer,
+}
+
+const COINS_MAY_BE_SPENT: [&str; 6] = [
+    "transaction inputs were spent, or nullifiers were revealed",
+    "transaction was committed to the best chain",
+    "another transaction in the mempool has already spent some of its inputs",
+    "could not find transparent input UTXO",
+    "transparent double-spend",
+    "possible double-spend",
+];
+
+impl SendError {
+    pub fn cause(&self) -> NotSentBecause {
+        match self {
+            Self::Server(_) => NotSentBecause::NoAnswer,
+            Self::Refused(said) if COINS_MAY_BE_SPENT.iter().any(|known| said.contains(known)) => {
+                NotSentBecause::CoinsMayBeSpent
+            }
+            Self::Refused(_) => NotSentBecause::Refused,
+        }
+    }
+}
+
 pub trait ChainServer: Send {
     fn name(&self) -> String;
 
@@ -732,5 +760,31 @@ mod tests {
         for message in ["transaction is locked until after block height 143", ""] {
             assert!(matches!(read(-1, message), Err(SendError::Refused(_))));
         }
+    }
+
+    #[test]
+    fn a_node_that_finds_the_coins_gone_is_told_apart_from_other_refusals() {
+        let until_reset = "any transaction with the same effects will be rejected from the mempool until a chain reset: ";
+        let until_block =
+            "the transaction will be rejected from the mempool until the next chain tip block: ";
+        let cause = |said: String| SendError::Refused(said).cause();
+        for said in [
+            format!("{until_reset}transaction inputs were spent, or nullifiers were revealed, in the best chain"),
+            format!("{until_reset}transaction was committed to the best chain"),
+            "any transaction with the same effects will be rejected from the mempool until the next chain tip block: transaction rejected because another transaction in the mempool has already spent some of its inputs".to_owned(),
+            format!("{until_block}transaction did not pass consensus validation: could not find transparent input UTXO in the best chain or mempool"),
+        ] {
+            assert_eq!(cause(said.clone()), NotSentBecause::CoinsMayBeSpent, "{said}");
+        }
+        for said in [
+            format!("{until_reset}best chain tip has reached transaction expiry height"),
+            "transaction dropped because the queue is full".to_owned(),
+            "mempool is disabled since synchronization is behind the chain tip".to_owned(),
+            String::new(),
+        ] {
+            assert_eq!(cause(said.clone()), NotSentBecause::Refused, "{said}");
+        }
+        let gone = SendError::Server(unreachable("the Zcash server doesn't answer"));
+        assert_eq!(gone.cause(), NotSentBecause::NoAnswer);
     }
 }

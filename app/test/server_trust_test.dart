@@ -57,6 +57,9 @@ Future<List<String>> _open(
 void main() {
   setUpAll(mockBridge);
 
+  AppButton newPayment(WidgetTester tester) =>
+      tester.widget(find.widgetWithText(AppButton, 'New payment'));
+
   testWidgets('a busy server is said on Home', (tester) async {
     await _open(tester, '/home', relayError: relayBusyError);
     expect(shownText(tester), contains('Server busy'));
@@ -74,12 +77,12 @@ void main() {
         others: const [rust.HeardFrom(signer: maya, knowsOtherEntries: true)],
       ),
     );
-    expect(shownText(tester), contains('Don\'t approve'));
+    final shown = shownText(tester);
+    expect(shown, contains('Don\'t approve'));
+    expect(shown.indexOf(kMayHide), lessThan(shown.indexOf('Vault balance')));
+    expect(newPayment(tester).variant, AppButtonVariant.secondary);
     expect(shownText(tester), isNot(contains('Server busy')));
   });
-
-  AppButton newPayment(WidgetTester tester) =>
-      tester.widget(find.widgetWithText(AppButton, 'New payment'));
 
   testWidgets('a height that fits, is behind or unknown says nothing', (
     tester,
@@ -124,6 +127,10 @@ void main() {
       clock: serverClock(rust.HeightCheck.wrongTime),
     );
     expect(shownText(tester), contains('The times don\'t match'));
+    expect(
+      shownText(tester),
+      contains('If it\'s wrong, set its date and time'),
+    );
     await tester.tap(find.widgetWithText(AppButton, 'Pick another server'));
     await settleTaps(tester);
     expect(find.text('ZCASH SERVER'), findsOneWidget);

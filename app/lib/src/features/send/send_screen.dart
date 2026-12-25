@@ -45,6 +45,9 @@ import '../../core/privacy/amount_display.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_provider.dart';
+import '../home/server_trust.dart' show hiddenActivityProvider;
+import '../payments/payment_page.dart' show HiddenActivityCard;
+import '../../desktop/desk_payment.dart' show DeskHiddenActivity;
 import '../relay_move/relay_move_screen.dart' show PaymentsResumeLine;
 import '../../rust/api/payees.dart' show PayeeCheck, PayeeStanding;
 import '../../rust/api/payments.dart' as rust;
@@ -91,6 +94,15 @@ class SendPrefill {
 
 const kMaxRecipients = 50;
 const kPayAfterChange = 'You can pay once the change of signers is done.';
+const kCountsMessageFrom = 400;
+
+String proposeLabel({required bool isHiding, required bool isDoubted}) =>
+    isHiding
+    ? '$kProposeAndApprove anyway'
+    : isDoubted
+    ? checkedIt(null, kProposeAndApprove)
+    : kProposeAndApprove;
+
 const kPaymentChanged = 'This payment changed';
 const kProposeAndApprove = 'Propose and approve';
 const kNoProposal = 'Couldn\'t create the proposal. Try again.';
@@ -675,11 +687,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                       ),
                     ),
                   if (check?.valid == true && !own)
-                    for (final warning in _lookalikes([_address.text]))
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.s),
-                        child: LookalikeCard(warning),
-                      ),
+                    ..._typedPayee(_address.text.trim()),
                   if (!filled)
                     PaidBeforeList(
                       known: [
@@ -714,6 +722,30 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         );
       },
     );
+  }
+
+  List<Widget> _typedPayee(String address) {
+    final lookalikes = _lookalikes([address]);
+    return [
+      if (_payeesOf([address], lookalikes).firstLine case final line?)
+        Padding(
+          padding: const EdgeInsets.only(
+            top: AppSpacing.xs,
+            left: AppSpacing.xxs,
+          ),
+          child: Text(
+            line,
+            style: AppTypography.labelLarge.copyWith(
+              color: context.colors.text.warning,
+            ),
+          ),
+        ),
+      for (final warning in lookalikes)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s),
+          child: LookalikeCard(warning),
+        ),
+    ];
   }
 
   Widget _amountStep() {
@@ -891,7 +923,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             ),
                           ),
                         ),
-                        if (_memo.isNotEmpty)
+                        if (memoLen > kCountsMessageFrom)
                           Text(
                             '$memoLen/512',
                             style: AppTypography.labelMedium.copyWith(
@@ -1087,9 +1119,28 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       : 'Waits until ${clock.day(height)}';
 
   (String, String) _rivalWords(String rival) => (
-    'Only one can go out',
-    'If ${_describe(rival)} goes out first, this one is dropped.',
+    'Only one can go out: this or ${_describe(rival)}',
+    'Whichever goes out first wins, and the other must be proposed again.',
   );
+
+  PayeeLines _payeesOf(
+    List<String> addresses,
+    List<LookalikeWarning> lookalikes,
+  ) {
+    final proposals = ref.watch(proposalsProvider);
+    return PayeeLines.to(
+      addresses,
+      all: proposals.items,
+      earlier: proposals.earlierPayments,
+      checks: _checksOf(addresses),
+      lookalikes: lookalikes,
+    );
+  }
+
+  Widget _changedCard(String changes, {required bool isPinned}) {
+    final card = AlertCard(kPaymentChanged, body: changes);
+    return isPinned ? card : MustSee(what: changes, child: card);
+  }
 
   Widget _reviewStep() {
     final colors = context.colors;
@@ -1106,8 +1157,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final address = payments.first.address;
     final batch = payments.length > 1;
     final lookalikes = _lookalikes([for (final p in payments) p.address]);
+    final payees = _payeesOf([for (final p in payments) p.address], lookalikes);
     final before = _shownBefore;
-    final buttons = <Widget>[
+    final isHiding = ref.watch(hiddenActivityProvider) != null;
+    List<Widget> buttonsIn({required bool isPinned}) => <Widget>[
       if (before != null)
         FutureBuilder<rust.PaymentQuote>(
           future: quoting,
@@ -1115,16 +1168,22 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               ? const SizedBox.shrink()
               : Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.s),
-                  child: AlertCard(
-                    kPaymentChanged,
-                    body: quoteChanges(before, snap.data!, clock).join(' '),
+                  child: _changedCard(
+                    quoteChanges(before, snap.data!, clock).join(' '),
+                    isPinned: isPinned,
                   ),
                 ),
         ),
       FutureBuilder<rust.PaymentQuote>(
         future: quoting,
         builder: (context, snap) => ActionButton(
-          label: kProposeAndApprove,
+          label: proposeLabel(
+            isHiding: isHiding,
+            isDoubted: lookalikes.isNotEmpty,
+          ),
+          variant: isHiding || lookalikes.isNotEmpty
+              ? AppButtonVariant.secondary
+              : AppButtonVariant.primary,
           afterSeen: true,
           busyLabel: 'Building transaction...',
           icon: AppIcons.plane,
@@ -1150,6 +1209,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const HiddenActivityCard(),
                         PaymentHero(
                           label: widget.prefill?.draft != null
                               ? widget.prefill!.draft!.from
@@ -1164,6 +1224,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             recipients: payments.length,
                             onCard: true,
                             full: true,
+                            firstPayment: payees.firstLine,
                             isPublic: batch
                                 ? null
                                 : rust
@@ -1194,6 +1255,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                           RecipientsCard.fromInputs(
                             payments,
                             inFull: true,
+                            newPayees: payees.isNew,
                             lookalikes: {
                               for (final w in lookalikes) w.position,
                             },
@@ -1366,7 +1428,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                         ),
                         if (!pinned) ...[
                           const SizedBox(height: AppSpacing.lg),
-                          ...buttons,
+                          ...buttonsIn(isPinned: false),
                         ],
                       ],
                     ),
@@ -1379,7 +1441,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: buttons,
+                    children: buttonsIn(isPinned: true),
                   ),
                 ),
             ],
@@ -1578,14 +1640,15 @@ class _MemoSheetState extends State<_MemoSheet> {
                     ),
                   ),
                 ),
-                Text(
-                  '$len/512',
-                  style: AppTypography.labelMedium.copyWith(
-                    color: tooLong
-                        ? colors.text.destructive
-                        : colors.text.muted,
+                if (len > kCountsMessageFrom)
+                  Text(
+                    '$len/512',
+                    style: AppTypography.labelMedium.copyWith(
+                      color: tooLong
+                          ? colors.text.destructive
+                          : colors.text.muted,
+                    ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: AppSpacing.s),

@@ -421,7 +421,10 @@ void main() {
 
   desk('New payment says a first payment and a known address', (tester) async {
     for (final (address, line) in [
-      (fullAddress, 'First payment to this address. Check it on a call.'),
+      (
+        fullAddress,
+        'First payment to this address. Call the payee on a number you already have and compare it.',
+      ),
       (sentTwo.first.payments.single.address, 'Paid 2 times, last '),
     ]) {
       await pumpDesk(

@@ -260,7 +260,7 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     assert_eq!(early.kind, ZafeErrorKind::NotReady);
 
     let cancel = vault_ops::cancel_proposal(b.source(), server(), large.clone()).unwrap();
-    assert_eq!((cancel.missing_signatures, cancel.refused), (0, None));
+    assert_eq!((cancel.missing_signatures, cancel.problem), (0, None));
     assert_eq!(a.payment(&large).stage, ProposalStage::Cancelling);
     mine(1);
     let cancelled = b.payment(&large);

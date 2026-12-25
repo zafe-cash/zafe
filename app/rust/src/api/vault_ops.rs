@@ -10,7 +10,7 @@ use zafe_bonsai::{
     TxId,
 };
 use zafe_core::{
-    chain_access::{Clock, SendError},
+    chain_access::{Clock, NotSentBecause},
     contact::Contact,
     history,
     node::{self, NodeError},
@@ -191,8 +191,25 @@ pub enum RefusalDetail {
 pub struct CancelResult {
     pub replaced_by: Option<String>,
     pub missing_signatures: u32,
-    pub refused: Option<String>,
+    pub problem: Option<CancelProblem>,
     pub network_said: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CancelProblem {
+    CoinsMayBeSpent,
+    Refused,
+    NoAnswer,
+}
+
+impl From<NotSentBecause> for CancelProblem {
+    fn from(because: NotSentBecause) -> Self {
+        match because {
+            NotSentBecause::CoinsMayBeSpent => Self::CoinsMayBeSpent,
+            NotSentBecause::Refused => Self::Refused,
+            NotSentBecause::NoAnswer => Self::NoAnswer,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1277,11 +1294,6 @@ pub fn reject_proposal(
         })
 }
 
-fn network_said(refused: &str) -> Option<String> {
-    let refusal = SendError::Refused(String::new()).to_string();
-    refused.strip_prefix(&refusal).map(str::to_owned)
-}
-
 pub fn cancel_proposal(
     source: VaultSource,
     lightwalletd_url: String,
@@ -1293,7 +1305,7 @@ pub fn cancel_proposal(
         let nothing = CancelResult {
             replaced_by: None,
             missing_signatures: 0,
-            refused: None,
+            problem: None,
             network_said: None,
         };
         let cancelled = match desk.cancel(&id, &mut OsRng).await {
@@ -1309,8 +1321,8 @@ pub fn cancel_proposal(
             Cancelled::TakenBack => nothing,
             Cancelled::Asked { missing, refused } => CancelResult {
                 missing_signatures: missing as u32,
-                network_said: refused.as_deref().and_then(network_said),
-                refused,
+                problem: refused.as_ref().map(|why| why.because.into()),
+                network_said: refused.and_then(|why| why.said),
                 ..nothing
             },
             Cancelled::Replaced(cancel) => CancelResult {
@@ -1335,7 +1347,9 @@ pub fn send_proposal(
         let payment = seen.payment(&id).ok_or(PayError::UnknownPayment)?;
         match (payment.stage, mine.map(|tried| tried.result)) {
             (Stage::Sending | Stage::Sent, _) | (_, Some(SendResult::Accepted)) => Ok(proposal_id),
-            (_, Some(SendResult::Refused(why))) => Err(ZafeError::new(ZafeErrorKind::Other, why)),
+            (_, Some(SendResult::Refused(why))) => {
+                Err(ZafeError::new(ZafeErrorKind::Other, why.to_string()))
+            }
             (Stage::Waiting { .. }, None) => Err(ZafeError::new(
                 ZafeErrorKind::NotReady,
                 "this payment is still waiting out its delay",
@@ -1355,19 +1369,4 @@ pub fn export_history_csv(
 ) -> Result<String, ZafeError> {
     let seen = source.viewing()?.overview(&lightwalletd_url)?;
     Ok(history::to_csv(seen.rows.clone(), &to_map(names)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_what_the_network_answered_counts_as_its_words() {
-        let refused = SendError::Refused("bad-txns-inputs-spent".into()).to_string();
-        assert_eq!(
-            network_said(&refused).as_deref(),
-            Some("bad-txns-inputs-spent")
-        );
-        assert_eq!(network_said("no Zcash server has taken it yet"), None);
-    }
 }

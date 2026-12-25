@@ -37,6 +37,7 @@ extension _DeskCompose on _SendScreenState {
     final typed = _address.text.trim();
     final proposals = ref.watch(proposalsProvider);
     final checksTyped = check?.valid == true && !own;
+    final isHiding = ref.watch(hiddenActivityProvider) != null;
     final everyone = [
       for (final x in _added) x.address,
       if (checksTyped) typed,
@@ -102,7 +103,13 @@ extension _DeskCompose on _SendScreenState {
                 )
               else
                 DeskActionButton(
-                  label: kProposeAndApprove,
+                  label: proposeLabel(
+                    isHiding: isHiding,
+                    isDoubted: lookalikes.isNotEmpty,
+                  ),
+                  kind: isHiding || lookalikes.isNotEmpty
+                      ? DeskButtonKind.secondary
+                      : DeskButtonKind.primary,
                   large: true,
                   busyLabel: _busy ? 'Building transaction...' : null,
                   errorFallback: kNoProposal,
@@ -116,6 +123,7 @@ extension _DeskCompose on _SendScreenState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const PaymentsResumeLine(),
+              if (!linked) const DeskHiddenActivity(),
               for (var i = 0; i < _added.length; i++)
                 _DeskAddedRow(
                   index: i + 1,
@@ -277,7 +285,7 @@ extension _DeskCompose on _SendScreenState {
                 _DeskField(
                   label: 'Message',
                   mustSee: (_added.length, _memo),
-                  trailing: memoLen > 0
+                  trailing: memoLen > kCountsMessageFrom
                       ? '$memoLen/512'
                       : 'co-signers and the payee see it',
                   trailingColor: memoLen > 512 ? d.destructiveText : null,

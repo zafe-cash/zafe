@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    fmt,
     sync::{Arc, Mutex, OnceLock},
 };
 
@@ -22,8 +23,8 @@ use zcash_protocol::memo::MemoBytes;
 
 use crate::{
     chain_access::{
-        chain_from_copy, read_chain, ChainError, ChainServer, ChainView, Clock, ReadyPayment,
-        SendError, VaultFiles,
+        chain_from_copy, read_chain, ChainError, ChainServer, ChainView, Clock, NotSentBecause,
+        ReadyPayment, SendError, VaultFiles,
     },
     changes::{ChangeStatus, InTheWay},
     contact::keep_in_touch,
@@ -159,7 +160,22 @@ pub enum PaymentStatus {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SendResult {
     Accepted,
-    Refused(String),
+    Refused(NotSent),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotSent {
+    pub because: NotSentBecause,
+    pub said: Option<String>,
+}
+
+impl fmt::Display for NotSent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.said {
+            Some(said) => write!(f, "the network refused the transaction: {said}"),
+            None => f.write_str("no Zcash server has taken it yet"),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,7 +218,7 @@ pub enum Cancelled {
     TakenBack,
     Asked {
         missing: usize,
-        refused: Option<String>,
+        refused: Option<NotSent>,
     },
     Replaced(TxId),
 }
@@ -741,7 +757,17 @@ pub(crate) fn address_for(state: &VaultState, member: &[u8; 32]) -> Result<Strin
 }
 
 pub fn send_error(error: SendError) -> SendResult {
-    SendResult::Refused(error.to_string())
+    let because = error.cause();
+    SendResult::Refused(NotSent {
+        because,
+        said: match error {
+            SendError::Refused(said) => Some(said),
+            SendError::Server(error) => {
+                tracing::warn!("sending: {error}");
+                None
+            }
+        },
+    })
 }
 
 pub async fn send_ready<S: ChainServer>(
@@ -2313,7 +2339,7 @@ impl<S: ChainServer> Desk<'_, S> {
         }))
     }
 
-    fn refusal_of(&self, cancel: &TxId, tried: Vec<Tried>) -> Option<String> {
+    fn refusal_of(&self, cancel: &TxId, tried: Vec<Tried>) -> Option<NotSent> {
         let results: Vec<SendResult> = tried
             .into_iter()
             .filter(|tried| tried.payment == *cancel)
@@ -2325,7 +2351,10 @@ impl<S: ChainServer> Desk<'_, S> {
             return None;
         }
         let why = results.into_iter().rev().find_map(refusal);
-        Some(why.unwrap_or_else(|| "no Zcash server has taken it yet".into()))
+        Some(why.unwrap_or(NotSent {
+            because: NotSentBecause::NoAnswer,
+            said: None,
+        }))
     }
 
     fn keep_cancel(&self, payment: &LoggedPayment, cancel: &ReadyCancel) -> Result<bool, PayError> {
@@ -2625,7 +2654,7 @@ impl<S: ChainServer> Desk<'_, S> {
     }
 }
 
-fn refusal(result: SendResult) -> Option<String> {
+fn refusal(result: SendResult) -> Option<NotSent> {
     match result {
         SendResult::Refused(why) => Some(why),
         SendResult::Accepted => None,

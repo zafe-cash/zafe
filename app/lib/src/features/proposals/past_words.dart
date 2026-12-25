@@ -6,7 +6,7 @@ import '../home/home_model.dart';
 import '../payments/payment_page_model.dart';
 
 const kBeforeSignerChange = 'Before a signer change';
-const kLeftWithoutApproval = 'Left without approval';
+const kLeftWithoutApproval = 'Sent without approval';
 
 String get unloggedNote =>
     'Who approved it and where it went aren\'t on $thisDevice.';

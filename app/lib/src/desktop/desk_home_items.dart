@@ -9,7 +9,7 @@ extension _DeskItems on _DeskHomeState {
       DeskItem(
         key: 'unapproved',
         rank: DeskRank.urgent,
-        title: kUnapprovedTitle,
+        title: news.title,
         lines: [news.body],
         icon: DeskIcons.warn,
         tone: DeskTone.danger,

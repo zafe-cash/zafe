@@ -298,7 +298,9 @@ impl ChainServer for TestChain {
             .chain(&node.mempool)
             .any(|other| spends(other).iter().any(|coin| wanted.contains(coin)));
         if is_spent {
-            return refuse("coins already spent");
+            return refuse(
+                "transaction rejected because another transaction in the mempool has already spent some of its inputs",
+            );
         }
         node.mempool.push(bytes.to_vec());
         Ok(())

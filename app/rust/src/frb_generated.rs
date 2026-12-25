@@ -5832,17 +5832,31 @@ impl SseDecode for bool {
     }
 }
 
+impl SseDecode for crate::api::vault_ops::CancelProblem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::vault_ops::CancelProblem::CoinsMayBeSpent,
+            1 => crate::api::vault_ops::CancelProblem::Refused,
+            2 => crate::api::vault_ops::CancelProblem::NoAnswer,
+            _ => unreachable!("Invalid variant for CancelProblem: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::vault_ops::CancelResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_replacedBy = <Option<String>>::sse_decode(deserializer);
         let mut var_missingSignatures = <u32>::sse_decode(deserializer);
-        let mut var_refused = <Option<String>>::sse_decode(deserializer);
+        let mut var_problem =
+            <Option<crate::api::vault_ops::CancelProblem>>::sse_decode(deserializer);
         let mut var_networkSaid = <Option<String>>::sse_decode(deserializer);
         return crate::api::vault_ops::CancelResult {
             replaced_by: var_replacedBy,
             missing_signatures: var_missingSignatures,
-            refused: var_refused,
+            problem: var_problem,
             network_said: var_networkSaid,
         };
     }
@@ -6993,6 +7007,19 @@ impl SseDecode for Option<bool> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<bool>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::vault_ops::CancelProblem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::vault_ops::CancelProblem>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -8866,12 +8893,34 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::payees::BookedPayee>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::CancelProblem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::CoinsMayBeSpent => 0.into_dart(),
+            Self::Refused => 1.into_dart(),
+            Self::NoAnswer => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::CancelProblem
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::CancelProblem>
+    for crate::api::vault_ops::CancelProblem
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::CancelProblem {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::CancelResult {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.replaced_by.into_into_dart().into_dart(),
             self.missing_signatures.into_into_dart().into_dart(),
-            self.refused.into_into_dart().into_dart(),
+            self.problem.into_into_dart().into_dart(),
             self.network_said.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -11404,12 +11453,29 @@ impl SseEncode for bool {
     }
 }
 
+impl SseEncode for crate::api::vault_ops::CancelProblem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::vault_ops::CancelProblem::CoinsMayBeSpent => 0,
+                crate::api::vault_ops::CancelProblem::Refused => 1,
+                crate::api::vault_ops::CancelProblem::NoAnswer => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::vault_ops::CancelResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<String>>::sse_encode(self.replaced_by, serializer);
         <u32>::sse_encode(self.missing_signatures, serializer);
-        <Option<String>>::sse_encode(self.refused, serializer);
+        <Option<crate::api::vault_ops::CancelProblem>>::sse_encode(self.problem, serializer);
         <Option<String>>::sse_encode(self.network_said, serializer);
     }
 }
@@ -12270,6 +12336,16 @@ impl SseEncode for Option<bool> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <bool>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::vault_ops::CancelProblem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::vault_ops::CancelProblem>::sse_encode(value, serializer);
         }
     }
 }

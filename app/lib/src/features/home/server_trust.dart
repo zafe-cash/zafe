@@ -80,8 +80,8 @@ class ClockTrouble {
         title: 'The times don\'t match',
         why: 'The Zcash server and $thisDevice are at different times.',
         body: clock == null
-            ? 'Check $thisDevice\'s date and time. If they are right, pick another Zcash server. $kFundsSafe$then'
-            : 'The Zcash server\'s newest block is from ${momentOf(clock.tip)}. $thisDeviceTitle says ${momentOf(clock.now)}. If $thisDevice is right, pick another Zcash server. $kFundsSafe$then',
+            ? 'Check $thisDevice\'s date and time. If they are right, pick another Zcash server. If not, set them in its settings. $kFundsSafe$then'
+            : 'The Zcash server\'s newest block is from ${momentOf(clock.tip)}. $thisDeviceTitle says ${momentOf(clock.now)}. If $thisDevice is right, pick another Zcash server. If it\'s wrong, set its date and time in its settings. $kFundsSafe$then',
         canCheck: false,
       ),
       _ => null,

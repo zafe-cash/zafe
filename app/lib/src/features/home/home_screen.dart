@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/formatting/member_label.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_home.dart';
 import '../../core/feedback/app_haptics.dart';
@@ -343,7 +344,12 @@ class HomeView extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 64 + 48),
                     children: [
                       const UnapprovedAlert(),
-                      if (large) NeedsYou(height: vault.balance?.height),
+                      if (!offline && hidden != null) const ServerTrustCards(),
+                      if (large)
+                        NeedsYou(
+                          height: vault.balance?.height,
+                          isQuiet: offline,
+                        ),
                       if (left case final change?)
                         LeftCard(change: change)
                       else if (notYet)
@@ -366,7 +372,7 @@ class HomeView extends ConsumerWidget {
                                     movedZat ?? vault.balance!.totalZat,
                                     ref.watch(zecPriceProvider),
                                   ),
-                            heldText: heldLine(vault.balance),
+                            heldText: heldLine(vault.balance, proposals.items),
                             hidden: ref.watch(privacyModeProvider),
                             threshold: summary.threshold,
                             members: summary.members.length,
@@ -390,6 +396,9 @@ class HomeView extends ConsumerWidget {
                             builder: (context) {
                               final pay = AppButton(
                                 expand: true,
+                                variant: hidden == null
+                                    ? AppButtonVariant.primary
+                                    : AppButtonVariant.secondary,
                                 onPressed: offline || moving || trouble != null
                                     ? null
                                     : () => context.push('/send'),
@@ -432,10 +441,13 @@ class HomeView extends ConsumerWidget {
                       ],
                       const SizedBox(height: AppSpacing.md),
                       if (offline) ...[
-                        AlertCard(kNoConnection, body: offlineBody(syncedAt)),
+                        AlertCard(
+                          kNoConnection,
+                          body: offlineWords(ref, failure, syncedAt),
+                        ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      if (!offline) const ServerTrustCards(),
+                      if (!offline && hidden == null) const ServerTrustCards(),
                       const ChangeWatch(),
                       const SwitchedCard(),
                       const JoinBackupCard(),
@@ -490,7 +502,11 @@ class HomeView extends ConsumerWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      if (!large) NeedsYou(height: vault.balance?.height),
+                      if (!large)
+                        NeedsYou(
+                          height: vault.balance?.height,
+                          isQuiet: offline,
+                        ),
                       AnimatedSize(
                         duration: const Duration(milliseconds: 250),
                         curve: Curves.easeOutCubic,
@@ -887,6 +903,26 @@ class NoticeCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String offlineWords(WidgetRef ref, SyncFailure? failure, DateTime? syncedAt) {
+  final vault = ref.watch(vaultProvider);
+  final me = vault.myKeyHex;
+  final names = ref.watch(signerNamesProvider);
+  return offlineBody(
+    syncedAt,
+    canCancel:
+        vault.canSign && failure?.kind == SyncFailureKind.relayUnreachable,
+    stillGoesOut: stillGoesOut(
+      ref.watch(proposalsProvider).items,
+      clock: ref.watch(chainClockProvider),
+      others: [
+        for (final m in vault.summary?.members ?? const <String>[])
+          if (m != me) memberLabel(m, me: me, names: names),
+      ],
+      hide: ref.watch(privacyModeProvider),
+    ),
+  );
 }
 
 bool isOffline(SyncFailure? failure) => switch (failure?.kind) {

@@ -14,6 +14,7 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/app_icon.dart';
 import '../core/widgets/mobile/zafe_detail.dart' show SignerTile;
 import '../features/home/server_trust.dart';
+import '../features/payments/cancel_words.dart';
 import '../features/payments/payee_words.dart';
 import '../features/payments/payment_widgets.dart' show LookalikeEnds;
 import '../features/payments/payment_page.dart';
@@ -46,7 +47,7 @@ class DeskPaymentRequest extends ConsumerWidget {
 
   final PaymentPageInput input;
   final RequestModel model;
-  final String? failed;
+  final CancelFailure? failed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,13 +58,15 @@ class DeskPaymentRequest extends ConsumerWidget {
     final hide = ref.watch(privacyModeProvider);
     final doubted = model.kind == RequestKind.dontApprove;
     final amountZat = p.payments.isEmpty ? checked?.changeZat : p.totalZat;
-    final hidden = ref.watch(hiddenActivityProvider);
     final by = approveByLine(input);
     void status() => unawaited(context.push('/status'));
     return DeskDocument(
       children: [
+        const DeskHiddenActivity(),
         _Who(proposal: p, title: asksLine(p, input.who(p.author))),
-        if (failed case final why?) DeskAlertStrip(kCancelNotSent, body: why),
+        if (failed case final why?)
+          if (cancelAlert(input, why) case final alert)
+            DeskAlertStrip(alert.title, body: alert.body, isUrgent: false),
         if (doubted) DeskAlertStrip(model.pill!, body: model.line),
         if (amountZat != null)
           _Amount(zat: amountZat, isMuted: doubted, isHidden: false),
@@ -85,16 +88,6 @@ class DeskPaymentRequest extends ConsumerWidget {
               icon: DeskIcons.warn,
               tone: DeskTone.warn,
               onTap: model.opensStatus ? status : null,
-            ),
-          ),
-        if (hidden != null)
-          _Strip(
-            DeskNext(
-              kMayHide,
-              body: hidden,
-              icon: DeskIcons.warn,
-              tone: DeskTone.warn,
-              onTap: status,
             ),
           ),
         if (!doubted)
@@ -130,6 +123,8 @@ class DeskPaymentRequest extends ConsumerWidget {
           ),
         const DeskBlock(child: DeskRule()),
         DeskBlock(child: DeskHistory(steps: historySteps(input))),
+        if (serverSaidFact(input) case (final label, final said))
+          DeskBlock(child: DeskFact(label, said)),
         if (checked != null) ...[
           const DeskBlock(child: DeskRule()),
           for (final (label, value) in requestFacts(checked, hide: hide))
@@ -201,6 +196,8 @@ class DeskPaymentPage extends ConsumerWidget {
     final work = model.approvalsWorkUntil;
     return DeskDocument(
       children: [
+        if (!isWatching && model.buttons.any((b) => b.approves))
+          const DeskHiddenActivity(),
         _Who(
           proposal: p,
           title: sending?.running ?? false ? kSendingNow : model.title,
@@ -283,6 +280,25 @@ class _Strip extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       DeskBlock(top: deskIsShort(context) ? 12 : 16, child: child);
+}
+
+class DeskHiddenActivity extends ConsumerWidget {
+  const DeskHiddenActivity({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(hiddenActivityProvider)) {
+        null => const SizedBox.shrink(),
+        final hidden => _Strip(
+          DeskNext(
+            kMayHide,
+            body: hidden,
+            icon: DeskIcons.warn,
+            tone: DeskTone.warn,
+            onTap: () => unawaited(context.push('/status')),
+          ),
+        ),
+      };
 }
 
 class DeskAlertStrip extends StatelessWidget {

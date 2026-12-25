@@ -20,12 +20,15 @@ extension _DeskProposal on _ProposalScreenState {
       return DeskDocumentPage(
         key: ValueKey('request ${p.id}'),
         crumb: crumb,
-        bar: DeskBarRow(
-          note: model.kind == RequestKind.dontApprove
-              ? declineNote(_input(p))
-              : model.note,
-          actions: _deskRequestActions(p, model),
-        ),
+        bar: switch (_deskRequestActions(p, model)) {
+          [] => null,
+          final actions => DeskBarRow(
+            note: model.kind == RequestKind.dontApprove
+                ? declineNote(_input(p))
+                : model.note,
+            actions: actions,
+          ),
+        },
         child: DeskPaymentRequest(
           input: _input(p),
           model: model,
@@ -88,6 +91,8 @@ extension _DeskProposal on _ProposalScreenState {
 
   List<Widget> _deskRequestActions(rust.ProposalInfo p, RequestModel model) {
     final asks = model.asksToApprove || _holdRequest;
+    if (!asks && model.kind == RequestKind.over) return const [];
+    final isHiding = ref.watch(hiddenActivityProvider) != null;
     final decline = DeskActionButton(
       key: const ValueKey('decline'),
       label: 'Decline',
@@ -107,11 +112,11 @@ extension _DeskProposal on _ProposalScreenState {
       decline,
       DeskActionButton(
         key: const ValueKey('approve'),
-        label: model.approveLabel,
+        label: isHiding ? kApproveAnyway : model.approveLabel,
         large: true,
-        kind: ref.watch(hiddenActivityProvider) == null
-            ? DeskButtonKind.primary
-            : DeskButtonKind.secondary,
+        kind: isHiding || model.isCareful
+            ? DeskButtonKind.secondary
+            : DeskButtonKind.primary,
         doneLabel: 'Approved',
         enabled: model.canApprove || _holdRequest,
         afterSeen: true,
@@ -154,6 +159,7 @@ extension _DeskProposal on _ProposalScreenState {
 
   Widget _deskButton(rust.ProposalInfo p, PageButton b) {
     final kind = switch (b.style) {
+      _ when _isDoubted(b) => DeskButtonKind.secondary,
       PageButtonStyle.filled => DeskButtonKind.primary,
       PageButtonStyle.quiet => DeskButtonKind.secondary,
       PageButtonStyle.ghost => DeskButtonKind.ghost,
@@ -163,7 +169,7 @@ extension _DeskProposal on _ProposalScreenState {
     return switch (b.act) {
       PageAct.approve || PageAct.approveInstead => DeskActionButton(
         key: key,
-        label: b.label,
+        label: _labelOf(b),
         kind: kind,
         large: large,
         doneLabel: 'Approved',
@@ -177,6 +183,19 @@ extension _DeskProposal on _ProposalScreenState {
         label: b.label,
         kind: kind,
         onPressed: () => _cancelOnce('Cancel'),
+      ),
+      PageAct.checkNow => DeskActionButton(
+        key: key,
+        label: b.label,
+        busyLabel: 'Checking...',
+        kind: kind,
+        onPressed: _checkNow,
+      ),
+      PageAct.pickServer => DeskButton(
+        key: key,
+        label: b.label,
+        kind: kind,
+        onPressed: () => unawaited(context.push('/zcash-server')),
       ),
       PageAct.takeBack => DeskActionButton(
         key: key,

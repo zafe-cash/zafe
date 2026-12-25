@@ -519,14 +519,6 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     await refreshFresh();
   }
 
-  Future<String?> cancel(String id) async {
-    final result = await cancelPayment(id);
-    if (cancelProblem(result) case final problem?) {
-      throw UserFacingError('$kCancelNotSent. $problem');
-    }
-    return result.replacedBy;
-  }
-
   Future<rust.CancelResult> cancelPayment(String id) async {
     final result = await ref
         .read(relaunchGuardProvider)

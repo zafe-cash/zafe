@@ -124,7 +124,6 @@ class MobileTopNav extends StatelessWidget {
     final label = syncLabel;
     if (_variant == _MobileTopNavVariant.account &&
         label != null &&
-        label.length + accountName.length > _oneRow &&
         MediaQuery.textScalerOf(context).scale(10) > 13) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -144,8 +143,6 @@ class MobileTopNav extends StatelessWidget {
       },
     );
   }
-
-  static const _oneRow = 14;
 
   Widget _sync(BuildContext context) {
     final colors = context.colors;
@@ -213,12 +210,13 @@ class MobileTopNav extends StatelessWidget {
           Expanded(
             child: Align(alignment: Alignment.centerLeft, child: account),
           ),
-          if (sync && syncLabel != null)
+          if (sync && syncLabel != null) ...[
+            const SizedBox(width: AppSpacing.s),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.6),
               child: _sync(context),
-            )
-          else
+            ),
+          ] else
             const SizedBox(width: AppSpacing.sm),
         ],
       ),

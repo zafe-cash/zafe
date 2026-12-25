@@ -35,10 +35,12 @@ class RecipientsCard extends ConsumerWidget {
     Key? key,
     void Function(int)? onRemove,
     bool inFull = false,
+    Set<String> newPayees = const {},
     Set<int> lookalikes = const {},
   }) : this(
          key: key,
          inFull: inFull,
+         newPayees: newPayees,
          lookalikes: lookalikes,
          lines: [
            for (final p in payments)

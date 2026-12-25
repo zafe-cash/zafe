@@ -85,27 +85,22 @@ bool moneyAtRisk(WidgetRef ref) => sameKeysStill(
   ref.watch(pastChangesProvider).value ?? const [],
 );
 
-({String body, void Function(BuildContext context) open})? unapprovedNews(
-  WidgetRef ref,
-) {
+({String title, String body, void Function(BuildContext context) open})?
+unapprovedNews(WidgetRef ref) {
   final spends = ref.watch(unapprovedSpendsProvider);
   if (spends.isEmpty) return null;
   final latest = spends.reduce((a, b) => b.minedHeight > a.minedHeight ? b : a);
   final hide = ref.watch(privacyModeProvider);
-  final summary = unapprovedSummary(
-    amount: hide || latest.leftZat == BigInt.zero
-        ? ''
-        : _zec(latest.leftZat, hide: hide),
-    when: _when(ref, latest),
-  );
+  final when = sentAround(_when(ref, latest));
   return (
-    body: [
-      if (summary.isNotEmpty) summary,
-      askOthersNow(_others(ref)),
-    ].join(' '),
+    title: unapprovedTitle(_amountOf(latest, hide: hide)),
+    body: [if (when.isNotEmpty) when, askOthersNow(_others(ref))].join(' '),
     open: (context) => context.push('/unapproved'),
   );
 }
+
+String _amountOf(rust.UnapprovedSpendDetail spend, {required bool hide}) =>
+    hide || spend.leftZat == BigInt.zero ? '' : _zec(spend.leftZat, hide: hide);
 
 class UnapprovedAlert extends ConsumerWidget {
   const UnapprovedAlert({super.key});
@@ -117,7 +112,7 @@ class UnapprovedAlert extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AlertCard(
-        kUnapprovedTitle,
+        news.title,
         urgent: true,
         body: news.body,
         onTap: () => news.open(context),
@@ -149,10 +144,12 @@ class UnapprovedScreen extends ConsumerWidget {
             limitWait: policy == null ? null : daysText(shownDelayDays(policy)),
           );
     return ZafeScreen(
-      title: 'Money left',
+      title: kUnapprovedPage,
       children: [
         AlertCard(
-          kUnapprovedTitle,
+          spends.length == 1
+              ? unapprovedTitle(_amountOf(spends.single, hide: hide))
+              : '${spends.length} payments were sent without approval in Zafe',
           urgent: true,
           body: summary == null
               ? null
@@ -200,7 +197,7 @@ class UnapprovedScreen extends ConsumerWidget {
                   const DetailDivider(),
                 ],
                 if (_when(ref, spend) case final left when left.isNotEmpty) ...[
-                  DetailRow(label: 'Left', value: left),
+                  DetailRow(label: 'Sent', value: left),
                   const DetailDivider(),
                 ],
                 if (spend.minedHeight > 0) ...[

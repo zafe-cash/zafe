@@ -167,7 +167,7 @@ void main() {
       ),
       DeskShot(
         '14-just-became-signer',
-        () => signersWith(vault: JoinedVaultState(total: 0)),
+        () => signersWith(vault: JoinedVaultState()),
       ),
       DeskShot(
         '15-setup-invite',

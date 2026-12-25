@@ -81,6 +81,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  CancelProblem dco_decode_box_autoadd_cancel_problem(dynamic raw);
+
+  @protected
   ContactInfo dco_decode_box_autoadd_contact_info(dynamic raw);
 
   @protected
@@ -142,6 +145,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ZafeError dco_decode_box_autoadd_zafe_error(dynamic raw);
+
+  @protected
+  CancelProblem dco_decode_cancel_problem(dynamic raw);
 
   @protected
   CancelResult dco_decode_cancel_result(dynamic raw);
@@ -378,6 +384,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
+  CancelProblem? dco_decode_opt_box_autoadd_cancel_problem(dynamic raw);
 
   @protected
   ContactInfo? dco_decode_opt_box_autoadd_contact_info(dynamic raw);
@@ -673,6 +682,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CancelProblem sse_decode_box_autoadd_cancel_problem(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ContactInfo sse_decode_box_autoadd_contact_info(SseDeserializer deserializer);
 
   @protected
@@ -752,6 +766,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ZafeError sse_decode_box_autoadd_zafe_error(SseDeserializer deserializer);
+
+  @protected
+  CancelProblem sse_decode_cancel_problem(SseDeserializer deserializer);
 
   @protected
   CancelResult sse_decode_cancel_result(SseDeserializer deserializer);
@@ -1042,6 +1059,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  CancelProblem? sse_decode_opt_box_autoadd_cancel_problem(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ContactInfo? sse_decode_opt_box_autoadd_contact_info(
@@ -1384,6 +1406,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_cancel_problem(
+    CancelProblem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_contact_info(
     ContactInfo self,
     SseSerializer serializer,
@@ -1502,6 +1530,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ZafeError self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_cancel_problem(CancelProblem self, SseSerializer serializer);
 
   @protected
   void sse_encode_cancel_result(CancelResult self, SseSerializer serializer);
@@ -1877,6 +1908,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_cancel_problem(
+    CancelProblem? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_contact_info(

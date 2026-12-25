@@ -78,10 +78,60 @@ void main() {
     expect(recentTitle(atOld(open), me: me, names: names), 'Not approved');
   });
 
-  test('held line says what can be spent now, and only while some is held', () {
-    expect(heldLine(_balance()), '42.3748 to spend now. Payments hold 100.');
-    expect(heldLine(_balance(held: 0)), isNull);
-    expect(heldLine(null), isNull);
+  test('held line names the payment and says the rest comes back', () {
+    final one = pay(
+      'w',
+      amount: 80,
+      stage: rust.ProposalStage.waiting,
+      holds: 100,
+    );
+    final sent = pay('s', amount: 5, stage: rust.ProposalStage.sent);
+    expect(
+      heldLine(_balance(), [one, sent]),
+      '42.3748 to spend now. The 80 $kTicker payment ties up 100. What\'s left over comes back.',
+    );
+    const several =
+        '42.3748 to spend now. Payments tie up 100. What\'s left over comes back.';
+    expect(heldLine(_balance(), const []), several);
+    expect(
+      heldLine(_balance(), [pay('a', holds: 60), pay('b', holds: 40)]),
+      several,
+    );
+    expect(heldLine(_balance(), [pay('a', holds: 60)]), several);
+    expect(heldLine(_balance(held: 0), [one]), isNull);
+    expect(heldLine(null, const []), isNull);
+  });
+
+  test('without a connection it says what still goes out and who stops it', () {
+    String? says(
+      List<rust.ProposalInfo> payments, {
+      List<String> others = const ['Maya', 'Ravi'],
+      bool hide = false,
+      ChainClock? clock,
+    }) => stillGoesOut(
+      payments,
+      clock: clock ?? clockAt(),
+      others: others,
+      hide: hide,
+    );
+    rust.ProposalInfo waits(String id, {num amount = 80}) =>
+        pay(id, amount: amount, stage: rust.ProposalStage.waiting);
+    final day = clockAt().day(waits('w').sendsAtHeight!);
+    expect(says([pay('open')]), isNull);
+    expect(
+      says([waits('w')]),
+      '80 $kTicker still goes out $day. To stop it, ask Maya or Ravi.',
+    );
+    expect(
+      says([waits('w')], hide: true),
+      'A payment still goes out $day. To stop it, ask Maya or Ravi.',
+    );
+    expect(
+      says([waits('w'), waits('x')]),
+      '2 payments still go out, the first $day. To stop them, ask Maya or Ravi.',
+    );
+    expect(says([waits('w')], others: []), '80 $kTicker still goes out $day.');
+    expect(says([waits('w')], clock: clockAt(DateTime(2026, 12, 25))), isNull);
   });
 
   test('a row without a message recalls only an earlier one', () {

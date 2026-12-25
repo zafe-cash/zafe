@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
+import 'package:zafe/src/core/widgets/full_address_viewer.dart';
 import 'package:zafe/src/features/home/unapproved_spend.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart'
@@ -59,6 +61,12 @@ void main() {
     return calls;
   }
 
+  void expectNothingToHandOut() {
+    expect(find.byType(PrettyQrView), findsNothing);
+    expect(find.textContaining('Share'), findsNothing);
+    expect(find.textContaining('Copy'), findsNothing);
+  }
+
   testWidgets('after the move it says so and leads to the new address', (
     tester,
   ) async {
@@ -71,6 +79,12 @@ void main() {
     expect(shown, contains('This is the old address'));
     expect(shown, contains('The vault has moved.'));
     expect(shown, isNot(contains('Signers are changing')));
+    expectNothingToHandOut();
+    await tester.tap(find.text('Show the old address'));
+    await settleTaps(tester);
+    expect(shownText(tester), contains('Old address'));
+    expect(find.byType(FullAddressText), findsOneWidget);
+    expectNothingToHandOut();
     await tester.tap(find.text(kSwitchLabel));
     await settleTaps(tester);
     expect(calls, ['unlock', 'follow']);
@@ -85,7 +99,7 @@ void main() {
       action: rust.MemberChangeAction.left,
     );
     final shown = shownText(tester);
-    expect(shown, contains('Ask its signers for the new address.'));
+    expect(shown, contains('Ask Maya for the new address.'));
     expect(find.text(kSwitchLabel), findsNothing);
   });
 
@@ -98,7 +112,10 @@ void main() {
       changing: false,
       spends: [spent('9f' * 32)],
     );
-    await tester.tap(find.text('Don\'t receive here'));
+    expect(shownText(tester), contains('Don\'t receive here'));
+    expect(shownText(tester), isNot(contains('u1l8')));
+    expectNothingToHandOut();
+    await tester.tap(find.text('See what to do'));
     await settleTaps(tester);
     expect(find.text('MONEY LEFT ROUTE'), findsOneWidget);
   });
@@ -125,13 +142,26 @@ void main() {
     expect(find.text(kSwitchLabel), findsNothing);
   });
 
-  testWidgets('with the warning both buttons are whole on a phone', (
+  testWidgets('while the move is planned, Copy says what it copies', (
     tester,
   ) async {
     await open(tester, rust.MemberChangeStage.waiting);
     expect(shownText(tester), contains('This address is being replaced'));
-    for (final label in ['Share vault address', 'Copy vault address']) {
-      expect(tester.getRect(find.text(label)).bottom, lessThan(764));
-    }
+    expect(find.text('Copy the address being replaced'), findsOneWidget);
+    expect(find.text('Copy vault address'), findsNothing);
+    expect(find.text('Share vault address'), findsNothing);
+    expect(find.byType(PrettyQrView), findsNothing);
+  });
+
+  testWidgets('an unsafe address stays hidden while signers change', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      rust.MemberChangeStage.waiting,
+      spends: [spent('9f' * 32)],
+    );
+    expect(shownText(tester), contains('Don\'t receive here'));
+    expectNothingToHandOut();
   });
 }
