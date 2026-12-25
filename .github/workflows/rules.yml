@@ -2,7 +2,7 @@ name: Rules
 
 on:
   push:
-    branches: [main]
+    branches: [main, old-vaults]
   pull_request:
 
 concurrency:

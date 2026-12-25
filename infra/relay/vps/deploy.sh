@@ -5,6 +5,7 @@ network=${1:?usage: deploy.sh <testnet|mainnet> <image@sha256:...> <domain>}
 image=${2:?usage: deploy.sh <testnet|mainnet> <image@sha256:...> <domain>}
 domain=${3:?usage: deploy.sh <testnet|mainnet> <image@sha256:...> <domain>}
 cd "$(dirname "$0")"
+RELAY_API=2
 
 case $network in
     testnet) NET=TESTNET ;;
@@ -23,6 +24,26 @@ if [ -n "$token" ]; then
     trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 fi
 docker pull -q "$image"
+
+speaks() {
+    local probe=zafe-preflight-$network got=
+    docker rm -f "$probe" >/dev/null 2>&1 || true
+    docker run -d --name "$probe" --network none --user 10001:10001 --read-only --tmpfs /tmp \
+        --memory 256m -e ZAFE_RELAY_DB=:memory: "$image" >/dev/null || return 1
+    for _ in $(seq 20); do
+        got=$(docker exec "$probe" bash -c \
+            'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /v1/info HTTP/1.0\r\n\r\n" >&3; cat <&3' 2>/dev/null |
+            grep -o '"relay_api":[0-9]*' | cut -d: -f2) && break
+        sleep 0.5
+    done
+    docker rm -f "$probe" >/dev/null 2>&1 || true
+    echo "$got"
+}
+api=$(speaks) || true
+[ "$api" = "$RELAY_API" ] || {
+    echo "refused: $image speaks relay API '${api:-none}', this server holds the old vaults (API $RELAY_API)" >&2
+    exit 1
+}
 
 docker run --rm -v /var/backups/zafe-relay:/b --entrypoint /bin/sh "$image" \
     -c "install -d -m700 -o 10001 -g 10001 /b/$network"
@@ -82,5 +103,5 @@ fi
 mkdir -p deployed
 printf '{"image":"%s","domain":"%s","at":%s}\n' "$image" "$domain" "$(date -u +%s)" >"deployed/$network.json"
 
-docker image prune -af --filter until=168h >/dev/null
+docker image prune -af --filter until=168h --filter label!=cash.zafe.line=bonsai >/dev/null
 echo "deployed $network $image"
