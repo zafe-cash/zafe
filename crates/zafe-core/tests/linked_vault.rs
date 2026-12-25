@@ -31,7 +31,7 @@ use zafe_core::{
     payments::{Desk, PayError},
     pq::PqKeys,
     relay_client::{RelayClient, RelayClientError},
-    vault::{PayeeTerms, VaultEvent},
+    vault::{PayeeTerms, Purpose, VaultEvent},
     view::ViewMaterial,
 };
 use zafe_proto::{Envelope, Identity, MailboxId};
@@ -108,20 +108,24 @@ impl Phone {
     }
 
     async fn back_up(&self) {
+        self.log(&VaultEvent::BackupVerified {
+            epoch: self.material.descriptor.epoch,
+            at: NOW,
+        })
+        .await;
+    }
+
+    async fn log(&self, event: &VaultEvent) {
         let (mut chain, mut state) = load_state(&self.relay, &self.id, &self.material)
             .await
             .unwrap();
-        let event = VaultEvent::BackupVerified {
-            epoch: self.material.descriptor.epoch,
-            at: NOW,
-        };
         append_event(
             &self.relay,
             &self.id,
             &self.material,
             &mut chain,
             &mut state,
-            &event,
+            event,
             &mut rng(),
         )
         .await
@@ -492,6 +496,61 @@ async fn a_computer_sees_what_its_phone_sees_and_sends_nothing() {
         .await
         .expect("its own copies are enough to show the vault again");
     assert_eq!(copied.balance.total, seen.balance.total);
+}
+
+#[tokio::test]
+async fn a_computer_shows_the_true_record_of_a_transaction_logged_three_times() {
+    let mut world = world(214, (2, 3), None).await;
+    let computer = world.link(0).await;
+    let id = world.phones[0]
+        .at(async |desk| desk.pay(vec![payee(ZEC)], &mut rng()).await)
+        .await
+        .unwrap()
+        .0;
+    let first = world.phones[0]
+        .at(async |desk| Ok(desk.state().payment(&id).unwrap().clone()))
+        .await
+        .unwrap();
+    let again = |payees| VaultEvent::Payment {
+        pczt: first.pczt.clone(),
+        purpose: Purpose::Pay(payees),
+        replaces: Vec::new(),
+        cancel: None,
+        at: NOW,
+    };
+    let taken_back = VaultEvent::TakeBack {
+        record: first.record,
+        at: NOW,
+    };
+    world.phones[0].log(&taken_back).await;
+    world.phones[2].log(&again(vec![payee(2 * ZEC)])).await;
+    world.phones[0].log(&again(vec![payee(ZEC)])).await;
+    world.phones[1]
+        .at(async |desk| desk.approve(&id, &mut rng()).await)
+        .await
+        .unwrap();
+
+    let (records, approved) = computer
+        .with(async |computer, mut chain| {
+            let reading = computer.read(&mut chain, NOW).await.unwrap();
+            let state = reading.state();
+            let known = reading.record_for(state, &id).unwrap();
+            assert_eq!(reading.one_record_each(state).count(), 1);
+            (state.records_of(&id).count(), known.approvals.len())
+        })
+        .await;
+    assert_eq!((records, approved), (3, 1));
+    let seen = computer.overview().await.unwrap();
+    let on_the_phone = world.phones[0]
+        .at(async |desk| Overview::of(desk))
+        .await
+        .unwrap();
+    let shown = seen.payment(&id).unwrap();
+    assert_eq!(shown.payees, vec![payee(ZEC)]);
+    assert_eq!(shown.author, world.phones[0].pk());
+    assert_eq!(shown.approvers, vec![world.phones[1].pk()]);
+    assert_eq!(seen.payments, on_the_phone.payments);
+    assert_eq!(seen.balance, on_the_phone.balance);
 }
 
 #[tokio::test]

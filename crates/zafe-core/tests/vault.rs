@@ -1,11 +1,13 @@
 pub mod common;
 
+use std::collections::BTreeSet;
+
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::vault::Vault;
 use zafe_core::{
     member_keys::KeyRecord,
     node::{NodeError, VaultMaterial},
-    vault::{VaultDescriptor, VaultError, VaultEvent, VaultState},
+    vault::{ChangeTerms, VaultDescriptor, VaultError, VaultEvent, VaultState},
     view::ViewMaterial,
 };
 use zafe_proto::{
@@ -258,6 +260,28 @@ fn a_swapped_key_breaks_the_description_and_its_signatures() {
         },
     );
     assert!(log.replay().is_ok());
+}
+
+#[test]
+fn a_change_of_members_is_named_by_the_commitment_and_policy_identifier_of_its_vault() {
+    let terms = ChangeTerms {
+        set: 1,
+        threshold: 2,
+        leaving: Vec::new(),
+        joining: 1,
+        relay_url: String::new(),
+        room: None,
+        policy: None,
+    };
+    let honest = Log::new().descriptor();
+    let (mut commitment, mut policy_id) = (honest.clone(), honest.clone());
+    commitment.commitment[31] ^= 1;
+    policy_id.policy_id[31] ^= 1;
+    let names: BTreeSet<[u8; 32]> = [&honest, &commitment, &policy_id]
+        .into_iter()
+        .map(|descriptor| terms.id(&descriptor.hash().unwrap()).unwrap())
+        .collect();
+    assert_eq!(names.len(), 3);
 }
 
 #[test]

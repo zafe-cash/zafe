@@ -2175,3 +2175,63 @@ fn check_descriptor_signatures(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    fn proposed() -> Proposed {
+        Proposed {
+            author: [1; 32],
+            pczt: vec![1, 2, 3],
+            purpose: Purpose::ToOurselves,
+            replaces: Vec::new(),
+            cancel: None,
+            at: 0,
+        }
+    }
+
+    #[test]
+    fn a_payment_record_is_named_by_everything_in_it() {
+        type Edit = fn(&mut Proposed);
+        let edits: [Edit; 9] = [
+            |_| (),
+            |said| said.author[31] ^= 1,
+            |said| said.pczt[2] ^= 1,
+            |said| said.pczt.push(0),
+            |said| said.purpose = Purpose::FromOld { set: 0 },
+            |said| said.purpose = Purpose::FromOld { set: 1 },
+            |said| said.replaces.push([0; 32]),
+            |said| said.cancel = Some(Vec::new()),
+            |said| said.cancel = Some(vec![0]),
+        ];
+        let mut names = BTreeSet::new();
+        for edit in edits {
+            let mut said = proposed();
+            edit(&mut said);
+            names.insert(payment_record(5, &said).unwrap());
+            names.insert(payment_record(6, &said).unwrap());
+        }
+        assert_eq!(names.len(), 2 * edits.len());
+    }
+
+    #[test]
+    fn a_move_record_is_named_by_its_change_and_its_bytes_and_a_set_by_its_records() {
+        let (change, other) = ([1; 32], [2; 32]);
+        let records = [
+            move_record(&change, &[1, 2]),
+            move_record(&change, &[1, 3]),
+            move_record(&other, &[1, 2]),
+        ];
+        assert_eq!(BTreeSet::from(records).len(), 3);
+        let sets = BTreeSet::from([
+            moves_id(&change, &records[..1]),
+            moves_id(&change, &records[..2]),
+            moves_id(&change, &[records[1], records[0]]),
+            moves_id(&other, &records[..1]),
+        ]);
+        assert_eq!(sets.len(), 4);
+    }
+}
