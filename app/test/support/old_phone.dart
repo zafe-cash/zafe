@@ -46,6 +46,8 @@ class OldPhoneApi extends FakeApi {
   final List<String> calls = [];
   final List<List<int>> checked = [];
   List<ops.ProposalInfo> proposals = const [];
+  List<ops.UnapprovedSpendDetail> unapproved = const [];
+  Object? logError;
 
   @override
   bool crateApiDesktopStoreDesktopStoreIsOpen() => true;
@@ -122,6 +124,7 @@ class OldPhoneApi extends FakeApi {
     required List<int> material,
   }) async {
     checked.add(material);
+    if (logError case final error?) throw error;
     return const VaultLog(
       newerVersionEntries: 0,
       sharedNames: [],
@@ -129,6 +132,13 @@ class OldPhoneApi extends FakeApi {
       moves: [],
     );
   }
+
+  @override
+  Future<List<ops.UnapprovedSpendDetail>>
+  crateApiVaultOpsUnapprovedSpendDetails({
+    required ops.VaultSource source,
+    required String lightwalletdUrl,
+  }) async => unapproved;
 
   @override
   Future<List<ops.ProposalInfo>> crateApiVaultOpsListProposals({

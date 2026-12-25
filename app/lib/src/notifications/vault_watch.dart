@@ -344,7 +344,7 @@ Future<void> _registerToken(String token) async {
       );
       registered++;
     } catch (e) {
-      debugPrint('push: register failed for ${v.id}: ${describeError(e)}');
+      debugPrint('push: register failed: ${describeError(e)}');
     }
   }
   debugPrint('push: registered $platform for $registered vault(s)');
@@ -489,7 +489,6 @@ Future<void> _checkSetup(StoredVault v) async {
       ),
     );
   } catch (e, st) {
-    debugPrint('setup check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('setup', e, st);
   }
 }
@@ -514,7 +513,6 @@ Future<void> _checkJoin(StoredVault v) async {
       ),
     );
   } catch (e, st) {
-    debugPrint('join check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('join', e, st);
   }
 }
@@ -556,8 +554,6 @@ Future<void> _checkVault(
     );
     final lightwalletdUrl = ZafeEndpoints.fromPrefs(prefs).lightwalletdUrl;
     final summary = rust_vault.vaultSummary(material: material);
-    debugPrint('vault check: ${summary.name}');
-
     rust.Balance? balance;
     try {
       balance = await rust.vaultBalance(
@@ -606,12 +602,13 @@ Future<void> _checkVault(
         lightwalletdUrl: lightwalletdUrl,
       );
     } catch (_) {}
-    final log = await rust_log.loadVaultLog(seeds: seeds, material: material);
-    if (log.updatedMaterial case final updated?) {
-      await ZafeSecureStore.instance.writeMaterial(v.id, updated);
-    }
-    List<rust.ProposalInfo> proposals;
+    final rust_log.VaultLog log;
+    final List<rust.ProposalInfo> proposals;
     try {
+      log = await rust_log.loadVaultLog(seeds: seeds, material: material);
+      if (log.updatedMaterial case final updated?) {
+        await ZafeSecureStore.instance.writeMaterial(v.id, updated);
+      }
       proposals = await rust.listProposals(
         source: source,
         lightwalletdUrl: lightwalletdUrl,
@@ -622,7 +619,10 @@ Future<void> _checkVault(
         VaultFacts(
           vaultName: vaultName,
           hideAmounts: hideAmounts,
+          received: received,
           unapproved: unapproved,
+          clock: ChainClock.of(balance),
+          seatSince: seatSince,
         ),
       );
       rethrow;
@@ -706,10 +706,9 @@ Future<void> _checkVault(
     try {
       await _checkLinks(v, vaultName, hideAmounts);
     } catch (e) {
-      debugPrint('link check failed for ${v.id}: ${describeError(e)}');
+      debugPrint('link check failed: ${describeError(e)}');
     }
   } catch (e, st) {
-    debugPrint('vault check failed for ${v.id}: ${describeError(e)}');
     await _logBackgroundError('vault', e, st);
   }
 }
