@@ -244,7 +244,10 @@ extension _DeskChange on _ChangeScreenState {
                 SizedBox(height: gap),
                 _steps(
                   model.steps,
-                  waits: c.action == rust.MemberChangeAction.waitForJoiners,
+                  waits:
+                      c.action == rust.MemberChangeAction.waitForJoiners ||
+                      (input.isWatching &&
+                          c.stage == rust.MemberChangeStage.waitingForJoiners),
                 ),
               ],
               if (crowd) ...[

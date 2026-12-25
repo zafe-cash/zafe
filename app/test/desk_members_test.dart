@@ -446,6 +446,9 @@ void main() {
       expect(said, line == null ? findsNothing : findsOneWidget);
       if (line != null) expect(find.text(line), findsOneWidget);
       expect(find.textContaining('Safety words show here'), findsNothing);
+      if (c == changeInvited || c == changeWords) {
+        expect(tester.widget<DeskSteps>(find.byType(DeskSteps)).current, -1);
+      }
     }
   });
 
