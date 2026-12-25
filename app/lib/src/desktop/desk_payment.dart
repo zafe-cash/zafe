@@ -505,8 +505,7 @@ class _Payees extends ConsumerWidget {
                       x.memo,
                       style: DesktopType.body.copyWith(color: d.ink),
                     ),
-                  if (many && payees.isNew.contains(x.address))
-                    Text(kFirstPayment, style: warning),
+                  if (many) DeskPayeeLine.among(payees, address: x.address),
                   if (!many && !isMuted) DeskPayeeLine(payees),
                   if (!many && public)
                     Text(
@@ -726,13 +725,28 @@ class _TxId extends StatelessWidget {
 }
 
 class DeskPayeeLine extends StatelessWidget {
-  const DeskPayeeLine(this.payees, {super.key});
+  const DeskPayeeLine(this.payees, {super.key}) : address = null;
+
+  const DeskPayeeLine.among(
+    this.payees, {
+    super.key,
+    required String this.address,
+  });
 
   final PayeeLines payees;
+  final String? address;
 
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
+    if (address case final one?) {
+      return payees.isNew.contains(one)
+          ? Text(
+              kFirstPayment,
+              style: DesktopType.bodyStrong.copyWith(color: d.goldText),
+            )
+          : const SizedBox.shrink();
+    }
     if (payees.firstLine case final line?) {
       return Text(
         line,

@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -435,6 +436,76 @@ void main() {
       expect(find.textContaining(line), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  desk('every recipient has its own line and is seen before proposing', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await pumpDesk(
+      tester,
+      path: '/send',
+      extra: SendPrefill(
+        payments: [
+          rust.PaymentInput(address: payee, amountZat: zat(2), memo: 'Again'),
+          for (final p in manyPayments.take(3))
+            rust.PaymentInput(
+              address: p.address,
+              amountZat: p.amountZat,
+              memo: p.memo,
+            ),
+        ],
+      ),
+      overrides: deskWith(items: sentTwo, calls: calls),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await settleDesk(tester);
+    expect(find.textContaining('Paid 2 times'), findsOneWidget);
+    expect(
+      find.textContaining('First payment to this address'),
+      findsNWidgets(3),
+    );
+    expect(find.text('Propose and approve'), findsNothing);
+    for (var i = 0; i < 8; i++) {
+      if (find.text('See the rest').evaluate().isEmpty) break;
+      await tester.tap(find.text('See the rest'));
+      await settleDesk(tester);
+      expect(decisions(calls), isEmpty);
+    }
+    expect(inWindow(tester, find.text('Amount')), isTrue);
+    expect(find.text('Propose and approve'), findsOneWidget);
+  });
+
+  desk('nothing says it is building while the password is asked', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    await pumpDesk(
+      tester,
+      path: '/send',
+      extra: SendPrefill(
+        payments: [
+          rust.PaymentInput(address: payee, amountZat: zat(4), memo: ''),
+        ],
+      ),
+      overrides: deskWith(calls: calls, asksPassword: true),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await settleDesk(tester);
+    await tester.tap(find.text('Propose and approve'));
+    await settleDesk(tester);
+    expect(find.text('Propose and approve this payment'), findsOneWidget);
+    expect(find.textContaining('Building'), findsNothing);
+    expect(decisions(calls), isEmpty);
+  });
+
+  desk('a long vault name never breaks inside a word at twice the text size', (
+    tester,
+  ) async {
+    await pumpDesk(tester, path: '/home', textScale: 2, overrides: nineHome());
+    const name = 'International Shielded Grants Committee';
+    final box = tester.renderObject<RenderParagraph>(find.text(name).first);
+    expect(box.size.width, greaterThanOrEqualTo(box.getMinIntrinsicWidth(0)));
   });
 
   desk('the spending limit opens from Settings', (tester) async {

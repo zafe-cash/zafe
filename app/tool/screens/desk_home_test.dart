@@ -21,6 +21,14 @@ void main() {
         () => fourWaiting(),
         act: (t) => pressSeen(t, 'Cancel for everyone'),
       ),
+      DeskShot(
+        '05c-cancel-from-row-end',
+        () => fourWaiting(),
+        act: (t) async {
+          await pressSeen(t, 'Cancel for everyone');
+          await t.ensureVisible(find.text('Keep it'));
+        },
+      ),
       DeskShot('06-six', () => fourWaiting(more: true)),
       DeskShot('07-collecting', () => deskWith(items: [collecting])),
       DeskShot('08-cancelling', () => deskWith(items: [cancelling])),

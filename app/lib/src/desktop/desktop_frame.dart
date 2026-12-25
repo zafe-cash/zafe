@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -424,12 +425,7 @@ class _VaultSwitcherRowState extends ConsumerState<_VaultSwitcherRow> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: DesktopType.vaultName.copyWith(color: d.ink),
-                    ),
+                    _VaultName(name),
                     Text(
                       '${summary.threshold} of ${summary.members.length}',
                       style: DesktopType.body.copyWith(color: d.muted),
@@ -442,6 +438,45 @@ class _VaultSwitcherRowState extends ConsumerState<_VaultSwitcherRow> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _VaultName extends StatelessWidget {
+  const _VaultName(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DesktopType.vaultName.copyWith(color: context.desk.ink);
+    final asked = MediaQuery.textScalerOf(context);
+    final size = style.fontSize!;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final words = TextPainter(
+          text: TextSpan(text: name, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: asked,
+        );
+        words.layout();
+        final widest = words.minIntrinsicWidth;
+        words.dispose();
+        final scale = asked.scale(size) / size;
+        final fits = widest <= box.maxWidth
+            ? scale
+            : math.max(
+                math.min(1.0, scale),
+                scale * (box.maxWidth - 1) / widest,
+              );
+        return Text(
+          name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textScaler: TextScaler.linear(fits),
+          style: style,
+        );
+      },
     );
   }
 }
