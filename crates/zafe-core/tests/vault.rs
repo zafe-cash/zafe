@@ -328,7 +328,7 @@ fn what_was_written_before_the_policy_identifier_is_refused_by_its_version() {
         UnsupportedVersion {
             format: Format::ViewMaterial,
             found: 2,
-            supported: 3
+            supported: 4
         }
     );
     assert_eq!(

@@ -293,8 +293,8 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
   (`CHANGE_MESSAGE` 1), `VaultDescriptor.sets_limit` (`DESCRIPTOR` 3), the `SetsUsed` and `ChangeKey` rules and
   the proposal cap (`VAULT_EVENT` 15). Logs and messages written before that don't read.
   2026-12-25, ZIP 48's `start` and policy identifier (`VaultDescriptor.policy_id` and `commitment` replace
-  `policy_hash`): `VAULT_EVENT` 16, `DESCRIPTOR` 4, `VAULT_MATERIAL` 5, `VIEW_MATERIAL` 4 (3 is the linked-computer work's), `SETUP_MESSAGE` 2 and
-  `CHANGE_MESSAGE` 2, no older reader. `Z48P` itself stayed at version 1, so only our versions tell them apart.
+  `policy_hash`): `VAULT_EVENT` 16, `DESCRIPTOR` 4, `VAULT_MATERIAL` 5, `VIEW_MATERIAL` 4 (3 is the
+  linked-computer work's), `SETUP_MESSAGE` 2 and `CHANGE_MESSAGE` 2, no older reader. `Z48P` itself stayed at version 1, so only our versions tell them apart.
   2026-12-25: `CHAIN_COPY` 2 (server name, last whole read; v1 is read again from the chain), `CHAIN_CLOCK` 1
   (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
