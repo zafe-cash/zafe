@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:zafe/src/desktop/desk_onboarding.dart' show DeskSteps;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
