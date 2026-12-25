@@ -934,6 +934,28 @@ pub(crate) async fn read_facts<S: ChainServer>(
     })
 }
 
+pub(crate) async fn facts_to_cancel<S: ChainServer>(
+    server: &mut S,
+    keys: VaultKeys<'_>,
+    next: Vec<Vault>,
+    files: &VaultFiles,
+    now_secs: u64,
+) -> Result<Facts, PayError> {
+    let read = read_facts(server, keys, next.clone(), files, now_secs);
+    let error = match tokio::time::timeout(LONGEST_READ_BEFORE_THE_COPY, read).await {
+        Ok(Err(PayError::Chain(error))) if !matches!(error, ChainError::Files(_)) => {
+            error.to_string()
+        }
+        Ok(read) => return read,
+        Err(_) => "it took too long".to_owned(),
+    };
+    tracing::warn!("cancelling without the Zcash server's word: {error}");
+    match facts_from_copy(keys, next.clone(), files, Some(now_secs)) {
+        Ok(Some(facts)) => Ok(facts),
+        _ => facts_from_the_log_alone(keys, next, now_secs),
+    }
+}
+
 pub(crate) fn facts_from_the_log_alone(
     keys: VaultKeys<'_>,
     next: Vec<Vault>,
@@ -1078,6 +1100,7 @@ pub async fn resend_earlier<S: ChainServer>(
 }
 
 const BUSY_TRIES: usize = 3;
+const LONGEST_READ_BEFORE_THE_COPY: std::time::Duration = std::time::Duration::from_secs(40);
 const LONGEST_BUSY_WAIT_SECS: u64 = 3;
 
 async fn wait_for_the_relay(secs: u64) {
@@ -1206,14 +1229,23 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         files: &'a VaultFiles,
         asked: Asked,
     ) -> Result<Desk<'a, S>, PayError> {
-        let mut read = Box::pin(node::load_state(relay, me, material)).await;
-        for _ in 0..BUSY_TRIES {
-            match read.as_ref().err().and_then(node::relay_busy_for) {
-                Some(wait) if asked.chain_copy_will_do => wait_for_the_relay(wait).await,
-                _ => break,
+        let patiently = async {
+            let mut read = Box::pin(node::load_state(relay, me, material)).await;
+            for _ in 0..BUSY_TRIES {
+                match read.as_ref().err().and_then(node::relay_busy_for) {
+                    Some(wait) if asked.chain_copy_will_do => wait_for_the_relay(wait).await,
+                    _ => break,
+                }
+                read = Box::pin(node::load_state(relay, me, material)).await;
             }
-            read = Box::pin(node::load_state(relay, me, material)).await;
-        }
+            read
+        };
+        let read = match asked.chain_copy_will_do {
+            true => tokio::time::timeout(LONGEST_READ_BEFORE_THE_COPY, patiently)
+                .await
+                .unwrap_or(Err(NodeError::Timeout("the vault's server"))),
+            false => patiently.await,
+        };
         let (loaded, no_log) = match read {
             Ok(loaded) => (loaded, None),
             Err(error) => match node::log_from_copy(relay, material) {

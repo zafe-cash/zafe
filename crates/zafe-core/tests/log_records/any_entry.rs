@@ -1,9 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use rand::seq::SliceRandom;
 use zafe_bonsai::{
     approve::Approval,
-    payment::{propose_combined, propose_move, Coin, Proposal},
+    payment::{propose_cancel, propose_combined, propose_move, Coin, Proposal},
     rules::SEND_BLOCKS,
     Pczt,
 };
@@ -110,6 +113,13 @@ struct Lies {
     change: Option<[u8; 32]>,
     expected: Vec<TxId>,
     has_a_policy: bool,
+    comes_first: bool,
+}
+
+fn in_log_order(state: &VaultState) -> Vec<Arc<zafe_core::vault::LoggedPayment>> {
+    let mut known: Vec<_> = state.payments.values().cloned().collect();
+    known.sort_by_key(|payment| payment.index);
+    known
 }
 
 fn id_of(pczt: &[u8]) -> Option<TxId> {
@@ -117,31 +127,43 @@ fn id_of(pczt: &[u8]) -> Option<TxId> {
 }
 
 impl Lies {
-    fn with_a_false_value(&mut self, pczt: &[u8]) -> Option<Vec<u8>> {
+    fn with_false_values(&mut self, pczt: &[u8]) -> Option<Vec<u8>> {
         let id = id_of(pczt)?;
         let parsed = Pczt::parse(pczt).ok()?;
-        let value = *parsed
+        let values: Vec<u64> = parsed
             .transparent()
             .pq_inputs()
-            .choose(&mut self.rng)?
-            .value();
-        let (known, lie) = (varint(value), varint(value - 1));
-        (0..pczt.len())
-            .filter(|at| known.len() == lie.len() && pczt[*at..].starts_with(&known))
-            .map(|at| {
-                let mut changed = pczt.to_vec();
-                changed[at..at + lie.len()].copy_from_slice(&lie);
-                changed
-            })
+            .iter()
+            .map(|input| *input.value())
+            .collect();
+        let picked: Vec<u64> = values.choose_multiple(&mut self.rng, 2).copied().collect();
+        let [less, more] = picked[..] else {
+            return None;
+        };
+        let with = |bytes: &[u8], known: u64, lie: u64| -> Vec<Vec<u8>> {
+            let (known, lie) = (varint(known), varint(lie));
+            (0..bytes.len())
+                .filter(|at| known.len() == lie.len() && bytes[*at..].starts_with(&known))
+                .map(|at| {
+                    let mut changed = bytes.to_vec();
+                    changed[at..at + lie.len()].copy_from_slice(&lie);
+                    changed
+                })
+                .collect()
+        };
+        with(pczt, less, less - 1)
+            .iter()
+            .flat_map(|changed| with(changed, more, more + 1))
             .find(|changed| id_of(changed) == Some(id))
     }
 
     fn with_a_false_byte(&mut self, pczt: &[u8]) -> Option<Vec<u8>> {
+        let mut rng = StdRng::seed_from_u64(self.rng.gen());
         let id = id_of(pczt)?;
         (0..64).find_map(|_| {
             let mut changed = pczt.to_vec();
-            let at = self.rng.gen_range(0..changed.len());
-            changed[at] ^= 1 << self.rng.gen_range(0..8);
+            let at = rng.gen_range(0..changed.len());
+            changed[at] ^= 1 << rng.gen_range(0..8);
             (id_of(&changed) == Some(id)).then_some(changed)
         })
     }
@@ -150,7 +172,7 @@ impl Lies {
         let lie = match self.rng.gen_range(0..4) {
             0 => None,
             1 => self.with_a_false_byte(pczt),
-            _ => self.with_a_false_value(pczt),
+            _ => self.with_false_values(pczt),
         };
         lie.unwrap_or_else(|| pczt.to_vec())
     }
@@ -161,7 +183,7 @@ impl Lies {
 
     async fn as_a_payment(&mut self, world: &mut World, pczt: &[u8]) {
         let state = world.members[LIAR].state().await;
-        let known: Vec<_> = state.payments.values().cloned().collect();
+        let known = in_log_order(&state);
         let picked = known.choose(&mut self.rng);
         let purpose = match self.rng.gen_range(0..6) {
             0 => Purpose::Pay(vec![payee(ZEC)]),
@@ -217,7 +239,7 @@ impl Lies {
             &timing,
             &mut zrng(),
         );
-        let Ok(proposals) = (match self.rng.gen_bool(0.9) {
+        let Ok(proposals) = (match self.rng.gen_bool(0.9) || self.comes_first {
             true => whole.map(|one| vec![one]),
             false => propose_move(
                 &bench.chain,
@@ -268,7 +290,7 @@ impl Lies {
 
     async fn anything(&mut self, world: &mut World) {
         let state = world.members[LIAR].state().await;
-        let known: Vec<_> = state.payments.values().cloned().collect();
+        let known = in_log_order(&state);
         let picked = known.choose(&mut self.rng).cloned();
         let other = known.choose(&mut self.rng).cloned();
         let (Some(picked), Some(other)) = (picked, other) else {
@@ -335,8 +357,8 @@ impl Lies {
     async fn takes_back_what_they_can(&mut self, world: &mut World) {
         let state = world.members[LIAR].state().await;
         let liar = world.members[LIAR].pk();
-        let own = state.payments.values().filter(|known| known.author == liar);
-        for known in own {
+        let known = in_log_order(&state);
+        for known in known.iter().filter(|known| known.author == liar) {
             let event = VaultEvent::TakeBack {
                 record: known.record,
                 at: NOW,
@@ -356,10 +378,29 @@ impl Lies {
         }
     }
 
+    async fn with_a_lie_for_sure(&mut self, world: &mut World, pczt: &[u8]) {
+        let (pczt, purpose) = match self.with_false_values(pczt) {
+            Some(changed) => (changed, Purpose::ToOurselves),
+            None => (pczt.to_vec(), Purpose::Pay(vec![payee(ZEC)])),
+        };
+        let event = VaultEvent::Payment {
+            pczt,
+            purpose,
+            replaces: Vec::new(),
+            cancel: None,
+            at: NOW,
+        };
+        assert!(self.log(world, event).await, "the lie is logged");
+    }
+
     async fn expect(&mut self, world: &mut World, truth: Vec<Proposal>) {
         for proposal in truth {
             self.expected.push(proposal.id);
-            self.as_a_payment(world, &proposal.pczt).await;
+            if self.comes_first {
+                self.with_a_lie_for_sure(world, &proposal.pczt).await;
+            } else {
+                self.as_a_payment(world, &proposal.pczt).await;
+            }
         }
     }
 }
@@ -387,7 +428,14 @@ async fn tap<T>(
     }
 }
 
-async fn going_home(world: &mut World, coins: &[Coin], combined: bool) -> Vec<Proposal> {
+#[derive(Clone, Copy)]
+enum Guess {
+    Transfer,
+    Combined,
+    Cancel,
+}
+
+async fn going_home(world: &mut World, coins: &[Coin], guess: Guess) -> Vec<Proposal> {
     let member = &mut world.members[LIAR];
     let window = member.state().await.descriptor.proposal_expiry_blocks;
     let bench = Bench::of(member, None, 7 * DAY).await;
@@ -402,9 +450,13 @@ async fn going_home(world: &mut World, coins: &[Coin], combined: bool) -> Vec<Pr
             delay: None,
         };
         let (chain, vault) = (&bench.chain, &bench.vault);
-        match combined {
-            true => propose_combined(chain, vault, coins, &timing, &mut zrng()),
-            false => propose_transfer(chain, vault, vault, coins, &timing, &mut zrng()),
+        match guess {
+            Guess::Combined => propose_combined(chain, vault, coins, &timing, &mut zrng()),
+            Guess::Transfer => propose_transfer(chain, vault, vault, coins, &timing, &mut zrng()),
+            Guess::Cancel => {
+                let ids: Vec<_> = coins.iter().map(|coin| coin.id).collect();
+                propose_cancel(chain, vault, &ids, coins, timing.tip, window, &mut zrng())
+            }
         }
         .unwrap()
     })
@@ -420,13 +472,14 @@ async fn sorted_coins(world: &mut World) -> Vec<Coin> {
     coins
 }
 
-async fn tell(story: Story, seed: u64) -> (usize, Option<String>) {
+async fn tell(story: Story, seed: u64, comes_first: bool) -> (usize, Option<String>) {
     let mut lies = Lies {
         rng: StdRng::seed_from_u64(seed),
         rival: None,
         change: None,
         expected: Vec::new(),
         has_a_policy: false,
+        comes_first,
     };
     let mut model = Model::default();
     let coins: &[u64] = match story {
@@ -460,7 +513,8 @@ async fn tell(story: Story, seed: u64) -> (usize, Option<String>) {
         .count();
     let broken = model.broken(&mut world).await;
     println!(
-        "seed {seed} {story:?}: {} records of {} transactions, {} guessed first; {}",
+        "seed {seed} {story:?}{}: {} records of {} transactions, {} guessed first; {}",
+        if comes_first { ", lies first" } else { "" },
         state.payments.len(),
         state.transactions.len(),
         model.lies_before_the_truth,
@@ -568,7 +622,7 @@ async fn removes_the_liar(world: &mut World, lies: &mut Lies, model: &mut Model,
     for ahead in 0..TIPS_GUESSED {
         let mut coins = sorted_coins(world).await;
         match lies.rng.gen_range(0..6) {
-            0 => {}
+            0 if !lies.comes_first => {}
             1 => coins[0].value -= 1,
             _ => {
                 coins[0].value -= 1;
@@ -640,7 +694,7 @@ async fn calls_off(world: &mut World, lies: &mut Lies, model: &mut Model, seed: 
         })
         .copied()
         .collect();
-    let truth = going_home(world, &moved, false).await;
+    let truth = going_home(world, &moved, Guess::Transfer).await;
     lies.expect(world, truth).await;
     lies.some(world, 2).await;
     for who in HONEST {
@@ -667,11 +721,11 @@ async fn calls_off(world: &mut World, lies: &mut Lies, model: &mut Model, seed: 
 async fn cancels_the_rest(world: &mut World, lies: &mut Lies, model: &mut Model) {
     let id = world.members[LIAR].pay(ZEC).await.unwrap();
     world.chain.set(|node| node.swallows = true);
-    if lies.rng.gen_bool(0.5) {
+    if lies.rng.gen_bool(0.5) || lies.comes_first {
         world.members[HONEST[0]].approve(id).await.unwrap();
     }
     let coins = sorted_coins(world).await;
-    let truth = going_home(world, &coins[..1], false).await;
+    let truth = going_home(world, &coins[..1], Guess::Cancel).await;
     lies.expect(world, truth).await;
     lies.some(world, 2).await;
     for who in HONEST {
@@ -704,7 +758,7 @@ fn is_over_already(error: PayError) -> Result<(), PayError> {
 
 async fn combines(world: &mut World, lies: &mut Lies, model: &mut Model) {
     let coins = sorted_coins(world).await;
-    let truth = going_home(world, &coins, true).await;
+    let truth = going_home(world, &coins, Guess::Combined).await;
     lies.expect(world, truth).await;
     lies.some(world, 2).await;
     let combined = tap(world, lies, HONEST[0], async |member| {
@@ -732,20 +786,19 @@ async fn holds(story: Story, start: u64) {
     let number = |name: &str| std::env::var(name).ok().and_then(|text| text.parse().ok());
     let first = start + number("ZAFE_LOG_FIRST_SEED").unwrap_or(0);
     let count = number("ZAFE_LOG_SEEDS").unwrap_or(3);
-    let mut guessed = 0;
     for seed in first..first + count {
-        let (lies, broken) = tell(story, seed).await;
-        guessed += lies;
+        let (_, broken) = tell(story, seed, false).await;
         assert_eq!(broken, None);
     }
-    let is_guessed = matches!(
-        story,
-        Story::RemovesTheLiar
-            | Story::CallsAChangeOff
-            | Story::CancelsWhatDoesntWait
-            | Story::CombinesCoins
-    );
-    assert!(guessed > 0 || !is_guessed, "no lie came before the truth");
+    let has_guesses = !matches!(story, Story::CancelsWhatWaits | Story::StaysUnderTheLimit);
+    for seed in (first..first + count.div_ceil(3)).filter(|_| has_guesses) {
+        let (guessed, broken) = tell(story, seed, true).await;
+        assert_eq!(broken, None);
+        assert!(
+            guessed > 0,
+            "seed {seed} {story:?}: no lie came before the truth"
+        );
+    }
 }
 
 #[tokio::test]

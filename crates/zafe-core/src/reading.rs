@@ -6,12 +6,12 @@ use zafe_bonsai::{
 use zafe_proto::{Identity, MailboxId};
 
 use crate::{
-    chain_access::{ChainError, ChainServer, VaultFiles},
+    chain_access::{ChainServer, VaultFiles},
     changes::ChangeStatus,
     member_keys::member_seed,
     payments::{
-        facts_from_copy, facts_from_the_log_alone, next_vaults, note_changes, own_key, read_facts,
-        Facts, PayError, VaultKeys,
+        facts_from_copy, facts_to_cancel, next_vaults, note_changes, own_key, read_facts, Facts,
+        PayError, VaultKeys,
     },
     state_dir,
     vault::{LoggedPayment, MemberInfo, VaultState},
@@ -112,18 +112,9 @@ impl Reading {
         let now_secs = asked.now_secs;
         let known: Vec<[u8; 32]> = files.record(state_dir::MOVED_TO)?.unwrap_or_default();
         let next = next_vaults(&state, &known);
-        let read = read_facts(server, keys, next.clone(), files, now_secs).await;
-        let mut facts = match read {
-            Err(PayError::Chain(error))
-                if asked.chain_copy_will_do && !matches!(error, ChainError::Files(_)) =>
-            {
-                tracing::warn!("cancelling without the Zcash server's word: {error}");
-                match facts_from_copy(keys, next.clone(), files, Some(now_secs)) {
-                    Ok(Some(facts)) => facts,
-                    _ => facts_from_the_log_alone(keys, next, now_secs)?,
-                }
-            }
-            read => read?,
+        let mut facts = match asked.chain_copy_will_do {
+            true => facts_to_cancel(server, keys, next, files, now_secs).await?,
+            false => read_facts(server, keys, next, files, now_secs).await?,
         };
         let done: Vec<[u8; 32]> = state
             .changes
@@ -139,7 +130,10 @@ impl Reading {
         if done != known && !facts.view.is_a_copy {
             files.keep_record(state_dir::MOVED_TO, &done)?;
             let next = next_vaults(&state, &done);
-            facts = read_facts(server, keys, next, files, now_secs).await?;
+            facts = match asked.chain_copy_will_do {
+                true => facts_to_cancel(server, keys, next, files, now_secs).await?,
+                false => read_facts(server, keys, next, files, now_secs).await?,
+            };
         }
         note_changes(&mut facts, &state, files)?;
         facts.count_what_was_approved_before(&past.states);

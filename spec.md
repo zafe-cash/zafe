@@ -268,7 +268,7 @@ the history an app reads is partly written by strangers.
 - **Cancelling needs neither our server nor the log.** Every waiting payment that k members approved has k
   cancel signatures in the phone's own copy. The app sends the cancel to the chain first and logs it
   afterwards, also when our server is down, refuses, or the log is full, and when the chain server's
-  history or height doesn't add up. Sending a payment that is due works from the copy too. A cancel that
+  history or height doesn't add up. It waits at most 40 seconds for each read before it goes on with its copy. Sending a payment that is due works from the copy too. A cancel that
   still lacks signatures, and taking back a payment that doesn't wait, need the log.
 - **Nothing a server says makes an app forget, refuse or delay a cancel** while the payment could still be
   mined. The app checks a cancel against the payment itself, not against the server's height, history or

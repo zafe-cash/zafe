@@ -155,6 +155,10 @@ with changed coin values and bytes, and takes back what they can. Honest phones 
 mined, no more than the limit leaves without a wait, no honest tap is refused, a change by k honest
 members completes, a change called off by k doesn't, and honest phones agree.
 
+The random runs log a lie before the truth only sometimes. So each story in which the next transaction can be
+guessed also has runs where every guess is logged first with something false in it (coin values that keep the
+sum, since the ID covers the fee; a false payee when there is one coin), and those must meet the truth.
+
 It doesn't put an entry between an honest phone's reading of the log and its writing, so the rule for
 taking back is tested on its own
 (`a_copy_of_someones_payment_cant_be_logged_and_taken_back_against_them`).

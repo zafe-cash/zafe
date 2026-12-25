@@ -71,6 +71,25 @@ pub async fn start_relay_refusing(
     RelayClient::new(format!("http://{addr}"))
 }
 
+pub async fn start_relay_stalling(
+    relay: zafe_relay::Relay,
+    stalled: &'static [&'static str],
+) -> RelayClient {
+    use axum::{extract::Request, middleware::Next};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let router = relay.router().layer(axum::middleware::from_fn(
+        move |request: Request, next: Next| async move {
+            if stalled.contains(&request.uri().path()) {
+                std::future::pending::<()>().await;
+            }
+            next.run(request).await
+        },
+    ));
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    RelayClient::new(format!("http://{addr}"))
+}
+
 pub type Requests = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
 pub async fn start_counted_relay(relay: zafe_relay::Relay) -> (RelayClient, Requests) {

@@ -14,7 +14,7 @@ build() {
 }
 
 relay_up() {
-  ZAFE_RELAY_LISTEN=127.0.0.1:8787 ZAFE_RELAY_DB="$WORK/relay.sqlite" \
+  ZAFE_RELAY_NAMES=127.0.0.1:8787,localhost:8787,10.0.2.2:8787 ZAFE_RELAY_LISTEN=127.0.0.1:8787 ZAFE_RELAY_DB="$WORK/relay.sqlite" \
     nohup "$BIN/zafe-relay" >> "$WORK/relay.log" 2>&1 &
   echo $! > "$WORK/relay.pid"
   for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/8787) 2>/dev/null && break; sleep 0.2; done

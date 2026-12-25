@@ -62,6 +62,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       show progress while a new phone reads a large one (`ChainError::StillReading`), and say when a
       full check doesn't finish (`ChainView::unchecked`), with another server as the way out. `Overview` and
       the bridge don't carry these yet, so nobody is told today.
+- [ ] *(check)* Only a payment to someone else keeps its coins held while the phone hasn't read up to its expiry
+      (`Facts::may_have_run_out`). For a move, combined coins and late coins, a server that gives heights but not
+      the new blocks for more than 30 blocks past the expiry makes the coins look free, and `Facts::fate` calls
+      such a move over at its expiry without a margin. It clears once the blocks are read; use `read_to` there too.
+- [ ] A cancel waits at most 40 s for the vault's server and then 40 s for the Zcash server: 80 s when both hang.
 - [ ] Two or more dishonest members can fill the log. Cancels and due payments still go out; new payments
       can't be logged until the vault moves servers.
 - [x] Changing members in core, CLI and bridge (2026-12-23): [member-changes.md](member-changes.md),
