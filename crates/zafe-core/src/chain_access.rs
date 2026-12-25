@@ -312,6 +312,10 @@ impl VaultFiles {
         self.read(name, Format::ChangeFile)
     }
 
+    pub(crate) fn has_record(&self, name: &str) -> bool {
+        self.dir.join(name).exists()
+    }
+
     pub(crate) fn keep_record<T: Serialize>(
         &self,
         name: &str,

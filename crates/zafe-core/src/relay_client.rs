@@ -88,6 +88,10 @@ impl RelayClientError {
         }
     }
 
+    pub fn is_busy(&self) -> bool {
+        matches!(self, RelayClientError::RateLimited { .. })
+    }
+
     pub fn app_outdated(&self) -> bool {
         match self {
             RelayClientError::VersionRejected {
@@ -709,6 +713,15 @@ impl RelayClient {
         mailbox: MailboxId,
         after: u64,
     ) -> Result<Vec<(u64, Envelope)>, RelayClientError> {
+        Ok(self.inbox_page(who, mailbox, after).await?.0)
+    }
+
+    pub async fn inbox_page(
+        &self,
+        who: &Identity,
+        mailbox: MailboxId,
+        after: u64,
+    ) -> Result<(Vec<(u64, Envelope)>, Option<u64>), RelayClientError> {
         let response: InboxResponse = self
             .signed(
                 "/v1/inbox",
@@ -720,7 +733,13 @@ impl RelayClient {
                 },
             )
             .await?;
-        Ok(response.decoded())
+        let held = &response.envelopes;
+        let bytes = zafe_proto::relay::page_bytes(held.iter().map(|(_, bytes)| bytes.as_slice()));
+        let next = held
+            .last()
+            .filter(|_| zafe_proto::relay::page_may_continue(held.len(), bytes))
+            .map(|(cursor, _)| *cursor);
+        Ok((response.decoded(), next))
     }
 
     pub async fn ack_inbox(

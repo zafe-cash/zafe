@@ -1,7 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use rand_core::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -17,11 +14,11 @@ use crate::{
     member_keys::{member_seed, KeyRecord, PolicyTerms},
     network::ZafeNetwork,
     node::{
-        attest_backup, read_inbox, read_next_log, safety_circle, send_fresh, Circle, NodeError,
-        SeqCounter, VaultMaterial, VaultRelay,
+        attest_backup, read_inbox, read_next_log, relay_may_answer_later, safety_circle,
+        send_fresh, Circle, NodeError, SeqCounter, VaultMaterial, VaultRelay,
     },
     pq::{PqKeys, PqPublic},
-    relay_client::RelayClient,
+    relay_client::{RelayClient, RelayClientError},
     sas, state_dir,
     vault::{
         formed_message, log_key_hash, next_label, next_vault_id, ChangeTerms, VaultDescriptor,
@@ -154,38 +151,58 @@ pub(crate) async fn send_sealed<R: RngCore + CryptoRng>(
     .await
 }
 
-pub(crate) async fn read_room(
-    relay: &RelayClient,
-    me: &Identity,
-    room: MailboxId,
-    change: &[u8; 32],
-) -> Result<Vec<(IdentityPublic, ChangeMessage)>, NodeError> {
-    let members: BTreeMap<[u8; 32], IdentityPublic> = relay
-        .members(me, room)
-        .await?
-        .members
-        .into_iter()
-        .map(|member| (member.sig_pk, member))
-        .collect();
-    let mut out = Vec::new();
-    for (_, sender, envelope) in read_inbox(relay, me, room, &members, 0).await? {
-        if envelope.header.kind != Kind::Change {
-            continue;
+pub(crate) struct RoomMail {
+    pub members: Vec<IdentityPublic>,
+    mail: Vec<(u64, IdentityPublic, Envelope)>,
+}
+
+impl RoomMail {
+    pub async fn read(
+        relay: &RelayClient,
+        me: &Identity,
+        room: MailboxId,
+        join_token: Option<[u8; 32]>,
+    ) -> Result<Self, NodeError> {
+        let members = match (relay.members(me, room).await, join_token) {
+            (Err(RelayClientError::Status { status: 403, .. }), Some(token)) => {
+                relay.join(me, room, token).await?;
+                relay.members(me, room).await?
+            }
+            (read, _) => read?,
         }
-        let plain = match envelope.header.to {
-            Recipient::All => envelope.open(me, &sender).ok(),
-            Recipient::One(_) => envelope
-                .open(me, &sender)
-                .ok()
-                .and_then(|sealed| open_from(me, &sender, change, &sealed)),
-        };
-        let message = plain
-            .and_then(|plain| version::decode::<ChangeMessage>(Format::ChangeMessage, &plain).ok());
-        if let Some(message) = message {
-            out.push((sender, message));
-        }
+        .members;
+        let by_pk = members
+            .iter()
+            .map(|member| (member.sig_pk, *member))
+            .collect();
+        let mail = read_inbox(relay, me, room, &by_pk, 0).await?;
+        Ok(Self { members, mail })
     }
-    Ok(out)
+
+    pub fn envelopes(&self) -> impl Iterator<Item = (&IdentityPublic, &Envelope)> {
+        self.mail
+            .iter()
+            .map(|(_, sender, envelope)| (sender, envelope))
+    }
+
+    pub fn messages(
+        &self,
+        me: &Identity,
+        change: &[u8; 32],
+    ) -> Vec<(IdentityPublic, ChangeMessage)> {
+        self.envelopes()
+            .filter(|(_, envelope)| envelope.header.kind == Kind::Change)
+            .filter_map(|(sender, envelope)| {
+                let opened = envelope.open(me, sender).ok()?;
+                let plain = match envelope.header.to {
+                    Recipient::All => opened,
+                    Recipient::One(_) => open_from(me, sender, change, &opened)?,
+                };
+                let message = version::decode(Format::ChangeMessage, &plain).ok()?;
+                Some((*sender, message))
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -199,7 +216,7 @@ pub struct Compared {
 pub(crate) async fn compare_with(
     relay: &RelayClient,
     me: &Identity,
-    room: MailboxId,
+    (room, mail): (MailboxId, &RoomMail),
     change: &[u8; 32],
     own_record: [u8; 32],
     peer: &IdentityPublic,
@@ -216,7 +233,7 @@ pub(crate) async fn compare_with(
         only_with: Some(*peer),
     };
     let pair_dir = dir.join(state_dir::PAIRS).join(hex::encode(peer.sig_pk));
-    let safety = safety_circle(relay, me, &circle, &pair_dir, key).await?;
+    let safety = safety_circle(relay, me, &circle, mail.envelopes(), &pair_dir, key).await?;
     Ok(safety.agreed.and_then(|agreed| {
         let other = agreed.members.get(&peer.sig_pk)?;
         Some(Compared {
@@ -245,6 +262,14 @@ pub enum JoinProgress {
         words: Vec<PeerWords>,
         material: Box<VaultMaterial>,
     },
+}
+
+pub(crate) fn unless_it_may_answer_later(error: NodeError) -> Result<Option<Compared>, NodeError> {
+    if relay_may_answer_later(&error) {
+        return Err(error);
+    }
+    tracing::warn!("comparing words: {error}");
+    Ok(None)
 }
 
 fn mark(dir: &Path, name: &str) -> Result<(), NodeError> {
@@ -281,7 +306,8 @@ pub async fn say_my_name<R: RngCore + CryptoRng>(
         return Err(NodeError::BadTerms("a name of 1 to 64 bytes".into()));
     }
     let record = own_record(me, invite)?.hash();
-    let mut peers = relay.members(me, invite.room).await?.members;
+    let mail = RoomMail::read(relay, me, invite.room, None).await?;
+    let mut peers = mail.members.clone();
     peers.retain(|peer| peer.sig_pk != me.public().sig_pk);
     peers.sort_by_key(|peer| peer.sig_pk != invite.proposer);
     peers.truncate(MOST_PEERS);
@@ -293,9 +319,11 @@ pub async fn say_my_name<R: RngCore + CryptoRng>(
             told += 1;
             continue;
         }
-        let compared = compare_with(relay, me, room, change, record, peer, dir, key).await;
-        let Ok(Some(compared)) = compared else {
-            continue;
+        let compared = compare_with(relay, me, (room, &mail), change, record, peer, dir, key).await;
+        let compared = match compared {
+            Err(error) if relay_may_answer_later(&error) => return Err(error),
+            Ok(Some(compared)) => compared,
+            Ok(None) | Err(_) => continue,
         };
         let to = (&compared.identity, &compared.pq_key);
         let message = ChangeMessage::Name(name.to_owned());
@@ -316,15 +344,10 @@ pub async fn join_step<R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> Result<JoinProgress, NodeError> {
     let my_pk = me.public().sig_pk;
-    relay.join(me, invite.room, invite.join_token).await?;
+    let mail = RoomMail::read(relay, me, invite.room, Some(invite.join_token)).await?;
     let record = own_record(me, invite)?;
-    let mut peers: Vec<IdentityPublic> = relay
-        .members(me, invite.room)
-        .await?
-        .members
-        .into_iter()
-        .filter(|member| member.sig_pk != my_pk)
-        .collect();
+    let mut peers = mail.members.clone();
+    peers.retain(|member| member.sig_pk != my_pk);
     peers.sort_by_key(|peer| peer.sig_pk != invite.proposer);
     peers.truncate(MOST_PEERS);
     let mut words = Vec::new();
@@ -333,7 +356,7 @@ pub async fn join_step<R: RngCore + CryptoRng>(
         let compared = compare_with(
             relay,
             me,
-            invite.room,
+            (invite.room, &mail),
             &invite.change,
             record.hash(),
             peer,
@@ -341,10 +364,7 @@ pub async fn join_step<R: RngCore + CryptoRng>(
             key,
         )
         .await
-        .unwrap_or_else(|error| {
-            tracing::warn!("comparing words: {error}");
-            None
-        });
+        .or_else(unless_it_may_answer_later)?;
         let is_proposer = peer.sig_pk == invite.proposer;
         words.push(PeerWords {
             peer: peer.sig_pk,
@@ -384,8 +404,8 @@ pub async fn join_step<R: RngCore + CryptoRng>(
         .filter(|peer| peer.words.is_some())
         .map(|peer| peer.peer)
         .collect();
-    let mut offers: Vec<_> = read_room(relay, me, invite.room, &invite.change)
-        .await?
+    let mut offers: Vec<_> = mail
+        .messages(me, &invite.change)
         .into_iter()
         .filter(|(sender, _)| compared.contains(&sender.sig_pk))
         .filter_map(|(sender, message)| match message {
@@ -531,7 +551,9 @@ pub async fn what_the_room_says(
     me: &Identity,
     invite: &JoinInvite,
 ) -> Result<RoomSays, NodeError> {
-    let messages = read_room(relay, me, invite.room, &invite.change).await?;
+    let messages = RoomMail::read(relay, me, invite.room, None)
+        .await?
+        .messages(me, &invite.change);
     let proposer = messages
         .iter()
         .map(|(sender, _)| sender)

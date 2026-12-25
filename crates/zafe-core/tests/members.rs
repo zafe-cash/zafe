@@ -3,7 +3,7 @@ pub mod common;
 use common::{
     chain::{TestChain, NOW, START, ZEC},
     regtest_terms,
-    relay_vault::{start_relay_with, vault_with},
+    relay_vault::{spend_the_budget, start_counted_relay, start_relay_with, vault_with, Requests},
 };
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use zafe_bonsai::{
@@ -22,6 +22,7 @@ use zafe_core::{
     member_keys::{member_seed, PolicyTerms},
     network::ZafeNetwork,
     node::{append_event, load_state, NodeError, Terms, VaultMaterial},
+    overview::ChangeView,
     payments::{Cancelled, Desk, PayError, PaymentStatus, SendResult},
     relay_client::RelayClient,
     vault::{ChangeSigned, PayeeTerms, Purpose, VaultError, VaultEvent, VaultState},
@@ -360,6 +361,16 @@ async fn world_with(
     coins: &[u64],
 ) -> World {
     let relay = start_relay_with(relay).await;
+    world_at(relay, size, seed, terms, coins).await
+}
+
+async fn world_at(
+    relay: RelayClient,
+    size: (u16, u16),
+    seed: u64,
+    terms: Terms,
+    coins: &[u64],
+) -> World {
     let (ids, materials) = vault_with(&relay, size.0, size.1, seed, terms).await;
     let chain = TestChain::new();
     let address = materials[0].descriptor.vault().unwrap().address();
@@ -6025,4 +6036,154 @@ async fn sets_that_run_out(seed: u64, dice: &mut StdRng) {
         world.chain.mine(apart);
     }
     panic!("seed {seed}: sets living {life} blocks kept the change from 3 approvals, taps {apart} apart");
+}
+
+async fn refresh(member: &mut Member) -> Result<Vec<ChangeView>, PayError> {
+    member
+        .at(async |desk| {
+            desk.sync(&mut rng()).await?;
+            zafe_core::overview::changes_of(desk).await
+        })
+        .await?
+}
+
+async fn cost_of_a_refresh(requests: &Requests, member: &mut Member) -> Vec<String> {
+    for _ in 0..3 {
+        refresh(member).await.unwrap();
+    }
+    requests.lock().unwrap().clear();
+    refresh(member).await.unwrap();
+    std::mem::take(&mut *requests.lock().unwrap())
+}
+
+async fn cost_of_a_step(requests: &Requests, joiner: &Newcomer, words: &str) -> Vec<String> {
+    joiner.step(words).await.unwrap();
+    requests.lock().unwrap().clear();
+    joiner.step(words).await.unwrap();
+    std::mem::take(&mut *requests.lock().unwrap())
+}
+
+const LOG_ONLY: [&str; 1] = ["/v1/log/read"];
+const ROOM_ONLY: [&str; 2] = ["/v1/mailbox/members", "/v1/inbox"];
+const LOG_AND_ROOM: [&str; 3] = ["/v1/log/read", "/v1/mailbox/members", "/v1/inbox"];
+
+#[tokio::test]
+async fn a_refresh_asks_the_relay_only_what_may_have_changed() {
+    let (relay, requests) = start_counted_relay(zafe_relay::Relay::new()).await;
+    let mut terms = regtest_terms();
+    terms.policy = Some(policy());
+    let mut world = world_at(relay, (2, 3), 330, terms, &[30 * ZEC]).await;
+    for member in &mut world.members {
+        assert_eq!(cost_of_a_refresh(&requests, member).await, LOG_ONLY);
+    }
+
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    for member in &mut world.members {
+        assert_eq!(cost_of_a_refresh(&requests, member).await, LOG_AND_ROOM);
+    }
+
+    let joiner = Newcomer::new(&world.relay, &invite, 331);
+    world.compare(change, &[0, 1], &joiner).await;
+    for member in &mut world.members {
+        assert_eq!(cost_of_a_refresh(&requests, member).await, LOG_AND_ROOM);
+    }
+    assert_eq!(cost_of_a_step(&requests, &joiner, "").await, ROOM_ONLY);
+
+    let material = world.admit(0, &joiner).await;
+    for member in [0, 1] {
+        world.members[member].ready(change).await.unwrap();
+    }
+    for member in [0, 1] {
+        let member = &mut world.members[member];
+        assert_eq!(cost_of_a_refresh(&requests, member).await, LOG_ONLY);
+    }
+
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    for member in [0, 1] {
+        let member = &mut world.members[member];
+        assert_eq!(cost_of_a_refresh(&requests, member).await, LOG_ONLY);
+    }
+    drop(material);
+}
+
+#[tokio::test]
+async fn a_waiting_payment_and_its_cancel_add_nothing_to_a_refresh() {
+    let (relay, requests) = start_counted_relay(zafe_relay::Relay::new()).await;
+    let mut terms = regtest_terms();
+    terms.policy = Some(policy());
+    let mut world = world_at(relay, (2, 3), 334, terms, &[30 * ZEC]).await;
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    for member in &mut world.members {
+        assert_eq!(cost_of_a_refresh(&requests, member).await, LOG_ONLY);
+    }
+    world.members[1].approve(id).await.unwrap();
+    assert!(matches!(
+        world.members[2].payment(id).await,
+        PaymentStatus::Waiting { .. }
+    ));
+    for member in &mut world.members {
+        assert_eq!(cost_of_a_refresh(&requests, member).await, LOG_ONLY);
+    }
+    world.members[2]
+        .at(async |desk| desk.cancel(&id, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    for member in &mut world.members {
+        assert_eq!(cost_of_a_refresh(&requests, member).await, LOG_ONLY);
+    }
+}
+
+#[tokio::test]
+async fn a_busy_relay_is_said_and_never_looks_like_waiting_for_someone() {
+    use std::sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    };
+    let start = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let time = Arc::new(AtomicU64::new(start));
+    let clock = {
+        let time = time.clone();
+        Arc::new(move || time.load(Ordering::SeqCst))
+    };
+    let limits = zafe_relay::limits::Limits {
+        per_key: Some(zafe_relay::limits::Rate::new(60, 400)),
+        ..zafe_relay::limits::Limits::none()
+    };
+    let relay = zafe_relay::Relay::with_clock(clock).with_limits(limits);
+    let mut world = world_on(relay, (2, 3), 332, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let change = world.members[0].propose(&[leaver], 1, 2).await.unwrap();
+    let invite = world.members[0].invite(change).await;
+    let joiner = Newcomer::new(&world.relay, &invite, 333);
+    world.compare(change, &[0, 1], &joiner).await;
+
+    for member in [0, 1] {
+        let label = world.members[member].material.label();
+        let before = refresh(&mut world.members[member]).await.unwrap();
+        for tokens in 0..3 {
+            let member = &mut world.members[member];
+            spend_the_budget(&member.relay, &member.id, label).await;
+            time.fetch_add(tokens, Ordering::SeqCst);
+            let refused = refresh(member).await;
+            assert!(
+                matches!(
+                    &refused,
+                    Err(PayError::Node(NodeError::Relay(error))) if error.is_busy()
+                ),
+                "with {tokens} requests left: {refused:?}"
+            );
+        }
+        let member = &mut world.members[member];
+        spend_the_budget(&member.relay, &member.id, label).await;
+        time.fetch_add(20, Ordering::SeqCst);
+        let after = refresh(member).await.unwrap();
+        assert_eq!(after[0].joiners, before[0].joiners);
+    }
 }

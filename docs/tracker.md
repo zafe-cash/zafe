@@ -491,6 +491,14 @@ Never checked on a real phone:
 
 ## Tech debt and gotchas
 
+- [ ] The e2e scripts' ports (relay 48797-48801, regtest 48xxx) are inside Linux's outgoing range
+      (32768-60999), so another program's connection sometimes holds one and the script can't start
+      (2026-12-25). Run it again, or move the ports below 32768. `ths faucet` also gives up after 29 s
+      on a busy machine ("pending; run the same command").
+- [ ] An open change of members watched from a payment's screen costs about 10 requests every 5 s
+      (each bridge call opens its own desk and reads the log): 120 a minute of the 300. Sharing one
+      desk between the calls of a refresh would halve it.
+
 - [ ] Messaging crypto upgrade (`ed25519-dalek` 2, `hpke` 0.12, `chacha20poly1305` 0.10): the
       `bip32` clash on `sha2` 0.11 is gone (bip32 0.6). Check each crate's wire output with
       the existing vectors before bumping.

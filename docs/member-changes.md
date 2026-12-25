@@ -371,7 +371,10 @@ every member can refuse any change anyway, so there is nothing to protect.
 
 ## Crashes and phones that are off
 
-Every step reads the log, the room and files on the phone, and can be repeated.
+Every step reads the log, the room and files on the phone, and can be repeated. A refresh costs three
+requests while a joiner is still wanted (log, who is in the room, its messages) and one once every joiner
+is ready; the joiner's own step costs two. If the server is too busy to answer, the app says so and keeps
+what it showed before.
 
 | Step | If the phone stops | If a member is away |
 |---|---|---|

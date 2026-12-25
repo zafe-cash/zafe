@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use rand::{CryptoRng, RngCore};
@@ -27,11 +27,12 @@ use crate::{
     },
     changes::{ChangeStatus, InTheWay},
     contact::keep_in_touch,
+    join::RoomMail,
     member_keys::member_seed,
     network::ZafeNetwork,
     node::{self, NodeError, VaultMaterial},
     overview::Overview,
-    relay_client::RelayClient,
+    relay_client::{RelayClient, RelayClientError},
     state_dir,
     vault::{
         LoggedPayment, PayeeTerms, PolicyChangeTerms, Purpose, ReadyCancel, VaultEvent, VaultState,
@@ -832,6 +833,14 @@ pub async fn resend_earlier<S: ChainServer>(
     send_ready(server, before, earlier, now_secs).await
 }
 
+const BUSY_TRIES: usize = 3;
+const LONGEST_BUSY_WAIT_SECS: u64 = 3;
+
+async fn wait_for_the_relay(secs: u64) {
+    let secs = secs.clamp(1, LONGEST_BUSY_WAIT_SECS);
+    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+}
+
 pub struct Desk<'a, S> {
     pub(crate) no_log: Option<NodeError>,
     pub(crate) relay: &'a RelayClient,
@@ -845,6 +854,8 @@ pub struct Desk<'a, S> {
     pub(crate) facts: Facts,
     pub(crate) earlier: Vec<VaultState>,
     pub(crate) earlier_files: Option<VaultFiles>,
+    pub(crate) rooms: Mutex<BTreeMap<[u8; 32], Arc<RoomMail>>>,
+    pub(crate) refused: Mutex<Option<PayError>>,
 }
 
 fn addresses_in_use(
@@ -909,6 +920,8 @@ pub fn last_seen(
         no_log: None,
         earlier: earlier_states(relay, material),
         earlier_files: None,
+        rooms: Mutex::default(),
+        refused: Mutex::default(),
         relay,
         me,
         material,
@@ -966,7 +979,15 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         now_secs: u64,
         chain_copy_will_do: bool,
     ) -> Result<Desk<'a, S>, PayError> {
-        let (loaded, no_log) = match Box::pin(node::load_state(relay, me, material)).await {
+        let mut read = Box::pin(node::load_state(relay, me, material)).await;
+        for _ in 0..BUSY_TRIES {
+            match read.as_ref().err().and_then(node::relay_busy_for) {
+                Some(wait) if chain_copy_will_do => wait_for_the_relay(wait).await,
+                _ => break,
+            }
+            read = Box::pin(node::load_state(relay, me, material)).await;
+        }
+        let (loaded, no_log) = match read {
             Ok(loaded) => (loaded, None),
             Err(error) => match node::log_from_copy(relay, material) {
                 Ok(Some((log, state))) => {
@@ -1035,6 +1056,8 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             no_log: None,
             earlier: earlier_states(relay, material),
             earlier_files: None,
+            rooms: Mutex::default(),
+            refused: Mutex::default(),
             relay,
             me,
             material,
@@ -1734,6 +1757,11 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         rng: &mut R,
     ) -> Result<(), PayError> {
         if let Some(error) = &self.no_log {
+            if let Some(retry_after_secs) = node::relay_busy_for(error) {
+                return Err(
+                    NodeError::Relay(RelayClientError::RateLimited { retry_after_secs }).into(),
+                );
+            }
             return Err(PayError::NoLog(error.to_string()));
         }
         let (facts, seed, material) = (&self.facts, &self.seed, self.material);
@@ -1811,6 +1839,23 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         }
     }
 
+    async fn append_when_there_is_room<R: RngCore + CryptoRng>(
+        &mut self,
+        event: &VaultEvent,
+        rng: &mut R,
+    ) -> Result<(), PayError> {
+        for _ in 0..BUSY_TRIES {
+            match self.append(event, StillFine::Always, rng).await {
+                Err(PayError::Node(error)) if self.no_log.is_none() => {
+                    let wait = node::relay_busy_for(&error).ok_or(error)?;
+                    wait_for_the_relay(wait).await;
+                }
+                done => return done,
+            }
+        }
+        self.append(event, StillFine::Always, rng).await
+    }
+
     pub async fn approve<R: RngCore + CryptoRng>(
         &mut self,
         id: &TxId,
@@ -1873,7 +1918,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
                     payment: *id.as_ref(),
                     at: self.facts.now_secs,
                 };
-                self.append(&event, StillFine::Always, rng).await?;
+                self.append_when_there_is_room(&event, rng).await?;
                 return Ok(Cancelled::TakenBack);
             }
             PaymentStatus::Open
@@ -1967,7 +2012,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             signature: Some(signature.encode()),
             at: self.facts.now_secs,
         };
-        self.append(&event, StillFine::Always, rng).await
+        self.append_when_there_is_room(&event, rng).await
     }
 
     async fn stop<R: RngCore + CryptoRng>(
@@ -2047,6 +2092,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
         if !is_signed {
             match self.sign_cancel(id, rng).await {
                 Ok(()) => return Ok(()),
+                Err(PayError::Node(error)) if node::relay_may_answer_later(&error) => {
+                    return Err(error.into())
+                }
                 Err(error) => tracing::warn!("signing a cancel: {error}"),
             }
         }
@@ -2058,7 +2106,7 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             signature: None,
             at: self.facts.now_secs,
         };
-        self.append(&event, StillFine::Always, rng).await
+        self.append_when_there_is_room(&event, rng).await
     }
 
     async fn log_kept_cancels<R: RngCore + CryptoRng>(&mut self, rng: &mut R) {

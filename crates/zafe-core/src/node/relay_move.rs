@@ -1147,7 +1147,7 @@ pub(super) async fn write_target(
             url: n.target.relay,
         }),
         Ok(_) | Err(NodeError::TwoMoves) => Ok(None),
-        Err(e) if relay_unreachable(&e) => Err(e),
+        Err(e) if relay_may_answer_later(&e) => Err(e),
         Err(e) => {
             tracing::warn!("could not read the move notices before writing: {e}");
             Err(NodeError::MoveUnconfirmed {
@@ -1216,6 +1216,7 @@ async fn own_move_target(
             Err(moved())
         }
         Err(NodeError::MoveConflict) => Ok(None),
+        Err(e) if relay_busy_for(&e).is_some() => Err(e),
         Err(e) => {
             tracing::warn!("could not check the new relay before writing: {e}");
             Err(NodeError::MoveUnconfirmed {

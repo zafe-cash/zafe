@@ -159,6 +159,12 @@ either. The ones that lose money when broken:
 - **A cancel goes to the chain first, the log second** (`Desk::cancel`, `open_to_cancel`, `log_kept_cancels`):
   no relay, full log or bad chain copy may stop it. Due payments go out from the log copy too
   (`open_with_or_without_the_relay`); such a desk refuses to write (`NoLog`).
+- **One read per refresh**: a `Desk` reads a change's room once (`Desk::room`, `RoomMail`) and every step
+  takes it from there; nothing is asked once its answer is settled (`compared`, `room-cleared`, `renewed`
+  records). `a_refresh_asks_the_relay_only_what_may_have_changed` pins the requests per stage. A refusal
+  while tending a change is kept (`note_refusal`) and `changes_of` returns it, never a view that says
+  "waiting for someone". A busy server never stops a cancel: from the copies to the chain, and a cancel that
+  needs others waits a few seconds for room in the log (`append_when_there_is_room`).
 - **Notes** (`zafe_core::contact`, relay `/v1/notes/*`): one signed log head per member a day, the latest
   only, no push. A sign of life, never proof: nothing may be refused or allowed because of one.
 - **Mining rewards are never coins** (`History::mining_rewards`): nodes refuse them beside vault change.

@@ -479,7 +479,11 @@ pub fn payments_at_the_old_address(
     source: VaultSource,
     lightwalletd_url: String,
 ) -> Result<Vec<String>, ZafeError> {
-    seat(&source)?.at_desk(&lightwalletd_url, async |desk| {
+    let seat = seat(&source)?;
+    if seat.material.before.is_none() {
+        return Ok(Vec::new());
+    }
+    seat.at_desk(&lightwalletd_url, async |desk| {
         Ok(desk
             .waiting_before()
             .iter()

@@ -1,11 +1,14 @@
 pub mod common;
 
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
 
 use common::{
     chain::{TestChain, NOW, START, ZEC},
     regtest_terms,
-    relay_vault::{start_relay_with, vault_with},
+    relay_vault::{spend_the_budget, start_relay_with, vault_with},
 };
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_bonsai::{
@@ -211,6 +214,16 @@ async fn world_on(seed: u64, terms: Terms, coins: &[u64]) -> World {
 
 async fn world_of(size: (u16, u16), seed: u64, terms: Terms, coins: &[u64]) -> World {
     let relay = start_relay_with(zafe_relay::Relay::new()).await;
+    world_at(relay, size, seed, terms, coins).await
+}
+
+async fn world_at(
+    relay: RelayClient,
+    size: (u16, u16),
+    seed: u64,
+    terms: Terms,
+    coins: &[u64],
+) -> World {
     let (ids, materials) = vault_with(&relay, size.0, size.1, seed, terms).await;
     let chain = TestChain::new();
     let address = materials[0].descriptor.vault().unwrap().address();
@@ -2642,4 +2655,96 @@ async fn seeded_runs_among_liars_keep_paying_and_cancelling() {
     for seed in first..first + seeds {
         a_vault_among_liars(9_000 + seed).await;
     }
+}
+
+type StoppedAt = Arc<AtomicU64>;
+
+fn seconds_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+async fn world_at_the_hosted_limit(seed: u64) -> (World, StoppedAt) {
+    let stopped = StoppedAt::default();
+    let clock = {
+        let stopped = stopped.clone();
+        Arc::new(move || match stopped.load(Ordering::SeqCst) {
+            0 => seconds_now(),
+            at => at,
+        })
+    };
+    let relay = zafe_relay::Relay::with_clock(clock).with_limits(zafe_relay::limits::Limits {
+        per_key: zafe_relay::limits::Limits::hosted().per_key,
+        ..zafe_relay::limits::Limits::none()
+    });
+    let relay = start_relay_with(relay).await;
+    let mut terms = regtest_terms();
+    terms.policy = Some(policy());
+    let world = world_at(relay, (2, 3), seed, terms, &[50 * ZEC]).await;
+    (world, stopped)
+}
+
+#[tokio::test]
+async fn a_cancel_goes_out_when_the_relay_wants_no_more_requests() {
+    let (mut world, _) = world_at_the_hosted_limit(340).await;
+    let (id, _) = waiting(&mut world, &[1]).await;
+    let member = &mut world.members[2];
+    member.sync().await;
+    let (relay, who) = (
+        member.relay.clone(),
+        Identity::from_seeds(member.id.seeds().clone()),
+    );
+    let label = member.material.label();
+    spend_the_budget(&relay, &who, label).await;
+    let polling = tokio::spawn(async move {
+        loop {
+            for _ in 0..4 {
+                let _ = relay.members(&who, label).await;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    });
+    let asked = member.cancel(id).await;
+    polling.abort();
+    assert_eq!(
+        asked.unwrap(),
+        Cancelled::Asked {
+            missing: 0,
+            refused: None
+        }
+    );
+    world.chain.mine(1);
+    assert!(matches!(
+        world.members[0].status(id).await,
+        PaymentStatus::CoinsSpentElsewhere { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_cancel_that_needs_the_others_waits_for_the_relay_to_take_it() {
+    let (mut world, stopped) = world_at_the_hosted_limit(341).await;
+    let id = world.members[0].pay(20 * ZEC).await.unwrap();
+    let member = &mut world.members[0];
+    let at = seconds_now() + 1;
+    stopped.store(at, Ordering::SeqCst);
+    spend_the_budget(&member.relay, &member.id, member.material.label()).await;
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        stopped.store(at + 5, Ordering::SeqCst);
+    });
+    assert_eq!(
+        member.cancel(id).await.unwrap(),
+        Cancelled::Asked {
+            missing: 1,
+            refused: None
+        }
+    );
+    assert!(world.members[2]
+        .state()
+        .await
+        .payment(&id)
+        .unwrap()
+        .is_cancelled());
 }
