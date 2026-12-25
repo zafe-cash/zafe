@@ -26,33 +26,44 @@ fn server() -> String {
     std::env::var("ZAFE_SERVER").expect("run scripts/bridge-e2e.sh")
 }
 
+fn is_done(args: &[&str]) -> bool {
+    Command::new(std::env::var("THS").unwrap())
+        .args(["--name", &std::env::var("ZAFE_REGTEST_NAME").unwrap()])
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
 fn ths(args: &[&str]) {
-    let is_done = || {
-        Command::new(std::env::var("THS").unwrap())
-            .args(["--name", &std::env::var("ZAFE_REGTEST_NAME").unwrap()])
-            .args(args)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .unwrap()
-            .success()
-    };
     let tries = match args[0] {
         "faucet" => 6,
         _ => 1,
     };
-    assert!((0..tries).any(|_| is_done()), "ths {args:?}");
+    assert!((0..tries).any(|_| is_done(args)), "ths {args:?}");
 }
 
 fn mine(blocks: u32) {
-    let before = vault::chain_tip(server()).unwrap();
-    ths(&["mine", &blocks.to_string()]);
-    for _ in 0..240 {
-        if vault::chain_tip(server()).unwrap() >= before + blocks {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(250));
+    const AT_ONCE: u32 = 1000;
+    let end = vault::chain_tip(server()).unwrap() + blocks;
+    for left in (1..=blocks).rev().step_by(AT_ONCE as usize) {
+        let part = left.min(AT_ONCE);
+        let is_synced = is_done(&["mine", &part.to_string()]);
+        let reached = end - (left - part);
+        let is_mined = poll_tip(reached);
+        assert!(is_mined, "the server didn't reach {reached}: {is_synced}");
     }
-    panic!("the server didn't reach the new block");
+}
+
+fn poll_tip(height: u32) -> bool {
+    (0..240).any(|_| {
+        let is_there = vault::chain_tip(server()).unwrap() >= height;
+        if !is_there {
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        is_there
+    })
 }
 
 impl Phone {
