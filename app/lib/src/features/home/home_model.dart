@@ -278,8 +278,8 @@ List<ProgressItem> inProgress(
         ProgressItem(
           key: 'policy:next',
           title: clock == null
-              ? 'Policy changes soon'
-              : 'Policy changes ${clock.day(nextHeight)}',
+              ? 'Limit changes soon'
+              : 'Limit changes ${clock.day(nextHeight)}',
           detail: changeSummary(policy.now, policy.next),
           ring: 0,
         ),
@@ -290,7 +290,7 @@ List<ProgressItem> inProgress(
       items.add(
         ProgressItem(
           key: 'policy:${change.id}',
-          title: 'Policy change needs approval',
+          title: 'Limit change needs approval',
           detail: changeSummary(policy.now, change.policy),
           icon: AppIcons.users,
         ),
@@ -311,7 +311,7 @@ List<PolicyAsk> policyAsks(
         PolicyAsk(
           change: change,
           who:
-              '${memberLabel(change.author, me: me, names: names)} asks to change the policy',
+              '${memberLabel(change.author, me: me, names: names)} asks to ${change.policy == null ? 'turn off' : 'change'} the limit',
           detail: policy.nextHeight != null && change.policy == policy.now
               ? 'Keep ${policyShort(policy.now)}, stopping the change'
               : changeSummary(policy.now, change.policy),

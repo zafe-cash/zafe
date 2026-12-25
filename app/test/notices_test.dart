@@ -430,17 +430,17 @@ void main() {
     test('ask for approval, then say the day to who has not approved', () {
       expect(
         told(_policyChange()).post.single.locked.title,
-        'A policy change needs your approval',
+        'A limit change needs your approval',
       );
       expect(
         told(_policyChange(accepted: true)).post.single.locked.title,
-        'A spending policy changes Fri, Dec\u00a025',
+        'A spending limit changes Fri, Dec\u00a025',
       );
       expect(
         told(
           _policyChange(accepted: true, startsIn: -5),
         ).post.single.locked.title,
-        'A spending policy changed',
+        'A spending limit changed',
       );
     });
 

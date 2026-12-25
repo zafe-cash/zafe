@@ -166,7 +166,7 @@ void main() {
       changes: [_change('x', policy: _policy(200), mine: true, accepted: true)],
     );
     final items = inProgress(const [], clock: clockAt(), policy: policy);
-    expect(items.single.title, 'Policy changes $out');
+    expect(items.single.title, 'Limit changes $out');
     expect(items.single.detail, startsWith('Limit 50 → 200'));
     expect(items.single.detail, endsWith('200 $kZcashDefaultCurrencyTicker'));
   });
@@ -185,7 +185,7 @@ void main() {
     );
     final asks = policyAsks(policy, me: me, names: names);
     expect([for (final a in asks) a.change.id], ['open']);
-    expect(asks.single.who, 'Maya asks to change the policy');
+    expect(asks.single.who, 'Maya asks to change the limit');
     expect(inProgress(const [], clock: clockAt(), policy: policy), isEmpty);
   });
 
@@ -273,8 +273,8 @@ void main() {
       unchangedParts(now, _policy(200)),
       'Still every 7 days, out after 2 days',
     );
-    expect(changedParts(now, null), ['No spending policy']);
-    expect(unchangedParts(now, null), startsWith('Was 50'));
+    expect(changedParts(now, null), ['Turn off the limit']);
+    expect(unchangedParts(now, null), startsWith('Now 50'));
     expect(changeKind(_policy(200), waits: true), PolicyChangeKind.looser);
     expect(changeKind(_policy(20), waits: false), PolicyChangeKind.stricter);
     expect(changeKind(null, waits: true), PolicyChangeKind.off);

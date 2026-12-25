@@ -107,11 +107,20 @@ void main() {
         ),
       ),
     );
-    expect(approve.primary, const ChangeButton(ChangeAct.approve, 'Approve'));
+    expect(
+      approve.primary,
+      const ChangeButton(ChangeAct.approve, 'Approve the new signer'),
+    );
     expect([for (final s in approve.steps) s.done], [true, true, false]);
-    expect(approve.stripTitle, 'Moves when 2 of 3 approve');
-    expect(approve.stripBody, contains('moves about 2 days later.'));
-    expect(approve.stripBody, contains('Approve by'));
+    expect(approve.stripTitle, 'All the money moves to a new address');
+    expect(approve.stripBody, contains(', about 2 days after 2 of 3 approve.'));
+    expect(approve.stripBody, isNot(contains('no time to stop')));
+    expect(
+      approve.askAgainNote,
+      startsWith(
+        'To say no, don\'t approve. Without 2 approvals by ${dayOf(goesOut)}, nothing moves.',
+      ),
+    );
   });
 
   test('the wait is the bridge\'s, in hours or days', () {
@@ -134,9 +143,14 @@ void main() {
       ),
     );
     expect(m.stripBody, startsWith('42.3748'));
-    expect(m.stripBody, contains('moves at once.'));
+    expect(m.stripTitle, 'The money moves to a new address');
+    expect(m.stripBody, contains(', at once after 2 of 3 approve.'));
+    expect(m.stripBody, contains('There is no time to stop it.'));
     expect(m.stripBody, contains('100'));
-    expect(m.stripBody, endsWith('approvals to move.'));
+    expect(
+      m.stripBody,
+      endsWith('2 of the signers who stay can move it here later.'),
+    );
   });
 
   test('money that would be stuck is said plainly, once', () {
@@ -180,7 +194,7 @@ void main() {
     BlockerLine line(rust.MemberChangeBlocker b) =>
         blockerLine(b, clock: clockAt(), approvals: 2);
     expect(line(blocker()).act, BlockerAct.openPayment);
-    expect(line(blocker()).title, startsWith('An approved 80'));
+    expect(line(blocker()).title, startsWith('Approved payment: 80'));
     final settling = line(
       blocker(
         state: rust.MemberChangeBlockerState.settling,
@@ -188,7 +202,7 @@ void main() {
       ),
     );
     expect(settling.act, BlockerAct.wait);
-    expect(settling.body, contains('Clear ${dayOf(goesOut)}'));
+    expect(settling.body, contains('Done by ${dayOf(goesOut)}'));
     final coins = line(
       blocker(
         kind: rust.MemberChangeBlockerKind.tooManyCoins,
@@ -196,7 +210,7 @@ void main() {
       ),
     );
     expect(coins.act, BlockerAct.combine);
-    expect(coins.body, 'Combine them first: 2 approvals, no wait.');
+    expect(coins.body, 'Join them first; that needs 2 approvals.');
   });
 
   test('money a change cuts off: how much, where, and whether it can move', () {
@@ -242,7 +256,15 @@ void main() {
     expect(m.primary, isNull);
     expect(
       m.secondary,
-      const ChangeButton(ChangeAct.callOff, 'Cancel the change (2 of 3)'),
+      const ChangeButton(
+        ChangeAct.callOff,
+        'Ask to cancel the change',
+        quiet: true,
+      ),
+    );
+    expect(
+      m.askAgainNote,
+      'Stops when 2 of 3 agree, before ${dayOf(goesOut)}.',
     );
   });
 
@@ -360,10 +382,8 @@ void main() {
     final far = asked(approveBy: tipHeight + 9000);
     final page = changePage(_in(far));
     expect(page.secondary, const ChangeButton(ChangeAct.notNow, 'Not now'));
-    expect(
-      page.askAgainNote,
-      'Zafe asks again when another signer acts, or on the last day.',
-    );
+    expect(page.askAgainNote, startsWith('To say no, don\'t approve.'));
+    expect(page.askAgainNote, endsWith('nothing moves. Tell Maya why.'));
     expect(
       quietMoment(_in(far)),
       quietMoment(_in(asked(approveBy: tipHeight + 8900))),
@@ -376,10 +396,6 @@ void main() {
     );
     final last = asked(approveBy: tipHeight + 100);
     expect(quietMoment(_in(far)), isNot(quietMoment(_in(last))));
-    expect(
-      changePage(_in(last)).askAgainNote,
-      'Zafe asks again when another signer acts.',
-    );
     final mine = changePage(_in(asked(proposer: me, canTakeBack: true)));
     expect(mine.secondary!.act, ChangeAct.takeBack);
     expect(mine.askAgainNote, isNull);
@@ -387,10 +403,15 @@ void main() {
 
   test('ended: taken back, cancelled and lapsed; they can be hidden', () {
     final back = change('a', stage: rust.MemberChangeStage.takenBack);
-    expect(changePage(_in(back)).stripTitle, 'Taken back');
+    expect(changePage(_in(back)).showsStrip, isFalse);
+    expect(changePage(_in(back)).headline, 'Ravi is still a signer');
+    expect(
+      changePage(_in(back)).sub,
+      'You took the change back. Nothing moved.',
+    );
     expect(
       changePage(_in(back)).buttons.single,
-      const ChangeButton(ChangeAct.putAway, 'Hide'),
+      const ChangeButton(ChangeAct.putAway, 'Hide', quiet: true),
     );
     expect(changeCard(_in(back)), isNull);
     final called = changePage(
@@ -404,14 +425,15 @@ void main() {
         ),
       ),
     );
-    expect(called.stripTitle, 'Cancelled: nothing moved');
-    expect(called.stripBody, endsWith('Approve again to go ahead.'));
+    expect(called.headline, 'Ravi is still a signer');
+    expect(called.sub, '2 of 3 cancelled the change. Nothing moved.');
+    expect(called.stripTitle, 'If you approve again');
     expect(called.primary!.act, ChangeAct.putAway);
     expect(
       called.secondary,
-      const ChangeButton(ChangeAct.approve, 'Approve again', quiet: true),
+      const ChangeButton(ChangeAct.approve, 'Approve again'),
     );
-    expect(called.steps.last.detail, isNull);
+    expect(called.steps, isEmpty);
     final lapsed = changePage(
       _in(
         change(
@@ -422,8 +444,8 @@ void main() {
         ),
       ),
     );
-    expect(lapsed.stripTitle, 'Not finished: nothing moved');
-    expect(lapsed.stripBody, endsWith('It can be approved again.'));
+    expect(lapsed.sub, 'The change didn\'t go through. Nothing moved.');
+    expect(lapsed.showsStrip, isFalse);
     final away = change(
       'a',
       stage: rust.MemberChangeStage.lapsed,

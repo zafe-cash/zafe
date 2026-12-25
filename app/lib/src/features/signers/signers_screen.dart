@@ -77,7 +77,7 @@ class SignersScreen extends ConsumerWidget {
                       onTap: () => context.push('/signers/change/${change.id}'),
                       child: InfoStrip(
                         changeHeadline(changeInputOf(ref, change)),
-                        body: changePage(changeInputOf(ref, change)).stripTitle,
+                        body: changeCard(changeInputOf(ref, change))?.title,
                         icon: AppIcons.users,
                       ),
                     ),

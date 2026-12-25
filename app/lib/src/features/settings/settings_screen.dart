@@ -192,7 +192,7 @@ class SettingsScreen extends ConsumerWidget {
                       if (ref.watch(vaultProvider).canSign)
                         row(
                           icon: AppIcons.time,
-                          label: 'Spending policy',
+                          label: 'Spending limit',
                           value: policyShort(
                             ref.watch(policyProvider).value?.now,
                           ),

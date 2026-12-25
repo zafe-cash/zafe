@@ -551,10 +551,10 @@ ItemNow _policy(VaultFacts f, rust.PolicyChangeInfo c) {
   if (c.accepted) {
     final day = _dayAhead(f.clock, c.startsAtHeight);
     final text = f.clock == null
-        ? 'spending policy change was approved'
+        ? 'spending limit change was approved'
         : day == null
-        ? 'spending policy changed'
-        : 'spending policy changes $day';
+        ? 'spending limit changed'
+        : 'spending limit changes $day';
     return ItemNow(
       item,
       const ['accepted'],
@@ -577,9 +577,10 @@ ItemNow _policy(VaultFacts f, rust.PolicyChangeInfo c) {
     notice: _notice(
       f,
       item,
-      locked: const NoticeText('A policy change needs your approval'),
-      title: 'policy change needs your approval',
-      body: '${f.who(c.author)} asks to change the spending policy.',
+      locked: const NoticeText('A limit change needs your approval'),
+      title: 'limit change needs your approval',
+      body:
+          '${f.who(c.author)} asks to ${c.policy == null ? 'turn off' : 'change'} the spending limit.',
     ),
   );
 }

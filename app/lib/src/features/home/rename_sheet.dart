@@ -18,14 +18,15 @@ import '../../core/security/desktop_secrets.dart';
 Future<void> showRenameSignerSheet(
   BuildContext context,
   WidgetRef ref,
-  String keyHex,
-) async {
+  String keyHex, {
+  String title = 'Name this signer',
+}) async {
   final current = ref.read(memberNamesProvider)[keyHex] ?? '';
   await showAppMobileSheet<void>(
     context: context,
     builder: (sheet) => _RenameSheet(
-      title: 'Name this signer',
-      body: 'Only you see this label.',
+      title: title,
+      body: 'Only you see this name.',
       hint: 'e.g. Alice (treasurer)',
       maxLength: MemberNames.maxLength,
       current: current,

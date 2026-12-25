@@ -1123,7 +1123,7 @@ List<_Case> _cases() => [
       endpoint: ZafeEndpoint.none,
     ),
     after: (t) async {
-      final button = find.widgetWithText(AppButton, 'Approve');
+      final button = find.widgetWithText(AppButton, 'Approve the change');
       if (button.evaluate().isEmpty) {
         await t.scrollUntilVisible(
           button,

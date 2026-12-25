@@ -306,7 +306,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Spending policy',
+                      'Spending limit',
                       style: AppTypography.labelLarge.copyWith(
                         color: colors.text.accent,
                       ),
@@ -314,7 +314,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
                   ),
                   AppSwitch(
                     value: _policyOn,
-                    semanticsLabel: 'Spending policy',
+                    semanticsLabel: 'Spending limit',
                     onChanged: _busy
                         ? null
                         : (on) => setState(() => _policyOn = on),

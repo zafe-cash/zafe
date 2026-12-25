@@ -161,12 +161,12 @@ extension _DeskSetup on _SetupScreenState {
                   runSpacing: 10,
                   children: [
                     DeskButton(
-                      label: 'They don\'t match',
+                      label: kDontMatch,
                       kind: DeskButtonKind.ghost,
                       onPressed: _leaving ? null : () => unawaited(_abandon()),
                     ),
                     DeskButton(
-                      label: 'They match',
+                      label: kReadOutAndMatch,
                       large: true,
                       onPressed: words == null ? null : _confirm,
                     ),

@@ -96,6 +96,10 @@ Still open:
     the same after an hour and after a month. The app says nothing for those.
 25. **The two heights in `servers_disagree`.** Only in the message, so the app says that the servers
     disagree, not at which blocks.
+26. **Which payment calls a change off.** `call_off_member_change` returns a payment, but neither
+    `ProposalInfo` nor `MemberChangeInfo` says which change it stops. The change page can't say "1 of 2
+    agreed, tell Ravi"; it opens the payment after the tap, and that page counts the approvals. An
+    optional `called_off_by: {payment, approvals}` on `MemberChangeInfo` would do.
 
 Landed and bound: money at an earlier address (warns with its amount, `approve_member_change_seeing`),
 `CancelFirst`, payments at the old address, `seat_in_effect` and `is_done` (an empty vault's newcomer

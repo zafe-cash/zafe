@@ -1078,7 +1078,7 @@ RequestModel requestModel(
           rust.RefusalDetail.unknownMoney => 'It hasn\'t seen this money yet.',
           rust.RefusalDetail.newerFormat => 'Update Zafe.',
           rust.RefusalDetail.policyChanged =>
-            'It follows the older policy for now.',
+            'It follows the older limit for now.',
           _ => 'Try again in a few minutes.',
         },
       );

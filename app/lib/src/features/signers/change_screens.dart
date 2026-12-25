@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide StepState;
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/storage/member_names.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/seen_gate.dart';
@@ -38,6 +39,7 @@ import '../payments/payment_widgets.dart';
 import '../proposals/proposal_timeline.dart';
 import '../vaults/vault_actions.dart';
 import 'change_model.dart';
+import 'safety_words.dart';
 
 ChangeInput changeInputOf(
   WidgetRef ref,
@@ -254,7 +256,13 @@ void removeLeftVault(BuildContext context, WidgetRef ref) {
 }
 
 class Blockers extends ConsumerWidget {
-  const Blockers({super.key, required this.items, required this.approvals});
+  const Blockers({
+    super.key,
+    required this.items,
+    required this.approvals,
+    required this.title,
+  });
+  final String title;
   final List<rust.MemberChangeBlocker> items;
   final int approvals;
 
@@ -262,8 +270,8 @@ class Blockers extends ConsumerWidget {
     if (!await confirmUnlock(
       context,
       ref,
-      reason: 'Combine coins',
-      action: 'Combine',
+      reason: 'Join the pieces',
+      action: 'Join',
     )) {
       throw const ActionCancelled();
     }
@@ -280,7 +288,9 @@ class Blockers extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        GroupLabel(title),
         for (final item in items) ...[
+          const SizedBox(height: AppSpacing.s),
           Builder(
             builder: (context) {
               final line = blockerLine(
@@ -288,22 +298,30 @@ class Blockers extends ConsumerWidget {
                 clock: clock,
                 approvals: approvals,
               );
+              final opens =
+                  line.act == BlockerAct.openPayment &&
+                  proposals.byId(item.id) != null;
+              final strip = MustSee(
+                what: line.title,
+                child: InfoStrip(
+                  line.title,
+                  body: line.body,
+                  icon: line.waits ? AppIcons.time : AppIcons.warningCircle,
+                ),
+              );
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AlertCard(
-                    line.title,
-                    body: line.body,
-                    onTap:
-                        line.act == BlockerAct.openPayment &&
-                            proposals.byId(item.id) != null
-                        ? () => openProposal(context, item.id)
-                        : null,
-                  ),
+                  opens
+                      ? AppTappable(
+                          onTap: () => openProposal(context, item.id),
+                          child: strip,
+                        )
+                      : strip,
                   if (line.act == BlockerAct.combine) ...[
                     const SizedBox(height: AppSpacing.xs),
                     ActionButton(
-                      label: 'Combine coins',
+                      label: 'Join the pieces',
                       variant: AppButtonVariant.secondary,
                       resetAfterDone: true,
                       onPressed: () => _combine(context, ref),
@@ -313,11 +331,26 @@ class Blockers extends ConsumerWidget {
               );
             },
           ),
-          const SizedBox(height: AppSpacing.s),
         ],
       ],
     );
   }
+}
+
+const kKnowFirst = 'Know this first';
+
+class GroupLabel extends StatelessWidget {
+  const GroupLabel(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: AppTypography.labelLarge.copyWith(
+      color: context.colors.text.accent,
+      fontWeight: FontWeight.w600,
+    ),
+  );
 }
 
 class StuckMoney extends ConsumerWidget {
@@ -591,6 +624,18 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
           ),
         ],
         if (preview != null) ...[
+          if (blocked) ...[
+            const SizedBox(height: AppSpacing.md),
+            Blockers(
+              title: 'Before it can be proposed',
+              items: preview.blockers,
+              approvals: summary.threshold,
+            ),
+          ],
+          if (blocked && !preview.lateCoinsCanFollow) ...[
+            const SizedBox(height: AppSpacing.md),
+            const GroupLabel(kKnowFirst),
+          ],
           StuckMoney(stuck: preview.stuckAtOldAddresses),
           for (final warning in stayWarnings(
             stuckZat: blocked ? BigInt.zero : preview.stuckIfApprovedZat,
@@ -600,10 +645,6 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
           if (!preview.lateCoinsCanFollow) ...[
             const SizedBox(height: AppSpacing.xs),
             const PageNote(kStallNote),
-          ],
-          if (blocked) ...[
-            const SizedBox(height: AppSpacing.s),
-            Blockers(items: preview.blockers, approvals: summary.threshold),
           ],
         ],
         const SizedBox(height: AppSpacing.md),
@@ -776,7 +817,7 @@ class ChangeWordsScreen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ActionButton(
-            label: 'They match',
+            label: kReadOutAndMatch,
             icon: AppIcons.check,
             doneLabel: 'Confirmed',
             afterSeen: true,
@@ -793,24 +834,29 @@ class ChangeWordsScreen extends ConsumerWidget {
             },
             onDone: () async {
               if (ref.read(signerNamesProvider).nameOf(joiner) == null) {
-                await showRenameSignerSheet(context, ref, joiner);
+                await showRenameSignerSheet(
+                  context,
+                  ref,
+                  joiner,
+                  title: 'Who was that?',
+                );
               }
               if (context.mounted) leave();
             },
           ),
           const SizedBox(height: AppSpacing.xs),
           AskThenActButton(
-            label: 'They differ',
+            label: kDontMatch,
             variant: AppButtonVariant.ghost,
             ask: () => showCancelConfirm(
               context,
-              title: canDismiss ? 'The words differ?' : 'Don\'t approve',
+              title: canDismiss ? 'The words don\'t match?' : 'Don\'t approve',
               body: canDismiss
                   ? 'Someone else may hold the invite. This removes them, and the new signer can join again.'
                   : mine
                   ? 'Someone else may hold the invite. Take this change back and propose it again.'
                   : 'Someone else may hold the invite. Tell ${memberLabel(change?.proposer ?? '', me: me, names: ref.read(signerNamesProvider))}: only they can take this change back.',
-              confirmLabel: canDismiss ? 'They differ' : 'OK',
+              confirmLabel: canDismiss ? kDontMatch : 'OK',
             ),
             act: () async {
               if (canDismiss) await actions.dismiss(id, joiner);
@@ -862,7 +908,7 @@ class ChangeWordsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.s),
                 Text(
-                  'Ask the new signer to read the words beside ${shortKey(me ?? '')} on their phone, on a call or in person.',
+                  'Ask the new signer to read the words beside ${shortKey(me ?? '')} on their phone, on a call or in person. $kNotInThatChat',
                   textAlign: TextAlign.center,
                   style: AppTypography.bodySmall.copyWith(
                     color: colors.text.secondary,
@@ -872,6 +918,84 @@ class ChangeWordsScreen extends ConsumerWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _People extends StatelessWidget {
+  const _People({required this.change, required this.me, required this.names});
+  final rust.MemberChangeInfo change;
+  final String? me;
+  final SignerNames names;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final c = change;
+    final ended = changeEnded(c);
+    final done = c.stage == rust.MemberChangeStage.done;
+    Widget row(String key, String label, {Color? color, String? unnamed}) =>
+        MustSee(
+          what: key,
+          child: SignerRow(
+            keyHex: key,
+            me: me,
+            name: names.nameOf(key) ?? (key == me ? null : unnamed),
+            trailing: SignerTag(
+              label: label,
+              color: color ?? colors.text.secondary,
+              background: colors.background.neutralSubtleOpacity,
+            ),
+          ),
+        );
+    final after = [
+      for (final j in c.joiners)
+        if (j.member case final key?)
+          ended
+              ? row(key, 'Didn\'t join', unnamed: 'New signer')
+              : j.confirmedByMe || !changeOpen(c)
+              ? row(
+                  key,
+                  done ? 'Joined' : 'Joins',
+                  color: colors.text.brand,
+                  unnamed: 'New signer',
+                )
+              : row(
+                  key,
+                  'Not compared',
+                  color: colors.text.warning,
+                  unnamed: 'New signer',
+                ),
+      if (!ended && !done)
+        for (final key in c.staying) row(key, 'Stays'),
+    ];
+    final leaving = [
+      for (final key in c.leaving)
+        row(
+          key,
+          ended
+              ? 'Still a signer'
+              : done
+              ? 'Left'
+              : 'Leaves',
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final rows in [after, leaving])
+          if (rows.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            if (rows == after && !ended && !done) ...[
+              const GroupLabel('Will control the money'),
+              const SizedBox(height: AppSpacing.xs),
+            ],
+            MobileSurfaceCard(
+              cornerRadius: AppRadii.large,
+              child: Column(children: rows),
+            ),
+          ],
       ],
     );
   }
@@ -1027,12 +1151,12 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       case ChangeAct.callOff:
         return AskThenActButton(
           label: b.label,
-          variant: AppButtonVariant.ghost,
+          variant: variant,
           ask: () => showCancelConfirm(
             context,
-            title: 'Cancel the change?',
+            title: 'Ask to cancel the change?',
             body:
-                'It takes ${c.oldThreshold} of ${c.oldMembers} signers. Until they approve, the vault still moves.',
+                'It takes ${c.oldThreshold} of ${c.oldMembers} signers. Until they agree, the vault still moves.',
             confirmLabel: 'Ask to cancel',
           ),
           act: () async {
@@ -1101,6 +1225,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     final model = changePage(input);
     final names = ref.watch(signerNamesProvider);
     final me = ref.watch(vaultProvider).myKeyHex;
+    final blocked = c.blockers.isNotEmpty && changeOpen(c);
     final quiet = ref.watch(quietChangesProvider).contains(quietMoment(input));
     final buttons = [
       for (final b in model.buttons)
@@ -1123,7 +1248,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
                   if (i > 0) const SizedBox(height: AppSpacing.xs),
                   _button(c, b, top: i == 0),
                 ],
-                if (model.askAgainNote case final note? when !quiet) ...[
+                if (model.askAgainNote case final note?) ...[
                   const SizedBox(height: AppSpacing.xxs),
                   PageNote(note),
                 ],
@@ -1134,9 +1259,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
         const SizedBox(height: AppSpacing.s),
         if (c.action != rust.MemberChangeAction.left) ...[
           Text(
-            c.proposer == me
-                ? 'You asked to change signers'
-                : '${memberLabel(c.proposer, me: me, names: names)} ${changeOpen(c) ? 'asks' : 'asked'} to change signers',
+            '${c.proposer == me ? 'You' : memberLabel(c.proposer, me: me, names: names)} ${c.proposer != me && changeOpen(c) && !changeEnded(c) ? 'asks' : 'asked'} to change signers',
             textAlign: TextAlign.center,
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.secondary,
@@ -1163,17 +1286,26 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        MustSee(
-          what: (model.stripTitle, model.stripBody),
-          child: InfoStrip(
-            model.stripTitle,
-            body: model.stripBody,
-            icon: model.stripIcon,
+        if (model.showsStrip && !blocked)
+          MustSee(
+            what: (model.stripTitle, model.stripBody),
+            child: InfoStrip(
+              model.stripTitle,
+              body: model.stripBody,
+              icon: model.stripIcon,
+            ),
           ),
-        ),
-        if (c.blockers.isNotEmpty && changeOpen(c)) ...[
-          const SizedBox(height: AppSpacing.s),
-          Blockers(items: c.blockers, approvals: c.oldThreshold),
+        if (blocked) ...[
+          Blockers(
+            title: 'Before it can be approved',
+            items: c.blockers,
+            approvals: c.oldThreshold,
+          ),
+          if (model.warnings.isNotEmpty ||
+              c.stuckAtOldAddresses.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            const GroupLabel(kKnowFirst),
+          ],
         ],
         StuckMoney(stuck: c.stuckAtOldAddresses),
         for (final warning in model.warnings) ...[
@@ -1184,49 +1316,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           const SizedBox(height: AppSpacing.xs),
           PageNote(note),
         ],
-        if (c.leaving.isNotEmpty || c.joiners.any((j) => j.member != null)) ...[
-          const SizedBox(height: AppSpacing.md),
-          MobileSurfaceCard(
-            cornerRadius: AppRadii.large,
-            child: Column(
-              children: [
-                for (final key in c.leaving)
-                  MustSee(
-                    what: key,
-                    child: SignerRow(
-                      keyHex: key,
-                      me: me,
-                      name: names.nameOf(key),
-                      trailing: SignerTag(
-                        label: 'Leaves',
-                        color: colors.text.secondary,
-                        background: colors.background.neutralSubtleOpacity,
-                      ),
-                    ),
-                  ),
-                for (final j in c.joiners)
-                  if (j.member case final key?)
-                    MustSee(
-                      what: key,
-                      child: SignerRow(
-                        keyHex: key,
-                        me: me,
-                        name: names.nameOf(key),
-                        trailing: SignerTag(
-                          label: j.confirmedByMe || !changeOpen(c)
-                              ? 'Joins'
-                              : 'Not compared',
-                          color: j.confirmedByMe || !changeOpen(c)
-                              ? colors.text.brand
-                              : colors.text.warning,
-                          background: colors.background.neutralSubtleOpacity,
-                        ),
-                      ),
-                    ),
-              ],
-            ),
-          ),
-        ],
+        _People(change: c, me: me, names: names),
         if (model.steps.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
           ProposalTimeline(

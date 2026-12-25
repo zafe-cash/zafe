@@ -119,7 +119,7 @@ void main() {
     await _open(tester, '/spending-policy', _info(off: true));
     final shown = shownText(tester);
     expect(shown, contains('Every payment goes out when 2 of 3 approve.'));
-    expect(find.text('Set a policy'), findsOneWidget);
+    expect(find.text('Set a limit'), findsOneWidget);
     expect(find.text('Turn off'), findsNothing);
   });
 
@@ -128,8 +128,8 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Up to 50'));
     expect(shown, contains('Goes out when 2 of 3 approve.'));
-    expect(shown, contains('Goes out 2 days after it is proposed.'));
-    expect(shown, contains('Counts toward the limit'));
+    expect(shown, contains('Waits 2 days, and any signer can cancel.'));
+    expect(shown, contains('Counted in the last 7 days'));
     expect(shown, contains('18.5 of 50'));
     await tester.tap(find.text('How it\'s enforced'));
     await settleTaps(tester);
@@ -146,8 +146,8 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Now 50'));
     expect(shown, contains('Up to 200'));
-    expect(shown, contains('Applies $out'));
-    expect(shown, contains('Looser, so it waits. Undoing it needs 2 of 3.'));
+    expect(shown, contains('Starts $out'));
+    expect(shown, contains('This raises the limit, so it waits.'));
     await tester.tap(find.text('Propose and approve'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose 200/7/1']);
@@ -159,8 +159,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await settleTaps(tester);
     final shown = shownText(tester);
-    expect(shown, contains('Applies when 2 of 3 approve'));
-    expect(shown, contains('Stricter, so it doesn\'t wait.'));
+    expect(shown, contains('Starts when 2 of 3 approve'));
+    expect(shown, contains('This lowers the limit, so it doesn\'t wait.'));
     await tester.tap(find.text('Propose and approve'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose 20/7/1']);
@@ -181,10 +181,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await settleTaps(tester);
     final shown = shownText(tester);
-    expect(shown, contains('No spending policy'));
-    expect(shown, contains('Applies $out'));
-    expect(shown, contains('none can be cancelled by one signer'));
-    await tester.tap(find.text('Propose and approve'));
+    expect(shown, contains('Turn off the limit?'));
+    expect(shown, contains('Turns off $out'));
+    expect(shown, contains('one signer can\'t cancel alone'));
+    await tester.tap(find.text('Ask to turn it off'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose off']);
   });
@@ -198,15 +198,17 @@ void main() {
       _info(changes: [_change('c1', policy: policyOf(200))]),
     );
     final shown = shownText(tester);
-    expect(shown, contains('Maya asks to change the spending policy'));
+    expect(shown, contains('Maya asks to change the spending limit'));
     expect(shown, contains('Limit 50 \u2192 200'));
     expect(shown, contains('Still every 7 days, out after 2 days'));
-    expect(shown, contains('Looser'));
-    expect(shown, contains('Would apply $out'));
-    expect(shown, contains('Lapses if not approved by'));
+    expect(shown, contains('Raises the limit'));
+    expect(shown, contains('Starts $out, if approved'));
+    expect(shown, contains('Ends if 2 of 3 haven\'t approved by'));
+    expect(shown, contains('To say no, don\'t approve.'));
+    expect(shown, contains('nothing changes. Tell Maya why.'));
     expect(shown, contains('Approved by Maya'));
     expect(find.text('Not now'), findsOneWidget);
-    await tester.tap(find.text('Approve looser policy'));
+    await tester.tap(find.text('Approve raising the limit'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve c1']);
   });
@@ -218,10 +220,10 @@ void main() {
       _info(changes: [_change('c2', policy: policyOf(20), waits: false)]),
     );
     final shown = shownText(tester);
-    expect(shown, contains('Stricter'));
-    expect(shown, contains('Applies when 2 of 3 approve'));
+    expect(shown, contains('Lowers the limit'));
+    expect(shown, contains('Starts when 2 of 3 approve'));
     expect(find.text('Approve'), findsOneWidget);
-    expect(find.text('Approve looser policy'), findsNothing);
+    expect(find.text('Approve raising the limit'), findsNothing);
   });
 
   testWidgets('a request to turn it off says so on the button', (tester) async {
@@ -231,8 +233,8 @@ void main() {
       _info(changes: [_change('c3')]),
     );
     final shown = shownText(tester);
-    expect(shown, contains('No spending policy'));
-    expect(shown, contains('Off'));
+    expect(shown, contains('Maya asks to turn off the limit'));
+    expect(shown, contains('Turn off the limit?'));
     expect(find.text('Approve turning it off'), findsOneWidget);
   });
 
@@ -243,7 +245,7 @@ void main() {
       _info(changes: [_change('c4', policy: policyOf(200), lapsed: true)]),
     );
     expect(shownText(tester), contains('Not approved in time'));
-    expect(find.text('Approve looser policy'), findsNothing);
+    expect(find.text('Approve raising the limit'), findsNothing);
   });
 
   testWidgets('my pending change shows what it needs and no second edit', (
@@ -255,10 +257,7 @@ void main() {
       _info(changes: [_change('c5', policy: policyOf(200), mine: true)]),
     );
     final shown = shownText(tester);
-    expect(
-      shown,
-      contains('Would apply $out. Lapses if not approved by then.'),
-    );
+    expect(shown, contains('Starts $out, if approved in time.'));
     expect(find.text('Change'), findsNothing);
   });
 
@@ -279,7 +278,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Changes $out'));
     expect(shown, contains('Approved by Maya and you.'));
-    await tester.tap(find.text('Cancel the change (2 of 3)'));
+    await tester.tap(find.text('Ask to cancel the change'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose 50/7/1']);
   });
@@ -336,8 +335,8 @@ void main() {
     slow.answer('200/7/1', heightAt(goesOut));
     await settleTaps(tester);
     final shown = shownText(tester);
-    expect(shown, contains('Applies when 2 of 3 approve'));
-    expect(shown, isNot(contains('Looser')));
+    expect(shown, contains('Starts when 2 of 3 approve'));
+    expect(shown, isNot(contains('raises the limit')));
   });
 
   testWidgets('undoing a scheduled change reads as keeping the policy', (
@@ -356,10 +355,11 @@ void main() {
     expect(shown, contains('Keep 50'));
     expect(shown, contains('Stops the change'));
     expect(shown, contains('Limit 50 → 200'));
+    expect(shown, contains('Without 2 approvals the change goes ahead.'));
     await _open(tester, '/spending-policy', info);
     final view = shownText(tester);
     expect(view, contains('Cancelling it needs 1 more approval'));
-    expect(find.text('Cancel the change (2 of 3)'), findsNothing);
+    expect(find.text('Ask to cancel the change'), findsNothing);
   });
 }
 

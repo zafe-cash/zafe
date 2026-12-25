@@ -169,7 +169,7 @@ class ActivityRow extends StatelessWidget {
       onTap: () => openReceived(context, received.txid),
     ),
     PolicyLapsedActivity(:final change) => StatusRow(
-      title: 'Policy change not approved',
+      title: 'Limit change not approved',
       detail: change.createdAt == BigInt.zero
           ? ''
           : momentOfSeconds(change.createdAt),

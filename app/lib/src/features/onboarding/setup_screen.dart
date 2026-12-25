@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../signers/safety_words.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/formatting/member_label.dart';
@@ -229,7 +230,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       );
     } else if (sealed && words != null && !_stopped) {
       bottom = ActionButton(
-        label: 'They match',
+        label: kReadOutAndMatch,
         icon: AppIcons.check,
         errorFallback: 'Couldn\'t start. Try again.',
         onPressed: _confirm,
@@ -298,9 +299,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               variant: AppButtonVariant.ghost,
               onPressed: _leaving ? null : _abandon,
               child: Text(
-                words != null && !_stopped
-                    ? 'They don\'t match'
-                    : 'Abandon setup',
+                words != null && !_stopped ? kDontMatch : 'Abandon setup',
               ),
             ),
           ],
@@ -503,7 +502,7 @@ class SetupSafetyWordsCard extends StatelessWidget {
     required this.words,
     required this.waiting,
     this.note =
-        'Compare them with every signer on a call, in person or in a chat you trust. If anyone sees different words, stop.',
+        'Read them to each other on a call or in person. $kNotInThatChat If anyone sees different words, stop.',
     this.waitingText,
   });
 

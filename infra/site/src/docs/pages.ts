@@ -88,8 +88,8 @@ export const sections: DocSection[] = [
       },
       {
         slug: 'spending-policy',
-        title: 'Set a spending policy',
-        label: 'Spending policy',
+        title: 'Set a spending limit',
+        label: 'Spending limit',
         summary: 'Make payments over a limit wait, so any signer has time to cancel one.',
         related: ['send', 'waiting-and-expired', 'change-signers'],
       },

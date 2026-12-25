@@ -181,7 +181,7 @@ class DeskActivityRow extends StatelessWidget {
         line = 'Your funds didn\'t move';
       case PolicyLapsedActivity():
         icon = DeskIcons.clock;
-        title = 'Policy change not approved';
+        title = 'Limit change not approved';
         line = 'Nothing changed';
         faded = true;
       case SignerChangeActivity() || PastChangeActivity():

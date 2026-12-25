@@ -6,7 +6,7 @@ import Doc from '../../layouts/Doc.astro';
   <h2>What happens</h2>
   <ul>
     <li>The vault gets a new address and new keys. The money moves there once enough of today’s signers approve.</li>
-    <li>With a spending policy the move waits as long as a large payment does. From approval until the move, no new payments.</li>
+    <li>With a spending limit the move waits as long as a large payment does. From approval until the move, no new payments.</li>
     <li>Signers who leave can’t help afterwards. Give the new address to whoever pays you.</li>
   </ul>
 
@@ -19,26 +19,26 @@ import Doc from '../../layouts/Doc.astro';
 
   <h2>Each signer, on <strong>Signer change</strong></h2>
   <ol class="doc-steps">
-    <li>When someone joined, tap <strong>Compare safety words</strong>. Call them, ask for the words beside your key and tap <strong>They match</strong> only if they are the same. Then give them a name.</li>
+    <li>When someone joined, tap <strong>Compare safety words</strong>. Call them, ask for the words beside your key and tap <strong>We read them out. They match.</strong> only if they are the same. Then give them a name.</li>
     <li>Tap <strong>Back up now</strong> and save the new backup. The vault has new keys.</li>
-    <li>Tap <strong>Approve</strong>. Not ready? <strong>Not now</strong> stays on your phone. Zafe asks again when another signer acts or on the last day.</li>
+    <li>Check who will control the money and tap <strong>Approve the new signer</strong> or <strong>Approve the change</strong>. Not ready? <strong>Not now</strong> stays on your phone, and Zafe asks again when another signer acts or on the last day. To say no, don’t approve and tell the signer who asked.</li>
     <li>After the move, tap <strong>Switch to the new address</strong>. Until then you can’t pay.</li>
   </ol>
 
   <h2>The new signer</h2>
   <ol class="doc-steps">
     <li>Open the invite and tap <strong>Join vault</strong>.</li>
-    <li>Read your safety words to the signer who invited you. If theirs are the same, tap <strong>They match</strong>. The other signers ask for the words beside their keys.</li>
+    <li>Read your safety words to the signer who invited you. If theirs are the same, tap <strong>We read them out. They match.</strong> The other signers ask for the words beside their keys.</li>
     <li>On Home, under <strong>Save your backup to finish joining</strong>, tap <strong>Back up now</strong>.</li>
     <li>Home says <strong>You’re not a signer yet</strong> in place of the balance until the signers have approved and the money has moved. You can’t pay or see the address before that; then Zafe tells you. Keep Zafe open while they compare words.</li>
   </ol>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
-    <div><dt>The words differ</dt><dd>Tap <strong>They differ</strong> and don’t approve: someone else may hold the invite. On the phone of the signer who proposed, that removes them and the invite still works for the right person. If the change already names them, that signer taps <strong>Take back</strong> and proposes again.</dd></div>
-    <div><dt><strong>Can’t be approved yet</strong></dt><dd>The page lists what is in the way and what to do: cancel a payment or wait for it, or tap <strong>Combine coins</strong>.</dd></div>
+    <div><dt>The words don’t match</dt><dd>Tap <strong>They don’t match</strong> and don’t approve: someone else may hold the invite. On the phone of the signer who proposed, that removes them and the invite still works for the right person. If the change already names them, that signer taps <strong>Take back</strong> and proposes again.</dd></div>
+    <div><dt><strong>Before it can be approved</strong></dt><dd>The page lists what is in the way and what to do: cancel a payment or wait for it, or tap <strong>Join the pieces</strong>.</dd></div>
     <div><dt>A signer who is leaving keeps holding it up</dt><dd>Remove that signer alone first, then make the change you wanted.</dd></div>
-    <div><dt>It was approved by mistake</dt><dd>Tap <b>Cancel the change</b> on the page before the move. It takes as many signers as a payment.</dd></div>
+    <div><dt>It was approved by mistake</dt><dd>Tap <strong>Ask to cancel the change</strong> on the page before the move. It takes as many signers as a payment, so tell them.</dd></div>
     <div><dt>“2 ZEC at an old address gets stuck”</dt><dd>Someone paid an address the vault used before, and too few of its signers would stay to move that money. If the page offers <strong>Move it first</strong>, do that before you approve. You can still approve without it: that money then can’t be moved.</dd></div>
     <div><dt>A payment was still open when the vault moved</dt><dd>It is marked “from the old address”. If it had its approvals, it still goes out by itself; <strong>Cancel for everyone</strong> works as before. If not, nobody can approve it any more: propose it again.</dd></div>
     <div><dt>Money arrived at the old address</dt><dd>Home shows it. Tap <strong>Move it here</strong>; enough of the signers who stayed approve. If too few stayed, it can’t be moved.</dd></div>

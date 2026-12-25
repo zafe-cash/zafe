@@ -138,7 +138,7 @@ void main() {
     );
     await settleTaps(tester);
     final shown = shownText(tester);
-    expect(shown, contains('Policy change not approved'));
+    expect(shown, contains('Limit change not approved'));
     expect(shown, isNot(contains('Needs you')));
   });
 
@@ -203,12 +203,12 @@ void main() {
         failCancel: StateError('offline'),
       ),
     );
-    await tester.tap(find.text('Cancel payment'));
+    await tester.tap(find.text('Cancel for everyone'));
     await settleTaps(tester);
     expect(find.text('Cancel this payment?'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.bySemanticsLabel(RegExp('Loading')), findsNothing);
-    await tester.tap(find.text('Cancel payment').last);
+    await tester.tap(find.text('Cancel for everyone').last);
     await settleTaps(tester);
     await tester.pump(const Duration(seconds: 2));
     final shown = shownText(tester);
@@ -235,7 +235,7 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('Signers'));
     expect(shown, isNot(contains('Members')));
-    expect(shown, contains('Spending policy'));
+    expect(shown, contains('Spending limit'));
     expect(shown, isNot(contains('Over the limit, goes out after')));
     await tester.enterText(find.byType(TextField).first, 'Grants');
     await tester.pump();
@@ -431,9 +431,9 @@ void main() {
     );
     await settleTaps(tester);
     final shown = shownText(tester);
-    expect(shown, contains('Spending policy'));
+    expect(shown, contains('Spending limit'));
     expect(shown, contains('in 7 days'));
-    await tester.tap(find.text('Spending policy'));
+    await tester.tap(find.text('Spending limit'));
     await settleTaps(tester);
     expect(find.text('POLICY ROUTE'), findsOneWidget);
   });

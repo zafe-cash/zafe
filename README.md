@@ -22,7 +22,7 @@ Website: <https://zafe.cash> (the 3D walkthrough is at
 - **No blind signing**: before approving, every member's app checks the payment itself: recipients,
   amounts, memos, change and fee.
 - **One approval each**: a phone signs once, whenever it likes. The last approval sends the payment.
-- **Spending policy** (optional): payments over a weekly limit wait before they go out. The network
+- **Spending limit** (optional): payments over a weekly limit wait before they go out. The network
   enforces the wait; members' apps enforce the limit.
 - **Blind relay**: a small server forwards signed, HPKE-encrypted envelopes between
   members and sends content-free push notifications. It never sees keys, viewing keys,

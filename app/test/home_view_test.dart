@@ -246,7 +246,7 @@ void main() {
       ),
     );
     final shown = shownText(tester);
-    expect(shown, contains('Maya asks to change the policy'));
+    expect(shown, contains('Maya asks to change the limit'));
     expect(shown, contains('Limit 50 → 200'));
     expect(shown, isNot(contains('Limit 500')));
     await tester.tap(find.text('Review'));
@@ -269,8 +269,8 @@ void main() {
       ),
     );
     final shown = shownText(tester);
-    expect(shown, contains('Policy changes $out'));
-    await tester.tap(find.text('Policy changes ${dayOf(goesOut)}'));
+    expect(shown, contains('Limit changes $out'));
+    await tester.tap(find.text('Limit changes ${dayOf(goesOut)}'));
     await settleTaps(tester);
     expect(find.text('POLICY ROUTE'), findsOneWidget);
   });

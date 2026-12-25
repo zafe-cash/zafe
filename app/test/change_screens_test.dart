@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/errors/zafe_error_copy.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
@@ -138,11 +139,11 @@ void main() {
       shown,
       contains('The money moves about 2 days after 2 of 3 approve'),
     );
-    expect(shown, contains('An approved 80'));
+    expect(shown, contains('Approved payment: 80'));
     await tester.tap(find.text('Propose'), warnIfMissed: false);
     await settleTaps(tester);
     expect(calls, isEmpty);
-    await tester.tap(find.textContaining('payment is in the way'));
+    await tester.tap(find.textContaining('Approved payment'));
     await settleTaps(tester);
     expect(find.text('PAYMENT p9'), findsOneWidget);
   });
@@ -176,7 +177,7 @@ void main() {
     await tester.tap(find.text('Compare safety words').last);
     await settleTaps(tester);
     expect(shownText(tester), contains('regular fancy about business'));
-    await tester.tap(find.text('They match'));
+    await tester.tap(find.text(kReadOutAndMatch));
     await settleTaps(tester);
     expect(calls, ['unlock', 'words regular fancy about business']);
   });
@@ -196,11 +197,11 @@ void main() {
       changes: [c],
     );
     expect(shownText(tester), contains('beside ${shortKey(me)}'));
-    await tester.tap(find.text('They differ'));
+    await tester.tap(find.text(kDontMatch));
     await settleTaps(tester);
-    expect(find.text('The words differ?'), findsOneWidget);
+    expect(find.text('The words don\'t match?'), findsOneWidget);
     expect(calls, isEmpty);
-    await tester.tap(find.text('They differ').last);
+    await tester.tap(find.text(kDontMatch).last);
     await settleTaps(tester);
     expect(calls, ['dismiss']);
   });
@@ -219,7 +220,7 @@ void main() {
       '/signers/change/c1/words/$nina',
       changes: [c],
     );
-    await tester.tap(find.text('They differ'));
+    await tester.tap(find.text(kDontMatch));
     await settleTaps(tester);
     expect(find.text('Don\'t approve'), findsOneWidget);
     expect(shownText(tester), contains('only they can take this change back'));
@@ -268,8 +269,8 @@ void main() {
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
     final shown = shownText(tester);
     expect(shown, contains('42.3748'));
-    expect(shown, contains('approvals to move.'));
-    await tester.tap(find.text('Approve').last);
+    expect(shown, contains('can move it here later.'));
+    await tester.tap(find.text('Approve the new signer').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve change']);
   });
@@ -295,12 +296,13 @@ void main() {
     );
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
     final shown = shownText(tester);
-    expect(shown, contains('Can\'t be approved yet'));
-    expect(shown, contains('An approved 80'));
-    expect(shown, contains('Too many coins to move at once'));
+    expect(shown, contains('Before it can be approved'));
+    expect(shown, contains('Approved payment: 80'));
+    expect(shown, contains('The money is in too many pieces'));
     expect(shown, contains('remove that signer alone first'));
-    expect(find.text('Approve'), findsOneWidget);
-    await tester.tap(find.text('Combine coins'));
+    expect(find.text('Approve the change'), findsNothing);
+    expect(find.text('Approve the new signer'), findsNothing);
+    await tester.tap(find.text('Join the pieces'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'combine']);
     expect(find.text('PAYMENT c1'), findsOneWidget);
@@ -373,7 +375,7 @@ void main() {
       action: rust.MemberChangeAction.waitForOthers,
     );
     final calls = await _open(tester, '/signers/change/c1', changes: [c]);
-    expect(shownText(tester), contains('Cancelled: nothing moved'));
+    expect(shownText(tester), contains('Ravi is still a signer'));
     await tester.tap(find.text('Hide'));
     await settleTaps(tester);
     expect(calls, ['put away']);
@@ -430,10 +432,7 @@ void main() {
     tester,
   ) async {
     await _open(tester, '/home', inEffect: false);
-    expect(
-      shownText(tester),
-      contains('The change of signers isn\'t done yet'),
-    );
+    expect(shownText(tester), contains('You\'re not a signer yet'));
   });
 
   rust.MemberChangeInfo cutting(num amount) => change(
@@ -458,7 +457,7 @@ void main() {
     );
     expect(shown, contains(compactAddress(oldAddress)));
     expect(find.text('Move it first'), findsNothing);
-    await tester.tap(find.text('Approve').last);
+    await tester.tap(find.text('Approve the change').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve change seeing ${zat(2)}']);
   });
@@ -477,7 +476,7 @@ void main() {
         endpoint: ZafeEndpoint.none,
       ),
     );
-    await tester.tap(find.text('Approve').last);
+    await tester.tap(find.text('Approve the change').last);
     await settleTaps(tester);
     expect(calls, ['unlock', 'approve change seeing ${zat(2)}']);
     final shown = shownText(tester);
@@ -491,7 +490,7 @@ void main() {
         'The amount changed: 3 $kZcashDefaultCurrencyTicker gets stuck.',
       ),
     );
-    await tester.tap(find.text('Approve').last);
+    await tester.tap(find.text('Approve the change').last);
     await settleTaps(tester);
     expect(calls.last, 'approve change seeing ${zat(3)}');
     expect(shownText(tester), isNot(contains('The amount changed')));
@@ -591,7 +590,7 @@ void main() {
     expect(calls, ['unlock', 'follow']);
     final shown = shownText(tester);
     expect(shown, contains('Signers changed'));
-    expect(shown, contains('A new signer replaces Ravi.'));
+    expect(shown, contains('A new signer replaced Ravi.'));
     expect(shown, contains('The vault has a new address.'));
     await tester.tap(find.text('Got it'));
     await settleTaps(tester);

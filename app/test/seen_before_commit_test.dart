@@ -164,7 +164,7 @@ final _pages = [
   _Page(
     'a member change that leaves money stuck',
     '/signers/change/c1',
-    'Approve',
+    'Approve the change',
     () => [_alert('at an old address'), _alert('Every signer must approve')],
     changes: [_cutsOff],
   ),
@@ -180,9 +180,9 @@ final _pages = [
     '/spending-policy/change/p1',
     'Approve turning it off',
     () => [
-      find.text('No spending policy'),
+      find.text('Turn off the limit?'),
       find.ancestor(
-        of: find.textContaining('none can be cancelled by one signer'),
+        of: find.textContaining('one signer can\'t cancel alone'),
         matching: find.byType(InfoStrip),
       ),
     ],
@@ -206,7 +206,7 @@ final _pages = [
     'Propose and approve',
     () => [
       find.ancestor(
-        of: find.textContaining('none can be cancelled by one signer'),
+        of: find.textContaining('one signer can\'t cancel alone'),
         matching: find.byType(InfoStrip),
       ),
     ],

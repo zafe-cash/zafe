@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'safety_words.dart';
+
 import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -386,7 +388,9 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           name: info.name,
         ),
       ),
-      child: const Text('Leave'),
+      child: Text(
+        words != null && !confirmed && _over.isEmpty ? kDontMatch : 'Leave',
+      ),
     );
     return ZafeScreen(
       title: 'Joining ${info.name}',
@@ -398,7 +402,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         children: [
           if (words != null && !confirmed) ...[
             ActionButton(
-              label: 'They match',
+              label: kReadOutAndMatch,
               icon: AppIcons.check,
               doneLabel: 'Confirmed',
               afterSeen: true,
@@ -466,7 +470,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
                   ),
                   const SizedBox(height: AppSpacing.s),
                   Text(
-                    'Read these to ${shortKey(info.proposer)}, who invited you, on a call or in person. If theirs differ, leave.',
+                    'Read these to ${shortKey(info.proposer)}, who invited you, on a call or in person. $kNotInThatChat',
                     textAlign: TextAlign.center,
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.text.secondary,

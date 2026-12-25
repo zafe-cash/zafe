@@ -603,6 +603,8 @@ offline, dated by the last sync, and never signs from it (`payments::last_seen` 
 - Secure storage only through `ZafeSecureStore` (`_PatientStorage`): plugin calls can hang on
   Android while a background engine uses it. Endpoints only via `endpointsProvider` /
   `ZafeEndpoints.fromPrefs` (after `prefs.reload()`), never the build consts.
+- **The UI and docs say spending limit**, never policy or looser/stricter; code, routes, spec and the docs
+  slug `spending-policy` keep the old word.
 - **Relays in Dart**: the UI says **server** (relay only in help and docs). There is no
   app-wide relay setting: a new vault's server is picked in Create > More options, and
   `endpointsProvider.relayUrl` is only that default. Show a vault's relay from
