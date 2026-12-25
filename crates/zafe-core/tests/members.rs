@@ -6333,6 +6333,8 @@ async fn a_change_of_many_coins_is_called_off_in_as_many_parts() {
     else {
         panic!("the move waits");
     };
+    let soon = world.chain.height() + 100;
+    world.chain.set(|node| node.announces = Some(soon));
     for who in [2, 0, 0] {
         world.members[who]
             .at(async |desk| desk.call_off_change(&change, &mut rng()).await)
@@ -6340,6 +6342,7 @@ async fn a_change_of_many_coins_is_called_off_in_as_many_parts() {
             .unwrap()
             .unwrap();
     }
+    world.chain.set(|node| node.announces = None);
     world.chain.mine_to(sends_at);
     for member in &mut world.members {
         member.sync().await;

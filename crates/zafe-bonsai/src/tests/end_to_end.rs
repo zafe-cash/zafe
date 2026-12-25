@@ -5,7 +5,8 @@ use zcash_primitives::transaction::Transaction;
 use super::support::*;
 use crate::{
     approve::{check_finished, finish, read_live, Approval, ApprovalError, Finished, Tally},
-    check::{check, check_cancel, check_move, Cancels, Intent, Refusal},
+    chain::Tip,
+    check::{check, check_cancel, check_move, Cancels, Intent, Refusal, View},
     members::{KeysAhead, NextSet},
     payment::{propose_cancel, propose_move, propose_payment, Payee, WAITING_SEQUENCE},
     rules::{Delay, APPROVAL_BLOCKS, SEND_BLOCKS},
@@ -395,7 +396,12 @@ fn a_ready_cancel_only_returns_one_coin_of_its_payment() {
         .unwrap()
         .pczt
     };
-    let values: Vec<u64> = world.coins.iter().map(|coin| coin.value).collect();
+    let values: Vec<u64> = payment
+        .coins
+        .iter()
+        .filter_map(|id| world.coins.iter().find(|coin| coin.id == *id))
+        .map(|coin| coin.value)
+        .collect();
     let cancels = Cancels {
         coins: &payment.coins,
         values: &values,
@@ -403,7 +409,15 @@ fn a_ready_cancel_only_returns_one_coin_of_its_payment() {
     };
     let refusals = |pczt: &[u8]| check_cancel(&world.view(), pczt, cancels).unwrap_err();
 
-    check_cancel(&world.view(), &build(&payment.coins, blocks), cancels).unwrap();
+    let right = build(&payment.coins, blocks);
+    for height in [0, TIP, payment.expiry + 10_000, u32::MAX - 1] {
+        let view = View {
+            tip: Tip { height, ..tip() },
+            coins: &[],
+            ..world.view()
+        };
+        check_cancel(&view, &right, cancels).unwrap();
+    }
     assert_eq!(
         refusals(&build(&payment.coins, blocks - 1)),
         [Refusal::WrongExpiry]

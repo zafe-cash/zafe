@@ -2085,7 +2085,9 @@ impl<'a, S: ChainServer> Desk<'a, S> {
             over => return Err(PayError::Over(over)),
         }
         let asked = self.stop(id, rng).await?;
-        if let Some(over) = over.filter(|_| self.facts.view.is_sure()) {
+        let is_over =
+            |over: &PaymentStatus| self.facts.view.is_sure() && *over != PaymentStatus::Expired;
+        if let Some(over) = over.filter(is_over) {
             return Err(PayError::Over(over));
         }
         if let Some(asked) = asked {

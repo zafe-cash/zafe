@@ -249,6 +249,8 @@ the history an app reads is partly written by strangers.
   little more pay their own fee, and may stay behind in a change of members while they are at most 1% of the
   money. Someone who sends more than that in small coins can make a change with leavers wait for a combining
   payment. That money is then the vault's.
+- However many coins there are, an app tries only as many as fit one payment, and proposes at most 8 combining
+  payments at a time, the largest coins first.
 
 ### Cancelling
 

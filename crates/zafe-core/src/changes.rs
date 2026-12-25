@@ -45,6 +45,7 @@ use crate::{
 const NEXT_KEY_CONTEXT: &[u8] = b"Zafe next log key v1";
 const NAMES: &str = "names";
 const PUT_AWAY: &str = "put-away";
+pub const MOST_COMBINED_AT_ONCE: usize = 8;
 pub const LEAST_SIGNING_BLOCKS: u32 = APPROVAL_BLOCKS / 4;
 const TOLD_OVER: &str = "told-over";
 const LOG_OPENED: &str = "log";
@@ -2184,7 +2185,8 @@ impl<S: ChainServer> Desk<'_, S> {
             delay: None,
         };
         let mut combined = Vec::new();
-        for coins in worth.chunks(most).filter(|coins| coins.len() > 1) {
+        let parts = worth.chunks(most).take(MOST_COMBINED_AT_ONCE);
+        for coins in parts.filter(|coins| coins.len() > 1) {
             let chain = &self.facts.view.chain;
             let proposal = payment::propose_combined(chain, &vault, coins, &timing, &mut zrng())?;
             let purpose = Purpose::ToOurselves;

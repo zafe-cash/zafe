@@ -283,21 +283,14 @@ pub struct Cancels<'a> {
 }
 
 impl Cancels<'_> {
-    fn known_coins(&self, received: &[Coin]) -> Vec<Coin> {
+    fn coins_as_signed(&self) -> Vec<Coin> {
         self.coins
             .iter()
             .zip(self.values)
-            .map(|(id, value)| {
-                let as_signed = Coin {
-                    id: *id,
-                    value: *value,
-                    height: 0,
-                };
-                received
-                    .iter()
-                    .find(|coin| coin.id == *id)
-                    .copied()
-                    .unwrap_or(as_signed)
+            .map(|(id, value)| Coin {
+                id: *id,
+                value: *value,
+                height: 0,
             })
             .collect()
     }
@@ -391,7 +384,7 @@ pub fn check_cancel<P: Parameters + Clone>(
     cancels: Cancels<'_>,
 ) -> Result<Checked, Vec<Refusal>> {
     let chain = view.chain.without_announcements();
-    let coins = cancels.known_coins(view.received);
+    let coins = cancels.coins_as_signed();
     let whatever_the_height = View {
         chain: &chain,
         tip: Tip {

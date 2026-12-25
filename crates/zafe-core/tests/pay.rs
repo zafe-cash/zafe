@@ -2949,6 +2949,10 @@ async fn a_wrong_height_kept_from_a_wrong_clock_never_blocks_a_cancel() {
     world.members[2].sync().await;
     told_wrongly(&mut world, 2, 100 * 3456);
     world.members[2].sync().await;
+    assert!(matches!(
+        world.members[2].status(id).await,
+        PaymentStatus::Waiting { .. }
+    ));
     told_honestly(&mut world);
     world.chain.set(|node| node.shift = 1 << 40);
     let answer = world.members[2].cancel(id).await;
@@ -3431,11 +3435,11 @@ async fn a_server_cant_show_a_waiting_payment_as_sent_before_its_date() {
     let answer = world.members[2].cancel(id).await;
     assert!(
         matches!(
-            answer,
+            &answer,
             Ok(Cancelled::Asked {
                 missing: 0,
-                refused: Some(_)
-            })
+                refused: Some(why)
+            }) if why.contains("the network refused")
         ),
         "{answer:?}"
     );
@@ -3579,13 +3583,13 @@ async fn a_way_out_logged_first_under_a_false_name_blocks_nobody() {
 
 #[tokio::test]
 async fn a_payment_a_server_calls_over_still_counts_for_every_payee() {
-    let coins = [30 * ZEC, 30 * ZEC];
-    let mut world = world(736, Some(policy()), &coins).await;
+    let mut world = world_on(736, testnet_terms(), &[30 * ZEC]).await;
     let most = LIMIT - ZEC;
     world.chain.set(|node| node.swallows = true);
     let first = world.members[0].pay(most).await.unwrap();
     world.members[1].approve(first).await.unwrap();
     let kept = world.members[1].files.ready(&first).unwrap().unwrap();
+    world.chain.fund(&world.address, &[50 * ZEC]);
     world.chain.mine_to(kept.expiry - 200);
     let secs = u64::from(world.chain.height() - START) * 25;
     world.chain.set(|node| {
@@ -3610,6 +3614,55 @@ async fn a_payment_a_server_calls_over_still_counts_for_every_payee() {
                 .any(|coin| { kept.coins.contains(&(coin.txid, coin.index)) }),
         "both could go out at once"
     );
+}
+
+#[tokio::test]
+async fn a_cancel_goes_out_even_when_a_server_calls_the_payment_over() {
+    for (seed, approvers) in [(738, vec![1, 3]), (739, vec![])] {
+        let mut world = world_of((3, 5), seed, testnet_terms(), &[50 * ZEC]).await;
+        let id = world.members[0].pay(20 * ZEC).await.unwrap();
+        for approver in &approvers {
+            world.members[*approver].approve(id).await.unwrap();
+        }
+        let expiry = world.members[0]
+            .state()
+            .await
+            .payment(&id)
+            .unwrap()
+            .live
+            .expiry;
+        world.chain.set(|node| node.swallows = true);
+        world.chain.mine_to(expiry - 200);
+        let secs = u64::from(world.chain.height() - START) * 25;
+        world.chain.set(|node| {
+            node.later_secs = secs;
+            node.tip_lead = 350;
+            node.swallows = false;
+        });
+        for member in &mut world.members {
+            member.now = NOW + secs;
+        }
+        let answer = world.members[2].cancel(id).await;
+        assert_eq!(
+            answer.unwrap(),
+            Cancelled::Asked {
+                missing: 1 - approvers.len() / 2,
+                refused: None
+            }
+        );
+        for who in [1, 0] {
+            world.members[who].sync().await;
+        }
+        world.chain.set(|node| {
+            node.tip_lead = 0;
+            node.later_secs += 60;
+        });
+        world.chain.mine(1);
+        assert!(matches!(
+            world.members[0].status(id).await,
+            PaymentStatus::CoinsSpentElsewhere { .. }
+        ));
+    }
 }
 
 #[tokio::test]
