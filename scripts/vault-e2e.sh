@@ -45,6 +45,10 @@ mine() {
   done
   fail "the server did not reach height $((before + $1))"
 }
+fund() {
+  for _ in 1 2 3 4; do ths faucet "$1" --amount "$2" >/dev/null && return 0; done
+  fail "the faucet didn't pay $1"
+}
 mine_to() { local now; now=$(tip); [[ "$1" -gt "$now" ]] && mine $(($1 - now)); return 0; }
 status() { member "$1" payments | awk -v id="$2" '$1 == id' | sed 's/.*approvals [0-9]* //'; }
 expect() { [[ "$2" == "$3" ]] || fail "$1: got '$2', want '$3'"; echo "$1: $2"; }
@@ -87,7 +91,7 @@ ADDRESS=$(member A address)
 for who in B C; do expect "$who's address" "$(member "$who" address)" "$ADDRESS"; done
 
 step "receive"
-for _ in 1 2 3; do ths faucet "$ADDRESS" --amount 5 >/dev/null; done
+for _ in 1 2 3; do fund "$ADDRESS" 5; done
 mine 1
 expect "C's total" "$(member C balance | field total)" 15.00000000
 PAYEE=${ZAFE_E2E_PAYEE:-tmAMWUnnjjpM7TDb81PykSxGJpThsw453ND}
@@ -147,7 +151,7 @@ member C policy approve "$CHANGE"
 member B2 policy show
 OFF_AT=$(($(tip) + 24))
 mine_to $((OFF_AT - 1))
-member B2 policy show | grep -q "^policy 1.0" || fail "the policy went off early"
+member B2 policy show | grep "^policy 1.0" >/dev/null || fail "the policy went off early"
 mine 1
 expect "B's policy" "$(member B2 policy show | field policy)" "off"
 

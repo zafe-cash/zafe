@@ -41,6 +41,10 @@ mine() {
   done
   fail "the server did not reach height $((before + $1))"
 }
+fund() {
+  for _ in 1 2 3 4; do ths faucet "$1" --amount "$2" >/dev/null && return 0; done
+  fail "the faucet didn't pay $1"
+}
 mine_to() { local now; now=$(tip); [[ "$1" -gt "$now" ]] && mine $(($1 - now)); return 0; }
 status() { member "$1" payments | awk -v id="$2" '$1 == id' | sed 's/.*approvals [0-9]* //'; }
 change() { member "$1" members list | awk -v id="$2" '$1 == id' | sed 's/.*approvals [0-9]* //'; }
@@ -71,7 +75,7 @@ for who in A B C; do member "$who" vault finish --words "$WORDS" & pids+=($!); d
 for pid in "${pids[@]}"; do wait "$pid"; done
 for who in A B C; do member "$who" backup --passphrase "$PASS" >"$WORK/backup-$who"; done
 OLD=$(member A address)
-for _ in 1 2 3; do ths faucet "$OLD" --amount 5 >/dev/null; done
+for _ in 1 2 3; do fund "$OLD" 5; done
 mine 1
 expect "the vault holds" "$(member C balance | field total)" 15.00000000
 
@@ -156,7 +160,7 @@ case "$TOTAL" in 14.99*) echo "D's total: $TOTAL" ;; *) fail "D's total is $TOTA
 refused member C pay tmAMWUnnjjpM7TDb81PykSxGJpThsw453ND 0.1
 
 step "a late payment to the old address is moved by A and B"
-ths faucet "$OLD" --amount 2 >/dev/null
+fund "$OLD" 2
 mine 1
 member A members late
 member B members late

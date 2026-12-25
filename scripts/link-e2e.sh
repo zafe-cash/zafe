@@ -183,6 +183,6 @@ READER=$(member A link list | awk '{print $1}')
 member A link revoke "$READER"
 refused member PC link balance
 grep -q "unlinked" "$WORK/refused" || fail "the computer isn't told it was unlinked"
-member A link list | grep -q "(unlinked)"
+member A link list | grep "(unlinked)" >/dev/null
 echo
 echo "ok"
