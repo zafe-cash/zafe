@@ -11,6 +11,7 @@ import 'package:zafe/src/rust/api/update.dart';
 import 'package:zafe/src/services/desktop_update.dart';
 
 import '../tool/screens/desktop_render_test.dart' show loadDesktopFonts;
+import 'support/desk_change.dart' show signersWith;
 import 'support/desk_states.dart';
 import 'support/desktop.dart';
 import 'support/fakes.dart';
@@ -503,6 +504,30 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  desk('at twice the text size the password box opens on its title', (
+    tester,
+  ) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeApprove], asksPassword: true),
+      path: '/signers/change/c1',
+      textScale: 2,
+    );
+    for (var i = 0; i < 30; i++) {
+      if (find.text('See the rest').evaluate().isEmpty) break;
+      await tester.tap(find.text('See the rest'));
+      await settleDesk(tester);
+    }
+    await tester.tap(find.text('Approve the new signer'));
+    await settleDesk(tester);
+    final title = find.text('Approve this change of signers');
+    expect(title.hitTestable(), findsOneWidget);
+    expect(find.byType(EditableText).hitTestable(), findsNothing);
+    tester.testTextInput.enterText('p');
+    await settleDesk(tester);
+    expect(find.byType(EditableText).hitTestable(), findsOneWidget);
   });
 }
 

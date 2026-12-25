@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -145,7 +146,7 @@ class DeskDialog extends StatelessWidget {
               borderRadius: BorderRadius.circular(22),
               child: Material(
                 type: MaterialType.transparency,
-                child: SingleChildScrollView(
+                child: DeskScrolls(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -417,13 +418,16 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
               _ActFacts(act: act),
               const SizedBox(height: 18),
             ],
-            DeskPasswordField(
-              controller: _password,
-              focusNode: _focus,
-              autofocus: true,
-              enabled: !_busy,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => unawaited(_confirm()),
+            _StaysPut(
+              isOn: _password.text.isEmpty && _problem == null,
+              child: DeskPasswordField(
+                controller: _password,
+                focusNode: _focus,
+                autofocus: true,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => unawaited(_confirm()),
+              ),
             ),
             if (_problem != null) ...[
               const SizedBox(height: 8),
@@ -514,6 +518,76 @@ class _ActFacts extends StatelessWidget {
             Text(line, style: DesktopType.body.copyWith(color: d.inkSecondary)),
         ],
       ),
+    );
+  }
+}
+
+class DeskScrolls extends StatefulWidget {
+  const DeskScrolls({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<DeskScrolls> createState() => _DeskScrollsState();
+}
+
+class _DeskScrollsState extends State<DeskScrolls> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawScrollbar(
+    controller: _scroll,
+    thumbVisibility: true,
+    thickness: 5,
+    radius: const Radius.circular(3),
+    crossAxisMargin: 3,
+    mainAxisMargin: 18,
+    thumbColor: context.desk.muted.withValues(alpha: 0.6),
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(controller: _scroll, child: widget.child),
+    ),
+  );
+}
+
+class _StaysPut extends SingleChildRenderObjectWidget {
+  const _StaysPut({required this.isOn, super.child});
+
+  final bool isOn;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderStaysPut(isOn);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderStaysPut renderObject) =>
+      renderObject.isOn = isOn;
+}
+
+class _RenderStaysPut extends RenderProxyBox {
+  _RenderStaysPut(this.isOn);
+
+  bool isOn;
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    if (isOn) return;
+    super.showOnScreen(
+      descendant: descendant,
+      rect: rect,
+      duration: duration,
+      curve: curve,
     );
   }
 }
