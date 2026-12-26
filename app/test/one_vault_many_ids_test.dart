@@ -87,7 +87,9 @@ void main() {
         identity: Uint8List(32),
         invite: 'zafe-invite-v4:00',
       );
-      await store.writeMaterial(id, [material]);
+      await store.change(
+        (keys) => keys.writeMaterial(id, [material], over: null),
+      );
     }
     final container = ProviderContainer(
       overrides: [
@@ -130,7 +132,7 @@ void main() {
     final vaults = await open({'aaa': 3, 'bbb': 4});
     keepFiles('aaa');
     keepFiles('bbb');
-    await vaults.removeVault('bbb');
+    await vaults.removeVault('bbb', told: const ToldOfKey(KeyStage.finished));
     expect(at('vaults/bbb/state/me/nonces'), exists(true));
     expect(at('log/bbb.log'), exists(true));
     expect(at('log/bbb.head'), exists(true));
@@ -143,7 +145,7 @@ void main() {
     final vaults = await open({'aaa': 3, 'bbb': 4});
     keepFiles('aaa');
     keepFiles('bbb');
-    await vaults.removeVault('aaa');
+    await vaults.removeVault('aaa', told: const ToldOfKey(KeyStage.finished));
     expect(at('vaults/bbb/state/me/nonces'), exists(true));
     expect(at('vaults/bbb/summary.json'), exists(true));
     expect(at('log/bbb.log'), exists(true));
@@ -154,7 +156,7 @@ void main() {
     final vaults = await open({'aaa': 3});
     keepFiles('aaa');
     keepFiles('bbb');
-    await vaults.removeVault('aaa');
+    await vaults.removeVault('aaa', told: const ToldOfKey(KeyStage.finished));
     for (final id in ['aaa', 'bbb']) {
       expect(at('vaults/$id/state/me/nonces'), exists(false));
       expect(at('log/$id.log'), exists(false));
@@ -165,7 +167,7 @@ void main() {
     final vaults = await open({'aaa': 3, 'zzz': 9});
     keepFiles('aaa');
     keepFiles('bbb');
-    await vaults.removeVault('aaa');
+    await vaults.removeVault('aaa', told: const ToldOfKey(KeyStage.finished));
     expect(at('vaults/bbb/state/me/nonces'), exists(true));
     expect(at('log/bbb.log'), exists(true));
     expect(at('vaults/aaa/state/me/nonces'), exists(true));

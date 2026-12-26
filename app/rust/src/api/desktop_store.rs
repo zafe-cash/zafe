@@ -303,14 +303,6 @@ pub fn desktop_store_delete(key: String) -> Result<(), ZafeError> {
     })
 }
 
-pub fn desktop_store_delete_all() -> Result<(), ZafeError> {
-    with_open(|o| {
-        let before = o.entries.clone();
-        o.entries.clear();
-        save(o).inspect_err(|_| o.entries = before)
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/network_config.dart';
-import '../security/desktop_secrets.dart' show isDesktopOs;
+import '../security/desktop_secrets.dart' show isDesktopOs, thisDevice;
 import '../storage/zafe_paths.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_theme_host.dart';
@@ -29,7 +29,19 @@ Future<bool> holdInstanceLock() async {
   return true;
 }
 
-void runAlreadyOpen() => runApp(
+void runAlreadyOpen() => _runNotice(
+  '$kDesktopAppName is already open',
+  'Use the window that is already open.',
+);
+
+const kKeysUnreadable = 'Can\'t open your saved keys';
+
+final kKeysUnreadableLine =
+    'Nothing was deleted. Restart $thisDevice, then open Zafe again.';
+
+void runKeysUnreadable() => _runNotice(kKeysUnreadable, kKeysUnreadableLine);
+
+void _runNotice(String title, String line) => runApp(
   AppThemeHost(
     themeMode: ThemeMode.system,
     child: MaterialApp(
@@ -37,13 +49,15 @@ void runAlreadyOpen() => runApp(
       debugShowCheckedModeBanner: false,
       theme: buildMaterialLightTheme(),
       darkTheme: buildMaterialDarkTheme(),
-      home: const _AlreadyOpen(),
+      home: StartNotice(title: title, line: line),
     ),
   ),
 );
 
-class _AlreadyOpen extends StatelessWidget {
-  const _AlreadyOpen();
+class StartNotice extends StatelessWidget {
+  const StartNotice({super.key, required this.title, required this.line});
+  final String title;
+  final String line;
 
   @override
   Widget build(BuildContext context) {
@@ -57,13 +71,13 @@ class _AlreadyOpen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '$kDesktopAppName is already open',
+                title,
                 textAlign: TextAlign.center,
                 style: AppTypography.title.copyWith(color: colors.text.accent),
               ),
               const SizedBox(height: AppSpacing.s),
               Text(
-                'Use the window that is already open.',
+                line,
                 textAlign: TextAlign.center,
                 style: AppTypography.bodyMedium.copyWith(
                   color: colors.text.secondary,

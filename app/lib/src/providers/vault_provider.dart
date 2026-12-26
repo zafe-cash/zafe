@@ -98,7 +98,12 @@ class VaultBootstrap {
   static Future<VaultBootstrap> load() async {
     final store = ZafeSecureStore.instance;
     final prefs = await SharedPreferences.getInstance();
-    final vaults = await store.readAll();
+    final List<StoredVault> vaults;
+    try {
+      vaults = await store.readAll();
+    } catch (e, st) {
+      Error.throwWithStackTrace(KeysUnreadable(e), st);
+    }
     final saved = prefs.getString(kActiveVaultKey);
     final activeId = vaultToOpen(
       vaults,
@@ -177,7 +182,7 @@ AppNotice alreadyHereNotice(String name) => AppNotice(
       'remove the vault in Manage vaults, then open the invite again.',
 );
 
-enum SetupLeft { gone, mayExist, finished }
+enum SetupLeft { gone, mayExist, finished, unsaved, unchecked, changed }
 
 class UnfinishedHere implements Exception {
   const UnfinishedHere(this.vaultId);
@@ -375,19 +380,28 @@ class VaultNotifier extends Notifier<VaultState> {
     return step;
   });
 
-  Future<void> _keepKeys(StoredVault v, List<int> material) =>
-      _inMaterialTurn(() async {
-        if (_deleted.contains(v.id)) return;
-        await _store.writeMaterial(v.id, material);
-        await _store.forgetSetupCreateToken(v.id);
-        await JoinWords.write(v.id, null);
-        await rust.forgetSetup(
-          stateDir: await (await ZafePaths.get()).stateDir(v.id),
-        );
-        if (state.activeId != v.id) {
-          state = state.copyWith(stored: await _store.readAll());
-        }
-      });
+  Future<void> _keepKeys(StoredVault v, List<int> material) async {
+    if (_deleted.contains(v.id)) return;
+    _store.expectMaterial(v.id);
+    await _store.change((keys) async {
+      if (_deleted.contains(v.id)) return;
+      final isKept = await keys.writeMaterial(
+        v.id,
+        material,
+        over: null,
+        identity: v.identity,
+      );
+      if (!isKept) return;
+      await _store.forgetSetupCreateToken(v.id);
+      await JoinWords.write(v.id, null);
+      await rust.forgetSetup(
+        stateDir: await (await ZafePaths.get()).stateDir(v.id),
+      );
+      if (state.activeId != v.id) {
+        state = state.copyWith(stored: await _store.readAll());
+      }
+    });
+  }
 
   Future<void> _note(String id, SetupWait wait) async {
     final v = _vaultOf(id);
@@ -465,47 +479,32 @@ class VaultNotifier extends Notifier<VaultState> {
     );
   }
 
-  Future<void> _materialTurn = Future.value();
-
-  Future<void> _inMaterialTurn(Future<void> Function() act) {
-    final done = _materialTurn.then((_) => act());
-    _materialTurn = done.catchError((_) {});
-    return done;
-  }
-
   Uint8List? _materialOf(String id) =>
       state.vaults.where((v) => v.id == id).firstOrNull?.material;
 
   Future<bool> replaceMaterial(
     String id,
     List<int> material, {
-    List<int>? madeFrom,
+    required List<int>? madeFrom,
   }) async {
-    var isReplaced = true;
-    await _inMaterialTurn(() async {
-      if (_deleted.contains(id)) {
-        isReplaced = false;
-        return;
+    final isReplaced = await _store.change((keys) async {
+      if (_deleted.contains(id)) return false;
+      final old = (await keys.read(id)).material;
+      final isNews = listEquals(old, madeFrom);
+      if (isNews && old != null && await _store.readMovedFrom(id) == null) {
+        await _store.writeMovedFrom(id, old);
       }
-      final old = _materialOf(id);
-      if (madeFrom != null) {
-        final now = (await _store.read(id)).material;
-        isReplaced = listEquals(now, madeFrom);
-      }
-      if (isReplaced) {
-        if (old != null && await _store.readMovedFrom(id) == null) {
-          await _store.writeMovedFrom(id, old);
-        }
-        await _store.writeMaterial(id, material);
-      }
-      _show(id, await _store.readAll());
+      final isWritten =
+          isNews && await keys.writeMaterial(id, material, over: madeFrom);
+      _show(id, await keys.readAll());
+      return isWritten;
     });
     if (isReplaced) unawaited(retryReadersMoved(id));
     return isReplaced;
   }
 
   Future<void> _forgetMovedFrom(String id, Uint8List? toldOf) =>
-      _inMaterialTurn(() async {
+      _store.change((_) async {
         if (listEquals(_materialOf(id), toldOf)) {
           await _store.writeMovedFrom(id, null);
         }
@@ -624,8 +623,12 @@ class VaultNotifier extends Notifier<VaultState> {
         .firstOrNull
         ?.identity;
     if (identity == null) return;
-    await _store.addLinked(id: id, identity: identity, view: view);
-    _show(id, await _store.readAll());
+    await _store.change((keys) async {
+      final now = await keys.read(id);
+      if (!now.linked || !listEquals(now.identity, identity)) return;
+      await keys.addLinked(id: id, identity: identity, view: view);
+      _show(id, await keys.readAll());
+    });
   }
 
   Future<void> switchTo(String id) async {
@@ -747,8 +750,10 @@ class VaultNotifier extends Notifier<VaultState> {
     }
   }
 
-  Future<bool> isSetupThatMayExist(String id) async =>
-      isSetup(id) && await vaultMayExist(id);
+  bool isUnsaved(String id) => _store.awaitsMaterial(id);
+
+  Future<KeyStage?> keyStage(String id) =>
+      _store.change((keys) => keys.stageOf(id));
 
   Future<SetupLeft> abandonSetup(String id) async =>
       (await cancelSetup(id, startAgain: false)).left;
@@ -770,35 +775,45 @@ class VaultNotifier extends Notifier<VaultState> {
         return (creator: creator, deleted: false, left: (await _whyKept(id))!);
       }
       final words = await JoinWords.read(id);
-      await JoinWords.write(id, null);
-      await _keysTurn[id];
-      if (await _whyKept(id) case final why?) {
-        if (why == SetupLeft.mayExist) await JoinWords.write(id, words);
-        return (creator: creator, deleted: false, left: why);
-      }
-      var deleted = true;
-      if (info != null) {
-        if (startAgain) await _prefillFrom(id, info);
-        try {
-          deleted = await rust.cancelSetup(
-            seeds: v.identity!,
-            invite: v.invite!,
-          );
-        } catch (_) {
-          deleted = false;
+      SetupLeft? left;
+      try {
+        await JoinWords.write(id, null);
+        await _keysTurn[id];
+        left = await _whyKept(id);
+        if (left != null) return (creator: creator, deleted: false, left: left);
+        var deleted = true;
+        if (info != null) {
+          if (startAgain) await _prefillFrom(id, info);
+          try {
+            deleted = await rust.cancelSetup(
+              seeds: v.identity!,
+              invite: v.invite!,
+            );
+          } catch (_) {
+            deleted = false;
+          }
+        }
+        left = await removeVault(
+          id,
+          told: ToldOfKey(KeyStage.unfinished, identity: v.identity),
+        );
+        return (creator: creator, deleted: deleted, left: left);
+      } finally {
+        if (left != SetupLeft.gone && left != SetupLeft.finished) {
+          await JoinWords.write(id, words);
         }
       }
-      await removeVault(id);
-      return (creator: creator, deleted: deleted, left: SetupLeft.gone);
     } finally {
       _leaving.remove(id);
     }
   }
 
-  Future<SetupLeft?> _whyKept(String id) async {
-    if ((await _store.read(id)).material != null) return SetupLeft.finished;
-    return await vaultMayExist(id) ? SetupLeft.mayExist : null;
-  }
+  Future<SetupLeft?> _whyKept(String id) async => switch (await keyStage(id)) {
+    KeyStage.finished => SetupLeft.finished,
+    KeyStage.unsaved => SetupLeft.unsaved,
+    KeyStage.mayExist => SetupLeft.mayExist,
+    KeyStage.unfinished || KeyStage.linked || null => null,
+  };
 
   Future<void> _prefillFrom(String id, rust.InviteInfo info) async {
     final prefs = await SharedPreferences.getInstance();
@@ -819,22 +834,34 @@ class VaultNotifier extends Notifier<VaultState> {
 
   static const _lastLook = Duration(seconds: 20);
 
-  Future<SetupLeft> deleteSetup(String id) async {
+  Future<SetupLeft> deleteSetup(String id, {bool unchecked = false}) async {
+    final identity = _vaultOf(id)?.identity;
     _leaving.add(id);
     try {
-      try {
-        await _keysStep(id).timeout(_lastLook);
-      } catch (e) {
-        debugPrint('last look at the setup: ${describeError(e)}');
+      if (!unchecked && !await _isLookedAt(id)) {
+        final why = await _whyKept(id);
+        return why == null || why == SetupLeft.mayExist
+            ? SetupLeft.unchecked
+            : why;
       }
-      await _inMaterialTurn(() async {
-        if ((await _store.read(id)).material == null) _deleted.add(id);
-      });
-      if (!_deleted.contains(id)) return SetupLeft.finished;
-      await removeVault(id);
-      return SetupLeft.gone;
+      return await removeVault(
+        id,
+        told: ToldOfKey(KeyStage.mayExist, identity: identity),
+      );
     } finally {
       _leaving.remove(id);
+    }
+  }
+
+  Future<bool> _isLookedAt(String id) async {
+    try {
+      final step = await _keysStep(id).timeout(_lastLook);
+      return step != null || (await _store.read(id)).usable;
+    } catch (e) {
+      debugPrint('last look at the setup: ${describeError(e)}');
+      return e is ZafeError &&
+          (e.kind == ZafeErrorKind.vaultNotOnRelay ||
+              e.kind == ZafeErrorKind.verification);
     }
   }
 
@@ -948,10 +975,10 @@ class VaultNotifier extends Notifier<VaultState> {
       );
     }
     if (confirmedWords.isNotEmpty) await JoinWords.write(id, confirmedWords);
-    if (step.material case final material?) {
+    if (step.material case final material? when v.material == null) {
       await _store.writeNote(joinPendingKey(id), '1');
       await VaultSummaries.write(id, backedUp: false);
-      await replaceMaterial(id, material);
+      await replaceMaterial(id, material, madeFrom: null);
       await JoinWords.write(id, null);
       unawaited(reregisterPush());
     }
@@ -1048,8 +1075,12 @@ class VaultNotifier extends Notifier<VaultState> {
     _refuseUnfinished(here);
     if (here != null) throw KeyIsHere(here.id);
     _deleted.remove(vaultId);
-    await _store.add(id: vaultId, identity: identity, invite: invite);
-    await _store.writeMaterial(vaultId, material);
+    await _store.add(
+      id: vaultId,
+      identity: identity,
+      invite: invite,
+      material: material,
+    );
     state = state.copyWith(clearReturnTo: true);
     await _reload(activeId: vaultId);
     unawaited(sync());
@@ -1154,15 +1185,14 @@ class VaultNotifier extends Notifier<VaultState> {
     return true;
   }
 
-  Future<void> removeVault(String id, {bool leaveComputers = false}) async {
-    _deleted.add(id);
-    await _inMaterialTurn(() async {});
-    final linkedVault = state.vaults
-        .where((v) => v.id == id && v.linked)
-        .firstOrNull;
-    final linkedView = linkedVault?.view;
-    if (linkedView != null) {
-      final seeds = linkedVault?.identity;
+  Future<SetupLeft> removeVault(
+    String id, {
+    required ToldOfKey told,
+    bool leaveComputers = false,
+  }) async {
+    final linkedView = _vaultOf(id)?.view;
+    if (told.stage == KeyStage.linked && linkedView != null) {
+      final seeds = _vaultOf(id)?.identity;
       if (seeds != null) {
         try {
           await linked_api
@@ -1172,34 +1202,56 @@ class VaultNotifier extends Notifier<VaultState> {
           debugPrint('unlinking before removing failed: ${describeError(e)}');
         }
       }
-      try {
-        await linked_api.forgetLinkedVault(view: linkedView);
-      } catch (e) {
-        debugPrint('forgetting the linked vault failed: ${describeError(e)}');
-      }
     }
-    if (!leaveComputers) await unlinkEveryComputer(id);
-    await forgetNotices(id);
-    await JoinWords.write(id, null);
+    if (told.stage == KeyStage.finished && !leaveComputers) {
+      await unlinkEveryComputer(id);
+    }
+    late StoredVault had;
+    var kept = await _store.change((keys) async {
+      had = await keys.read(id);
+      final kept = await keys.remove(id, told: told);
+      if (kept == null) _deleted.add(id);
+      return kept;
+    });
+    if (kept == KeyStage.unsaved) kept = await keyStage(id);
+    if (kept != null) {
+      return switch (kept) {
+        KeyStage.finished when told.stage != KeyStage.finished =>
+          SetupLeft.finished,
+        KeyStage.unsaved => SetupLeft.unsaved,
+        KeyStage.mayExist when told.stage == KeyStage.unfinished =>
+          SetupLeft.mayExist,
+        _ => SetupLeft.changed,
+      };
+    }
     final others = [
       for (final v in state.vaults)
         if (v.id != id) v,
     ];
-    final ids = {
-      for (final v in state.vaults)
-        if (v.id == id) ..._readableIds(v),
-    };
-    await _store.remove(id);
-    ref.read(lastSeenProvider.notifier).forget(id);
-    await forgetVaultPrefs(id);
-    await forgetServerDown(ids);
-    await (await ZafePaths.get()).deleteVault(
-      id,
-      ids: ids,
-      homes: {for (final v in others) v.id},
-      stillUsed: idsStillUsed(others),
-    );
-    await _afterRemoval(id);
+    final ids = _readableIds(had);
+    try {
+      if (had.view case final view?) {
+        try {
+          await linked_api.forgetLinkedVault(view: view);
+        } catch (e) {
+          debugPrint('forgetting the linked vault: ${describeError(e)}');
+        }
+      }
+      await forgetNotices(id);
+      await JoinWords.write(id, null);
+      ref.read(lastSeenProvider.notifier).forget(id);
+      await forgetVaultPrefs(id);
+      await forgetServerDown(ids);
+      await (await ZafePaths.get()).deleteVault(
+        id,
+        ids: ids,
+        homes: {for (final v in others) v.id},
+        stillUsed: idsStillUsed(others),
+      );
+    } finally {
+      await _afterRemoval(id);
+    }
+    return SetupLeft.gone;
   }
 
   Future<void> _afterRemoval(String id) async {

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'src/app.dart';
 import 'src/core/diagnostics/crash_log.dart';
+import 'src/core/errors/zafe_error_copy.dart' show describeError;
 import 'src/core/network/tor_setting.dart';
 import 'src/core/platform/desktop_window.dart';
 import 'src/core/platform/instance_lock.dart';
@@ -16,6 +17,7 @@ import 'src/core/platform/orientation_policy.dart';
 import 'src/core/platform/share_cache.dart';
 import 'src/core/security/desktop_secrets.dart';
 import 'src/core/storage/zafe_paths.dart';
+import 'src/core/storage/zafe_secure_store.dart' show KeysUnreadable;
 import 'src/desktop/desk_link.dart' show dropPendingLink;
 import 'src/notifications/vault_watch.dart';
 import 'src/providers/vault_provider.dart';
@@ -61,7 +63,14 @@ Future<void> main() async {
   if (isDesktopOs) unawaited(dropPendingLink());
   await initVaultNotifications();
   unawaited(getTemporaryDirectory().then(clearShareCache));
-  final bootstrap = await VaultBootstrap.load();
+  final VaultBootstrap bootstrap;
+  try {
+    bootstrap = await VaultBootstrap.load();
+  } on KeysUnreadable catch (e, st) {
+    await CrashLog.instance?.record('saved-keys', describeError(e.cause), st);
+    runKeysUnreadable();
+    return;
+  }
   await DesktopWindow.instance.start();
   runApp(
     ProviderScope(

@@ -240,7 +240,9 @@ void main() {
       await store.addLinked(id: vaultId, identity: Uint8List(32), view: bytes);
     } else {
       await store.add(id: vaultId, identity: Uint8List(32), invite: 'zafe');
-      await store.writeMaterial(vaultId, bytes);
+      await store.change(
+        (keys) => keys.writeMaterial(vaultId, bytes, over: null),
+      );
     }
     final container = ProviderContainer(
       overrides: [
@@ -317,7 +319,9 @@ void main() {
 
   test('the phone shows the new address after follow', () async {
     final container = await open(linked: false);
-    await container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]);
+    await container
+        .read(vaultProvider.notifier)
+        .replaceMaterial(vaultId, [2], madeFrom: [1]);
     await container.read(proposalsProvider.notifier).refreshFresh();
     await pumpEventQueue();
     expect(container.read(vaultProvider).material!.first, 2);
@@ -327,7 +331,9 @@ void main() {
   test('no address while the new one is unknown', () async {
     final container = await open(linked: false);
     api.held[2] = Completer();
-    await container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]);
+    await container
+        .read(vaultProvider.notifier)
+        .replaceMaterial(vaultId, [2], madeFrom: [1]);
     expect(container.read(vaultAddressProvider).value, isNull);
     await container.read(proposalsProvider.notifier).refreshFresh();
     await pumpEventQueue();
@@ -355,7 +361,9 @@ void main() {
     final late = api.held[1] = Completer();
     await container.read(proposalsProvider.notifier).refresh();
     await pumpEventQueue();
-    await container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]);
+    await container
+        .read(vaultProvider.notifier)
+        .replaceMaterial(vaultId, [2], madeFrom: [1]);
     await pumpEventQueue();
     late.complete(_old);
     await pumpEventQueue();
@@ -426,10 +434,9 @@ void main() {
 
         api.held[2] = Completer();
         await tester.runAsync(
-          () => container.read(vaultProvider.notifier).replaceMaterial(
-            vaultId,
-            [2],
-          ),
+          () => container
+              .read(vaultProvider.notifier)
+              .replaceMaterial(vaultId, [2], madeFrom: [1]),
         );
         await settle(tester);
         expect(find.byType(PrettyQrView), findsNothing);
@@ -631,8 +638,9 @@ void main() {
 
     api.held[2] = Completer();
     await tester.runAsync(
-      () =>
-          container.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]),
+      () => container
+          .read(vaultProvider.notifier)
+          .replaceMaterial(vaultId, [2], madeFrom: [1]),
     );
     await settle(tester);
     expect(find.byType(PrettyQrView), findsNothing);
@@ -645,8 +653,9 @@ void main() {
 
     api.changes = [change('c1', stage: members.MemberChangeStage.waiting)];
     await tester.runAsync(
-      () =>
-          container.read(vaultProvider.notifier).replaceMaterial(vaultId, [1]),
+      () => container
+          .read(vaultProvider.notifier)
+          .replaceMaterial(vaultId, [1], madeFrom: [2]),
     );
     await tester.runAsync(
       () => container.read(proposalsProvider.notifier).refresh(),

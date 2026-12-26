@@ -7,7 +7,9 @@ import 'package:zafe/src/features/link/link_records.dart';
 import 'package:zafe/src/features/link/link_screens.dart';
 import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/features/vaults/vault_actions.dart';
-import 'package:zafe/src/providers/vault_provider.dart' show UnlinkedAll;
+import 'package:zafe/src/providers/vault_provider.dart'
+    show SetupLeft, UnlinkedAll;
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/rust/api/link.dart' show LinkDevice;
 
 import 'support/fakes.dart';
@@ -28,8 +30,14 @@ class _Vault extends FakeVault {
   }
 
   @override
-  Future<void> removeVault(String id, {bool leaveComputers = false}) async =>
-      calls.add(leaveComputers ? 'remove' : 'remove and unlink');
+  Future<SetupLeft> removeVault(
+    String id, {
+    required ToldOfKey told,
+    bool leaveComputers = false,
+  }) async {
+    calls.add(leaveComputers ? 'remove' : 'remove and unlink');
+    return SetupLeft.gone;
+  }
 }
 
 Future<List<String>> _ask(

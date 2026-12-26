@@ -66,9 +66,6 @@ Future<void> desktopStoreWrite({required String key, required String value}) =>
 Future<void> desktopStoreDelete({required String key}) =>
     RustLib.instance.api.crateApiDesktopStoreDesktopStoreDelete(key: key);
 
-Future<void> desktopStoreDeleteAll() =>
-    RustLib.instance.api.crateApiDesktopStoreDesktopStoreDeleteAll();
-
 class DesktopStoreEntry {
   final String key;
   final String value;

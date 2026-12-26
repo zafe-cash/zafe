@@ -776,6 +776,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   the typed error); `scripts/check_bridge_errors.py`, CI). Streams report failures as events, not `Err`.
 - New in-vault routes go in the `inVault` list in `app.dart`'s redirect. Switch tabs with
   `context.go`, never `push`.
+- **One gate deletes keys** (`KeyChanges.remove`, `zafe_secure_store.dart`): the caller passes what the
+  person was told (`ToldOfKey`), and inside the store's one queue it is compared with what is stored; a
+  vault that got further, another key, a failed save or an unreadable store deletes nothing. Every key
+  write runs in `ZafeSecureStore.change`. `resetOnError` stays off (the plugin wipes keys on a read error).
 - Secure storage only through `ZafeSecureStore` (`_PatientStorage`): plugin calls can hang on
   Android while a background engine uses it. Endpoints only via `endpointsProvider` /
   `ZafeEndpoints.fromPrefs` (after `prefs.reload()`), never the build consts.

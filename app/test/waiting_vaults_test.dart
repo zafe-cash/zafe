@@ -167,7 +167,7 @@ void main() {
       identity: _otherKey,
       invite: 'zafe-invite-v4:00',
     );
-    await store.writeMaterial('ready', [7]);
+    await store.change((keys) => keys.writeMaterial('ready', [7], over: null));
     await store.add(id: 'pending', identity: _setupKey, invite: invite);
     return open('ready');
   }))!;
@@ -402,7 +402,7 @@ void main() {
       identity: _otherKey,
       invite: 'zafe-invite-v4:00',
     );
-    await store.writeMaterial('ready', [7]);
+    await store.change((keys) => keys.writeMaterial('ready', [7], over: null));
     await store.add(
       id: 'pending',
       identity: _setupKey,
@@ -444,7 +444,9 @@ void main() {
       identity: _otherKey,
       invite: 'zafe-invite-v4:00',
     );
-    await ZafeSecureStore.instance.writeMaterial(vaultId, [7]);
+    await ZafeSecureStore.instance.change(
+      (keys) => keys.writeMaterial(vaultId, [7], over: null),
+    );
     final vaults = c.read(vaultProvider.notifier);
     await vaults.showVault(vaultId);
     await vaults.joinChange('zafe-join-v2:00');
