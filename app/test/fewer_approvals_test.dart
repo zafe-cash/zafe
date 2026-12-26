@@ -10,16 +10,12 @@ import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
-import 'package:zafe/src/rust/api/vault.dart' show VaultSummary;
 
 import 'support/desktop.dart';
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
 const _fewer = 'Only 2 signers will be needed to send, down from 3';
-
-const _fifth =
-    '7d10aa4be2c94f61835b0c6de7f8192a3b4c5d6e7f8091a2b3c4d5e6f7081929';
 
 class _Reasons extends FakeAuthenticator {
   _Reasons(super.calls);
@@ -30,18 +26,6 @@ class _Reasons extends FakeAuthenticator {
     seen.add(reason);
     return super.authenticate(reason);
   }
-}
-
-class _ThreeOfFive extends FakeVaultState {
-  @override
-  VaultSummary get summary => const VaultSummary(
-    vaultId: vaultId,
-    name: 'Grants',
-    network: 'main',
-    threshold: 3,
-    members: [me, maya, ravi, nina, _fifth],
-    birthdayHeight: 2,
-  );
 }
 
 members.MemberChangeInfo _change({
@@ -213,7 +197,7 @@ void main() {
           tester,
           '/signers/change',
           size: size,
-          vault: _ThreeOfFive(),
+          vault: ThreeOfFiveState(),
         );
         expect(shownText(tester), contains('3 of 4'));
         expect(shownText(tester), isNot(contains('will be needed to send')));

@@ -104,6 +104,21 @@ class FakeVaultState extends VaultState {
   );
 }
 
+const _fifth =
+    '7d10aa4be2c94f61835b0c6de7f8192a3b4c5d6e7f8091a2b3c4d5e6f7081929';
+
+class ThreeOfFiveState extends FakeVaultState {
+  @override
+  rust.VaultSummary get summary => const rust.VaultSummary(
+    vaultId: vaultId,
+    name: 'Grants',
+    network: 'main',
+    threshold: 3,
+    members: [me, maya, ravi, nina, _fifth],
+    birthdayHeight: 2,
+  );
+}
+
 class TwoVaultsState extends FakeVaultState {
   TwoVaultsState({this.open = vaultId, this.keys = const [1]});
   final String open;

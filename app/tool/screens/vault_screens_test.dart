@@ -1395,6 +1395,20 @@ List<_Case> _cases() => [
     '/signers/change?leave=$ravi',
     preview: previewWith(everyone: true, waitSecs: _twoDays),
   ),
+  _Case(
+    'plan-fewer',
+    '/signers/change?leave=$ravi',
+    preview: previewWith(waitSecs: _twoDays),
+    vault: () => FakeVault(ThreeOfFiveState()),
+    after: (t) => t.tap(
+      find
+          .descendant(
+            of: find.byType(ChangePlanScreen),
+            matching: find.byType(AppButton),
+          )
+          .first,
+    ),
+  ),
   const _Case('change-invite', '/signers/change/c1/invite'),
   _Case(
     'change-waiting-join',
