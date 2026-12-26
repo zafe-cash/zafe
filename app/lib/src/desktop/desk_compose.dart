@@ -8,6 +8,10 @@ typedef _DeskPay = ({rust.PaymentInput pay, String? problem, bool isOpen});
 String _deskCount(int count) => recipientsText(count);
 
 extension _DeskCompose on _SendScreenState {
+  String _deskShort(BigInt missing) => missing <= _held
+      ? 'Not enough ready to spend'
+      : 'Not enough $kZcashDefaultCurrencyTicker';
+
   bool get _deskIsTyped =>
       [_address.text, _amount.text, _memo].any((t) => t.trim().isNotEmpty);
 
@@ -626,7 +630,7 @@ extension _DeskCompose on _SendScreenState {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: _DeskLine(
-                        text: 'Not enough $kZcashDefaultCurrencyTicker',
+                        text: _deskShort(total - _spendable),
                         color: d.destructiveText,
                         icon: DeskIcons.warn,
                       ),
@@ -874,16 +878,16 @@ extension _DeskCompose on _SendScreenState {
             ),
           ],
         ),
-        below: tooMuch
-            ? _DeskLine(
-                text: 'Not enough $kZcashDefaultCurrencyTicker',
-                color: d.destructiveText,
-                icon: DeskIcons.warn,
-              )
-            : _held > BigInt.zero || limit != null
+        below: tooMuch || _held > BigInt.zero || limit != null
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (tooMuch)
+                    _DeskLine(
+                      text: _deskShort(amount - available),
+                      color: d.destructiveText,
+                      icon: DeskIcons.warn,
+                    ),
                   if (_held > BigInt.zero)
                     _DeskLine(
                       text: hide
@@ -891,7 +895,8 @@ extension _DeskCompose on _SendScreenState {
                           : _heldLine(clock) ?? kRestLocked,
                       color: d.muted,
                     ),
-                  if (limit != null) _DeskLine(text: limit, color: d.muted),
+                  if (limit != null && !tooMuch)
+                    _DeskLine(text: limit, color: d.muted),
                 ],
               )
             : null,

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
 import 'package:zafe/src/desktop/desktop_dialog.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart' show GroupedAddress;
+import 'package:zafe/src/features/send/paid_before_list.dart' show kRestLocked;
 import 'package:zafe/src/features/send/payment_drafts.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
@@ -258,6 +259,21 @@ void main() {
       expect(relaunchWaitNow(container.read, router), isNull);
     });
   }
+
+  desk('money that is only held back is not called missing', (tester) async {
+    await pumpDesk(
+      tester,
+      path: '/send',
+      size: const Size(1280, 900),
+      overrides: deskWith(vault: FakeVaultState(total: 10, held: 8)),
+    );
+    await type(tester, to: invoiceTo(1), amount: '3');
+    expect(find.text('Not enough ready to spend'), findsOneWidget);
+    expect(find.text(kRestLocked), findsOneWidget);
+    await tester.enterText(find.widgetWithText(EditableText, '3'), '11');
+    await settleDesk(tester);
+    expect(find.text('Not enough TAZ'), findsOneWidget);
+  });
 
   desk('a draft is checked again when it is opened again', (tester) async {
     await compose(tester);
