@@ -698,6 +698,11 @@ impl LoggedPayment {
         matches!(self.purpose, Purpose::Move { .. })
     }
 
+    pub fn fee(&self) -> Option<u64> {
+        let pczt = Pczt::parse(&self.pczt).ok()?;
+        pczt.global().fee().map(u64::from)
+    }
+
     fn note_hold(&mut self, index: u64) {
         let required = usize::from(self.vault.required());
         let signed_by_another = self.live.approved_by_another();

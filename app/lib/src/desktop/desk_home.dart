@@ -57,6 +57,7 @@ import '../providers/vault_provider.dart';
 import '../providers/zec_price_provider.dart';
 import '../rust/api/members.dart' as rust_members;
 import '../rust/api/vault_ops.dart' as rust;
+import 'desk_activity_parts.dart' show oneRowPerMove;
 import 'desk_dial.dart';
 import 'desk_rows.dart';
 import 'desk_scene.dart';
@@ -190,7 +191,7 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
       if (hidden) 'all',
     ];
     final scene = DeskVaultScene(
-      top: showsMoney ? _Balance(moved: moved) : null,
+      top: showsMoney ? _Balance(moved: moved, isMoving: held != null) : null,
       foot: showsMoney
           ? _Foot(
               lines: short && hidden
@@ -315,9 +316,10 @@ rust_members.MemberChangeInfo? heldBy(
 }
 
 class _Balance extends ConsumerWidget {
-  const _Balance({this.moved});
+  const _Balance({this.moved, required this.isMoving});
 
   final rust_members.MemberChangeInfo? moved;
+  final bool isMoving;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -333,7 +335,7 @@ class _Balance extends ConsumerWidget {
     final fiat = total == null || hide
         ? null
         : fiatText(total, ref.watch(zecPriceProvider));
-    final held = hide
+    final held = hide || isMoving
         ? null
         : heldLine(balance, ref.watch(proposalsProvider).items);
     final lines = [?held, ?fiat, ?ref.watch(readingWordsProvider)];
@@ -515,25 +517,29 @@ class _Recent extends ConsumerWidget {
     final names = ref.watch(signerNamesProvider);
     final hide = ref.watch(privacyModeProvider);
     final me = vault.myKeyHex;
-    final items = withChanges(
-      past: ref.watch(pastChangesProvider).value ?? const [],
-      withLapsed(
-        mergeActivity(
-          [
-            for (final p in proposals.items)
-              if (vault.canSign ? inRecent(p, clock) : !linkedWaiting(p, clock))
-                p,
-          ],
-          ref.watch(receivedProvider).items,
-          before: activityBefore(
-            ref.watch(sentBeforeProvider),
-            proposals.items,
-            clock: clock,
+    final items = oneRowPerMove(
+      withChanges(
+        past: ref.watch(pastChangesProvider).value ?? const [],
+        withLapsed(
+          mergeActivity(
+            [
+              for (final p in proposals.items)
+                if (vault.canSign
+                    ? inRecent(p, clock)
+                    : !linkedWaiting(p, clock))
+                  p,
+            ],
+            ref.watch(receivedProvider).items,
+            before: activityBefore(
+              ref.watch(sentBeforeProvider),
+              proposals.items,
+              clock: clock,
+            ),
           ),
+          ref.watch(policyProvider).value,
         ),
-        ref.watch(policyProvider).value,
+        ref.watch(memberChangesProvider).changes,
       ),
-      ref.watch(memberChangesProvider).changes,
     ).take(lines == 0 ? 1 : lines).toList();
     final quiet = DesktopType.body.copyWith(color: h.signersText);
     if (items.isEmpty) {

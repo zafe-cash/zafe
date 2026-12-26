@@ -764,6 +764,64 @@ void main() {
     expect(find.textContaining('A new signer replaces Ravi'), findsOneWidget);
   });
 
+  desk('one move of the vault is one line, however many payments it took', (
+    tester,
+  ) async {
+    rust.PastPayment moving(String id, DateTime asked) => rust.PastPayment(
+      kind: rust.PastKind.movedToNewSigners,
+      feeZat: BigInt.from(20000),
+      proposal: pay(
+        id,
+        payments: const [],
+        approvals: [maya, me],
+        stage: rust.ProposalStage.sent,
+        asked: asked,
+        settled: DateTime(2026, 12, 21, 9, 12),
+      ),
+    );
+    final before = rust.SentBefore(
+      payments: [
+        for (final id in ['a', 'b', 'c']) moving(id, DateTime(2026, 12, 19)),
+        moving('d', DateTime(2026, 12, 20)),
+      ],
+      unlogged: const [],
+    );
+    for (final path in ['/activity', '/home']) {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(before: before),
+        path: path,
+        size: const Size(1280, 900),
+      );
+      expect(
+        find.textContaining('Moved to a new address'),
+        findsNWidgets(2),
+        reason: path,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  desk('while the vault moves, Home doesn\'t blame payments for held money', (
+    tester,
+  ) async {
+    for (final (changes, says) in [
+      (const <Never>[], findsOneWidget),
+      ([changeMoving], findsNothing),
+    ]) {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(
+          changes: changes,
+          vault: FakeVaultState(held: 142.3748),
+        ),
+        path: '/home',
+      );
+      expect(find.textContaining('What\'s left over comes back'), says);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   desk('a payment nobody approved is marked in Activity', (tester) async {
     final router = await pumpDesk(
       tester,

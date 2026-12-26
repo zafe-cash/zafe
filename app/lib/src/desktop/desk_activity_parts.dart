@@ -435,6 +435,17 @@ class _Row extends StatelessWidget {
   }
 }
 
+List<ActivityItem> oneRowPerMove(List<ActivityItem> items) {
+  final seen = <(rust.PastKind, BigInt)>{};
+  return [
+    for (final item in items)
+      if (item is! PastPaymentActivity ||
+          stayedTitle(item.past.kind) == null ||
+          seen.add((item.past.kind, item.past.proposal.createdAt)))
+        item,
+  ];
+}
+
 class SignerStack extends StatelessWidget {
   const SignerStack({super.key, required this.keys, this.size = 20});
 

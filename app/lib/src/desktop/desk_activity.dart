@@ -226,7 +226,7 @@ class _DeskActivityState extends ConsumerState<DeskActivity> {
     final hide = ref.watch(privacyModeProvider);
     final vault = ref.watch(vaultProvider);
     final filter = ref.watch(deskFilterProvider);
-    final history = activityHistory(ref);
+    final history = oneRowPerMove(activityHistory(ref));
     final every = deskWaiting(ref);
     final waiting = [
       for (final w in every)

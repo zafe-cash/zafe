@@ -631,6 +631,14 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
     joiners
 }
 
+fn spent(payment: &LoggedPayment) -> u64 {
+    payment.live.values.iter().sum()
+}
+
+fn arrived(payment: &LoggedPayment) -> u64 {
+    spent(payment).saturating_sub(payment.fee().unwrap_or(0))
+}
+
 #[derive(Default)]
 struct Mine {
     tap: Option<Tap>,
@@ -670,10 +678,10 @@ fn change_view(
     let tap = &mine.tap;
     let (moving, chosen): (u64, Vec<_>) = match (settled, tap) {
         (Some(_), _) if !matches!(status, ChangeStatus::Lapsed) => (
-            payments
-                .iter()
-                .flat_map(|payment| &payment.live.values)
-                .sum(),
+            match status {
+                ChangeStatus::Done { .. } => payments.iter().copied().map(arrived).sum(),
+                _ => payments.iter().copied().map(spent).sum(),
+            },
             payments
                 .iter()
                 .flat_map(|payment| payment.live.coins.clone())

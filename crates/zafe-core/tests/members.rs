@@ -464,6 +464,7 @@ async fn a_member_is_replaced_and_the_money_follows() {
         );
         assert!(matches!(member.pay(ZEC).await, Err(PayError::Moved)));
     }
+    let arrived = amounts(&mut world.members[0], change).await.0;
     assert!(world.members[0].follow().await.unwrap());
     assert!(world.members[1].follow().await.unwrap());
     assert!(matches!(
@@ -477,6 +478,7 @@ async fn a_member_is_replaced_and_the_money_follows() {
     for member in [first, second, &mut dana] {
         let total = member.total().await;
         assert!(total > 49 * ZEC && total < 50 * ZEC, "{total}");
+        assert_eq!(total, arrived);
         assert_eq!(member.material.descriptor, material.descriptor);
         assert_ne!(next_address(&member.material), world.address);
     }

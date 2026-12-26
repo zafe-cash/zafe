@@ -1436,8 +1436,7 @@ impl Reading {
         let Purpose::Pay(payees) = &payment.purpose else {
             return None;
         };
-        let pczt = Pczt::parse(&payment.pczt).ok()?;
-        let fee = u64::from(pczt.global().fee()?);
+        let fee = payment.fee()?;
         let paid: u64 = payees.iter().map(|payee| payee.amount).sum();
         let spent: u64 = payment.live.values.iter().sum();
         let public = |payee: &PayeeTerms| {
