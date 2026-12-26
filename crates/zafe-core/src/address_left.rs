@@ -6,17 +6,23 @@ use zafe_bonsai::{
 use crate::vault::{Purpose, VaultState};
 
 fn is_in_use_since(state: &VaultState, movement: &Movement, height: u32) -> bool {
-    let is_logged = state.payment_cancelled_by(&movement.id).is_some()
-        || state.payment(&movement.id).is_some_and(|payment| {
-            matches!(payment.purpose, Purpose::Pay(_) | Purpose::ToOurselves)
-        });
+    let is_ordinary = state
+        .payment(&movement.id)
+        .is_some_and(|payment| matches!(payment.purpose, Purpose::Pay(_) | Purpose::ToOurselves));
+    let is_a_move = state
+        .records_of(&movement.id)
+        .any(|known| known.is_a_move());
+    let is_logged =
+        state.payment_cancelled_by(&movement.id).is_some() || (is_ordinary && !is_a_move);
     is_logged && movement.youngest_coin > height
 }
 
 fn is_explained_by_the_log(state: &VaultState, id: &TxId) -> bool {
-    state.payment(id).is_some_and(|payment| {
-        payment.is_fully_approved() || !matches!(payment.purpose, Purpose::Move { .. })
-    })
+    let is_a_move = state.records_of(id).any(|known| known.is_a_move());
+    match is_a_move {
+        true => state.moves_with_consent(id),
+        false => state.payment(id).is_some(),
+    }
 }
 
 pub fn address_left(history: &History, current: usize, state: &VaultState) -> Option<TxId> {
