@@ -54,7 +54,7 @@ Version: $version
 Architecture: amd64
 Maintainer: Zafe contributors <support@zafe.cash>
 Homepage: https://zafe.cash
-Depends: libgtk-3-0t64 | libgtk-3-0, libsecret-1-0, libayatana-appindicator3-1, libepoxy0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
+Depends: xdg-desktop-portal, xdg-desktop-portal-gtk | xdg-desktop-portal-backend, libgtk-3-0t64 | libgtk-3-0, libsecret-1-0, libayatana-appindicator3-1, libepoxy0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
 Recommends: gstreamer1.0-pipewire | gstreamer1.0-pulseaudio | gstreamer1.0-alsa
 Description: $name, a multisig for Zcash
  Members of a vault hold one key each; payments go out when enough
