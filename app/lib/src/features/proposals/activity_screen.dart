@@ -70,6 +70,7 @@ Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
         'Zafe-$name-history-${d.year}-${two(d.month)}-${two(d.day)}.csv';
     if (isDesktopPlatform) {
       await FilePicker.saveFile(
+        dialogTitle: 'Export history',
         fileName: fileName,
         bytes: Uint8List.fromList(utf8.encode(csv)),
         mimeType: 'text/csv',
@@ -139,29 +140,31 @@ List<ActivityItem> activityHistory(WidgetRef ref) {
       ref.watch(activeVaultNameProvider) ??
       ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
       'The vault';
-  return withChanges(
-    clock: clock,
-    withLapsed(
-      mergeActivity(
-        [
-          for (final p in proposals.items)
-            if (inRecent(p, clock)) p,
-        ],
-        ref.watch(receivedProvider).items,
-        before: activityBefore(
-          ref.watch(sentBeforeProvider),
-          proposals.items,
-          clock: clock,
+  return oneRowPerMove(
+    withChanges(
+      clock: clock,
+      withLapsed(
+        mergeActivity(
+          [
+            for (final p in proposals.items)
+              if (inRecent(p, clock)) p,
+          ],
+          ref.watch(receivedProvider).items,
+          before: activityBefore(
+            ref.watch(sentBeforeProvider),
+            proposals.items,
+            clock: clock,
+          ),
+          moves: [
+            for (final m in proposals.relayMoves)
+              RelayMovedActivity(vaultName: vaultName, record: m),
+          ],
         ),
-        moves: [
-          for (final m in proposals.relayMoves)
-            RelayMovedActivity(vaultName: vaultName, record: m),
-        ],
+        ref.watch(policyProvider).value,
       ),
-      ref.watch(policyProvider).value,
+      ref.watch(memberChangesProvider).changes,
+      past: ref.watch(pastChangesProvider).value ?? const [],
     ),
-    ref.watch(memberChangesProvider).changes,
-    past: ref.watch(pastChangesProvider).value ?? const [],
   );
 }
 

@@ -10,8 +10,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LAB=$(mktemp -d "$HOME/.cache/zafe-two-servers.XXXXXX")
 CADDY=$(sed -n 's/^ *image: \(caddy:.*\)/\1/p' "$ROOT/infra/relay/vps/compose.yml")
 STORE_IMAGE=motoserver/moto:5.1.0
-REPO=127.0.0.1:38500
-TLS=38443
+REPO=127.0.0.1:28500
+TLS=28443
 EDGE=$LAB/zafe-relay
 
 step() { printf '\n== %s\n' "$*"; }
@@ -138,16 +138,21 @@ printf '%s\n' '(to) {' '	reverse_proxy https://caddy {' '		header_up Host {args[
   '			tls_server_name {args[0]}' '			tls_insecure_skip_verify' '		}' '	}' '}' \
   ':8001 {' '	import to testnet.old.localhost' '}' ':8002 {' '	import to old.localhost' '}' \
   ':8003 {' '	import to testnet.new.localhost' '}' ':8004 {' '	import to new.localhost' '}' >"$LAB/shim"
-docker run -d --name zafelab-shim --network zafe-relay_relay -p 127.0.0.1:38001-38004:8001-8004 \
+docker run -d --name zafelab-shim --network zafe-relay_relay -p 127.0.0.1:28001-28004:8001-8004 \
   -v "$LAB/shim:/etc/caddy/Caddyfile:ro" "$CADDY" >/dev/null
-OLD_TEST=http://127.0.0.1:38001 OLD_MAIN=http://127.0.0.1:38002
-NEW_TEST=http://127.0.0.1:38003 NEW_MAIN=http://127.0.0.1:38004
+OLD_TEST=http://127.0.0.1:28001 OLD_MAIN=http://127.0.0.1:28002
+NEW_TEST=http://127.0.0.1:28003 NEW_MAIN=http://127.0.0.1:28004
 api() { curl -fsS --retry 20 --retry-delay 1 --retry-all-errors "$1/v1/info" 2>/dev/null | jq .versions.relay_api; }
 same "old testnet answers relay API" "$(api $OLD_TEST)" 2
 same "old mainnet answers relay API" "$(api $OLD_MAIN)" 2
 
 o() { local who=$1 url=$2; shift 2; ZAFE_RELAY=$url "$OLD_ZAFE" --home "$LAB/clients/old-$who" "$@"; }
-n() { local who=$1 url=$2; shift 2; ZAFE_RELAY=$url "$NEW_ZAFE" --home "$LAB/clients/new-$who" "$@"; }
+declare -A NAME=([$NEW_TEST]=https://testnet.new.localhost [$NEW_MAIN]=https://new.localhost)
+n() {
+  local who=$1 url=$2 name=${NAME[$2]:-$2}
+  shift 2
+  ZAFE_RELAY=$name ZAFE_RELAY_ALIAS="$name=$url" "$NEW_ZAFE" --home "$LAB/clients/new-$who" "$@"
+}
 mkdir -p "$LAB/clients"
 
 old_vault() {
@@ -312,10 +317,11 @@ new_vault $NEW_TEST t
 new_works $NEW_TEST tA
 ci testnet "deploy $NEXT" </dev/null 2>&1 | tail -1
 new_works $NEW_TEST tA
+SCHEMA=$(sql zafe-bonsai-testnet-bonsai-1 'PRAGMA user_version')
 if ci testnet "deploy $BROKEN" </dev/null >"$LAB/broken" 2>&1; then fail "a broken image was accepted"; fi
 grep -E "not healthy|putting back|back on" "$LAB/broken"
 new_works $NEW_TEST tA
-same "schema after going back" "$(sql zafe-bonsai-testnet-bonsai-1 'PRAGMA user_version')" 11
+same "schema after going back" "$(sql zafe-bonsai-testnet-bonsai-1 'PRAGMA user_version')" "$SCHEMA"
 operator testnet deploy "$NEW" </dev/null 2>&1 | tail -1
 operator testnet rollback 2>&1 | tail -1
 new_works $NEW_TEST tA
@@ -396,14 +402,29 @@ n xA $NEW_TEST vault create --name Fits --threshold 2 --members 2 >/dev/null && 
 new_works $NEW_TEST tA
 new_works $NEW_MAIN mA
 
+step "a create token, on for testing and off for launch"
+takes_new() { rm -rf "$LAB/clients/new-xT" && n xT $NEW_TEST init >/dev/null && n xT $NEW_TEST vault create --name Token --threshold 2 --members 2; }
+wants_token() { curl -fsS --retry 20 --retry-delay 1 --retry-all-errors "$NEW_TEST/v1/info" 2>/dev/null | jq .create_token; }
+TOKEN=$(printf 'lab%.0s' $(seq 8))
+CREATE_TOKEN=$TOKEN bash "$ROOT/infra/relay/bonsai/secrets.sh" server | ci testnet "secrets server"
+ci testnet "deploy $NEXT" </dev/null 2>&1 | tail -1
+same "new testnet wants a token" "$(wants_token)" true
+refuses "create token" takes_new
+ZAFE_CREATE_TOKEN=$TOKEN takes_new >/dev/null && echo "with the token it takes a new vault"
+new_works $NEW_TEST tA
+bash "$ROOT/infra/relay/bonsai/secrets.sh" server </dev/null | ci testnet "secrets server"
+ci testnet "deploy $NEXT" </dev/null 2>&1 | tail -1
+same "new testnet wants a token" "$(wants_token)" false
+takes_new >/dev/null && echo "without one it takes a new vault again"
+
 step "a new server whose whole disk is full"
 docker volume create --driver local -o type=tmpfs -o device=tmpfs -o o=size=3m,uid=10001,gid=10001 zafelab-small >/dev/null
-docker run -d --name zafelab-small --network zafe-relay_relay --user 10001:10001 -p 127.0.0.1:38005:8080 \
+docker run -d --name zafelab-small --network zafe-relay_relay --user 10001:10001 -p 127.0.0.1:28005:8080 \
   -v zafelab-small:/data "$NEW_IMAGE" >/dev/null
 sleep 2
 docker exec zafelab-small sh -c 'head -c 4m /dev/zero >/data/junk' 2>/dev/null || true
-refuses "full|storage|507" n xA http://127.0.0.1:38005 vault create --name Disk --threshold 2 --members 2
-curl -s -o /dev/null -w 'its /health answers %{http_code}\n' http://127.0.0.1:38005/health
+refuses "full|storage|507" n xA http://127.0.0.1:28005 vault create --name Disk --threshold 2 --members 2
+curl -s -o /dev/null -w 'its /health answers %{http_code}\n' http://127.0.0.1:28005/health
 old_works $OLD_MAIN mA
 
 step "switching the old testnet off, and on again"

@@ -105,7 +105,10 @@ class SyncFailure {
     SyncFailureKind.lightwalletdUnreachable => 'Can\'t reach the Zcash server',
     SyncFailureKind.relayUnreachable => 'Can\'t reach the server',
     SyncFailureKind.tls => 'Secure connection failed',
-    SyncFailureKind.timeout => 'The server isn\'t responding',
+    SyncFailureKind.timeout =>
+      endpoint == SyncEndpoint.lightwalletd
+          ? 'The Zcash server isn\'t responding'
+          : 'The server isn\'t responding',
     SyncFailureKind.serverBehind => 'The Zcash server is behind',
     SyncFailureKind.stillReading => 'Reading the vault\'s history',
     SyncFailureKind.wrongNetwork => 'The Zcash server is on another network',
@@ -177,6 +180,17 @@ class SyncFailure {
     SyncFailureKind.other =>
       'Something went wrong while updating the vault. Zafe keeps trying.',
   };
+
+  bool get needsAnotherZcashServer =>
+      endpoint == SyncEndpoint.lightwalletd &&
+      switch (kind) {
+        SyncFailureKind.lightwalletdUnreachable ||
+        SyncFailureKind.timeout ||
+        SyncFailureKind.tls ||
+        SyncFailureKind.serverBehind ||
+        SyncFailureKind.wrongNetwork => true,
+        _ => false,
+      };
 
   bool get canRestoreRelay =>
       kind == SyncFailureKind.relayRolledBack ||

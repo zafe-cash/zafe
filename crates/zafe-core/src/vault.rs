@@ -185,7 +185,6 @@ pub struct VaultDescriptor {
     pub network: String,
     pub threshold: u16,
     pub members: Vec<MemberInfo>,
-    pub birthday_height: u32,
     pub proposal_expiry_blocks: u32,
     pub epoch: u32,
     pub set: u32,
@@ -213,7 +212,6 @@ impl VaultDescriptor {
             network: terms.network.clone(),
             threshold,
             members,
-            birthday_height: terms.birthday_height,
             proposal_expiry_blocks: terms.proposal_expiry_blocks,
             epoch: 0,
             set: FIRST_SET,
@@ -698,6 +696,11 @@ impl LoggedPayment {
         matches!(self.purpose, Purpose::Move { .. })
     }
 
+    pub fn fee(&self) -> Option<u64> {
+        let pczt = Pczt::parse(&self.pczt).ok()?;
+        pczt.global().fee().map(u64::from)
+    }
+
     fn note_hold(&mut self, index: u64) {
         let required = usize::from(self.vault.required());
         let signed_by_another = self.live.approved_by_another();
@@ -774,6 +777,10 @@ pub struct BackupRecord {
 }
 
 pub const MAX_NAME_CHARS: usize = 32;
+
+pub fn unnamed(member: &[u8; 32]) -> String {
+    hex::encode(&member[..4])
+}
 
 pub fn valid_name(name: &str) -> bool {
     name.trim() == name
@@ -884,6 +891,12 @@ impl VaultState {
                 .map_err(|error| VaultError::BadKeys(error.to_string()))?;
         }
         let rules = descriptor.policy.and_then(|policy| policy.rules());
+        let names = descriptor
+            .members
+            .iter()
+            .filter(|member| member.name != unnamed(&member.identity.sig_pk))
+            .map(|member| (member.identity.sig_pk, member.name.clone()))
+            .collect();
         let mut state = VaultState {
             vault: Arc::new(vault),
             vault_hash,
@@ -898,7 +911,7 @@ impl VaultState {
             descriptor,
             applied: first.header.index + 1,
             ignored: Vec::new(),
-            names: BTreeMap::new(),
+            names,
             backups: BTreeMap::new(),
             moves: Vec::new(),
             entry_hashes: Vec::new(),
@@ -1682,8 +1695,8 @@ impl VaultState {
                 name: self
                     .names
                     .get(&member.identity.sig_pk)
-                    .unwrap_or(&member.name)
-                    .clone(),
+                    .cloned()
+                    .unwrap_or_else(|| unnamed(&member.identity.sig_pk)),
                 keys: KeyRecord {
                     seed_fingerprint: fingerprint,
                     set: terms.set,
@@ -1718,7 +1731,7 @@ impl VaultState {
             }
             members.push(MemberInfo {
                 identity: joiner.identity,
-                name: hex::encode(&pk[..4]),
+                name: unnamed(&pk),
                 keys: joiner.keys.clone(),
                 pq_key: joiner.pq_key.clone(),
             });
@@ -1732,7 +1745,6 @@ impl VaultState {
             network: self.descriptor.network.clone(),
             threshold: terms.threshold,
             members,
-            birthday_height: self.descriptor.birthday_height,
             proposal_expiry_blocks: self.descriptor.proposal_expiry_blocks,
             epoch: self.descriptor.epoch.saturating_add(1),
             set: terms.set,

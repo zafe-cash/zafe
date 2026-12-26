@@ -62,10 +62,9 @@ void main() {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     addTearDown(tester.view.reset);
 
-    for (final (name, endpoints, tap) in [
-      ('relay', _configured, null),
-      ('norelay', _unset, null),
-      ('already', _configured, 'Get back into a vault'),
+    for (final (name, endpoints) in [
+      ('relay', _configured),
+      ('norelay', _unset),
     ]) {
       for (final (theme, data) in [
         ('dark', AppThemeData.dark),
@@ -90,7 +89,6 @@ void main() {
             ),
           ),
         );
-        if (tap != null) await tester.tap(find.bySemanticsLabel(tap));
         for (var i = 0; i < 8; i++) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 50)),

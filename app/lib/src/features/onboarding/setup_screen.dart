@@ -40,6 +40,7 @@ import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../../core/widgets/mobile/zafe_detail.dart'
     show SignerRow, SignerTag, SignerTile;
 import '../../desktop/desktop_kit.dart';
+import '../../desktop/gradient_fill.dart';
 import 'setup_words.dart';
 
 part '../../desktop/desk_setup.dart';

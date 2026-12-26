@@ -1087,7 +1087,6 @@ fn wire__crate__api__vault__create_vault_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_relay_url = <String>::sse_decode(&mut deserializer);
-            let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
             let api_terms = <crate::api::vault::VaultTerms>::sse_decode(&mut deserializer);
@@ -1097,7 +1096,6 @@ fn wire__crate__api__vault__create_vault_impl(
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
                     let output_ok = crate::api::vault::create_vault(
                         api_relay_url,
-                        api_lightwalletd_url,
                         api_seeds,
                         api_name,
                         api_terms,
@@ -2501,19 +2499,14 @@ fn wire__crate__api__vault__join_vault_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             let api_network_name = <String>::sse_decode(&mut deserializer);
             let api_seeds = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_invite = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok = crate::api::vault::join_vault(
-                        api_lightwalletd_url,
-                        api_network_name,
-                        api_seeds,
-                        api_invite,
-                    )?;
+                    let output_ok =
+                        crate::api::vault::join_vault(api_network_name, api_seeds, api_invite)?;
                     Ok(output_ok)
                 })())
             }
@@ -8720,14 +8713,12 @@ impl SseDecode for crate::api::vault::VaultSummary {
         let mut var_network = <String>::sse_decode(deserializer);
         let mut var_threshold = <u16>::sse_decode(deserializer);
         let mut var_members = <Vec<String>>::sse_decode(deserializer);
-        let mut var_birthdayHeight = <u32>::sse_decode(deserializer);
         return crate::api::vault::VaultSummary {
             vault_id: var_vaultId,
             name: var_name,
             network: var_network,
             threshold: var_threshold,
             members: var_members,
-            birthday_height: var_birthdayHeight,
         };
     }
 }
@@ -11856,7 +11847,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault::VaultSummary {
             self.network.into_into_dart().into_dart(),
             self.threshold.into_into_dart().into_dart(),
             self.members.into_into_dart().into_dart(),
-            self.birthday_height.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -14088,7 +14078,6 @@ impl SseEncode for crate::api::vault::VaultSummary {
         <String>::sse_encode(self.network, serializer);
         <u16>::sse_encode(self.threshold, serializer);
         <Vec<String>>::sse_encode(self.members, serializer);
-        <u32>::sse_encode(self.birthday_height, serializer);
     }
 }
 

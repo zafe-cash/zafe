@@ -9,6 +9,7 @@ import '../core/theme/app_theme.dart';
 import '../providers/lock_hint_provider.dart';
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 import 'keeper.dart';
 
 const kNeedsYouNow = 'Something needs you';
@@ -308,8 +309,8 @@ class _DeskLockScreenState extends State<DeskLockScreen>
             children: [
               Positioned.fill(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
+                  decoration: GradientFill(
+                    RadialGradient(
                       center: const Alignment(0, -0.16),
                       radius: 0.85,
                       colors: [

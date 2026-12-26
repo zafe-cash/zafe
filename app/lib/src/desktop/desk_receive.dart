@@ -86,6 +86,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     Uri? where;
     try {
       where = await FilePicker.saveFile(
+        dialogTitle: 'Save QR image',
         fileName: 'Zafe-$safe-address.png',
         bytes: data.buffer.asUint8List(),
         mimeType: 'image/png',

@@ -174,7 +174,6 @@ class _Api implements RustLibApi {
     network: 'main',
     threshold: 2,
     members: members3,
-    birthdayHeight: 2,
   );
 
   @override

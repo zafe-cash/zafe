@@ -4,7 +4,8 @@ import '../../core/widgets/mobile/zafe_detail.dart' show DetailRow;
 import '../../rust/api/members.dart' as rust_members;
 import '../../core/formatting/member_label.dart' show shortKey;
 import '../../core/storage/join_invite.dart';
-import '../policy/spending_policy_screen.dart' show PolicyRuleCard;
+import '../policy/spending_policy_screen.dart'
+    show DeskPolicyRule, PolicyRuleCard;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -55,6 +56,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
   final _focus = FocusNode();
   final _myName = TextEditingController();
   final _myNameFocus = FocusNode();
+  final _deskJoinButton = GlobalKey<DeskActionButtonState>();
   rust.InviteInfo? _info;
   bool _fromLink = false;
 

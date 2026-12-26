@@ -76,6 +76,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   }();
   final _answers = [for (var i = 0; i < 3; i++) TextEditingController()];
   final _focus = [for (var i = 0; i < 3; i++) FocusNode()];
+  final _deskCreate = GlobalKey<DeskActionButtonState>();
 
   late VaultState _opened = ref.read(vaultProvider);
   late String? _name = ref.read(activeVaultNameProvider);
@@ -307,6 +308,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     final name = _nameNow();
     if (_done != null) {
       return ZafeScreen(
+        key: const ValueKey('Backup ready'),
         title: 'Backup ready',
         onBack: _back,
         bottom: _asksIfSaved
@@ -364,6 +366,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
     if (_needsHistory) {
       return ZafeScreen(
+        key: const ValueKey('Back up vault'),
         title: 'Back up vault',
         bottom: Column(
           mainAxisSize: MainAxisSize.min,
@@ -398,6 +401,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
     if (_showWords) {
       return ZafeScreen(
+        key: const ValueKey('Back up vault'),
         title: 'Back up vault',
         bottom: AppButton(
           expand: true,
@@ -441,6 +445,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     }
 
     return ZafeScreen(
+      key: const ValueKey('Check your words'),
       title: 'Check your words',
       bottom: ActionButton(
         label: 'Create backup',

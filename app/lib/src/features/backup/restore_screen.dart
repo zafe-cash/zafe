@@ -58,18 +58,26 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       (_text.text.trim().isEmpty ? null : utf8.encode(_text.text.trim()));
 
   Future<void> _pickFile() async {
-    final picked = await FilePicker.pickFile();
-    if (picked == null) return;
+    final PlatformFile? picked;
     final List<int> bytes;
     try {
+      picked = await FilePicker.pickFile(dialogTitle: 'Choose backup file');
+      if (picked == null) return;
       bytes = await picked.readAsBytes();
     } catch (_) {
+      if (mounted) {
+        setState(
+          () => _pasteProblem =
+              'Couldn\'t open the file. Try again, or paste the backup text.',
+        );
+      }
       return;
     }
     if (!mounted) return;
     setState(() {
       _file = bytes;
-      _fileName = picked.name;
+      _fileName = picked!.name;
+      _pasteProblem = null;
       _text.clear();
       _passFocus.requestFocus();
     });
@@ -215,20 +223,20 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
               ),
             ),
           ),
-          if (_pasteProblem != null)
-            Padding(
-              padding: const EdgeInsets.only(
-                top: AppSpacing.xs,
-                left: AppSpacing.xxs,
-              ),
-              child: Text(
-                _pasteProblem!,
-                style: AppTypography.labelLarge.copyWith(
-                  color: colors.text.destructive,
-                ),
+        ],
+        if (_pasteProblem != null)
+          Padding(
+            padding: const EdgeInsets.only(
+              top: AppSpacing.xs,
+              left: AppSpacing.xxs,
+            ),
+            child: Text(
+              _pasteProblem!,
+              style: AppTypography.labelLarge.copyWith(
+                color: colors.text.destructive,
               ),
             ),
-        ],
+          ),
         if (old) ...[
           const SizedBox(height: AppSpacing.s),
           Text(

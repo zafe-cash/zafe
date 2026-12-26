@@ -517,7 +517,7 @@ class _Recent extends ConsumerWidget {
     final names = ref.watch(signerNamesProvider);
     final hide = ref.watch(privacyModeProvider);
     final me = vault.myKeyHex;
-    final items = movesAsOne(
+    final items = oneRowPerMove(
       withChanges(
         clock: clock,
         past: ref.watch(pastChangesProvider).value ?? const [],

@@ -133,3 +133,20 @@ fn every_way_money_left_is_told_once_newest_first() {
         [(id(5).to_string(), 5, true), (id(4).to_string(), 7, false)]
     );
 }
+
+#[test]
+fn a_move_from_a_log_nobody_gave_this_device_is_not_a_payment() {
+    let moved = HistoryRow {
+        fee_zat: Some(7),
+        ..row(id(6), None, 0)
+    };
+    let sent = sent_before_in(&Seen::in_copy(overview(vec![moved], &[])), BEN);
+    assert!(sent.unlogged.is_empty());
+    let [past] = &sent.payments[..] else {
+        panic!("one row");
+    };
+    assert_eq!(past.kind, PastKind::StayedInTheVault);
+    assert_eq!(past.fee_zat, 7);
+    assert_eq!(past.proposal.id, id(6).to_string());
+    assert_eq!(past.proposal.txid, Some(id(6).to_string()));
+}

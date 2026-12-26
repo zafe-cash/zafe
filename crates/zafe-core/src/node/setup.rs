@@ -211,7 +211,7 @@ impl<R: RngCore + CryptoRng> Desk<'_, R> {
             .iter()
             .map(|(pk, member)| MemberInfo {
                 identity: member.identity,
-                name: hex::encode(&pk[..4]),
+                name: crate::vault::unnamed(pk),
                 keys: keys[pk].clone(),
                 pq_key: member.pq_key.to_bytes(),
             })

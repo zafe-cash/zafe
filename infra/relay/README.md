@@ -60,7 +60,7 @@ Runtime contract (both paths):
   longer than that: Caddy's `reverse_proxy` has no response timeout by default (keep it
   that way, or set it above 40 s), and Fly's proxy idles out after 60 s. Each open app
   counts as one concurrent request on Fly, so `fly.toml` sets the concurrency limits to
-  1000/1500. The relay caps waits at 2 per signing key and 4096 in total (over them:
+  1000/1500. The relay caps waits at 2 per signing key, 64 per address (256 per IPv6 /48) and 4096 in total (over them:
   `429`); an older relay without the endpoint just makes apps fall back to polling.
 - Storage quotas per vault (on by default): each sender may leave each member 256
   undelivered envelopes and 2 MiB, a vault keeps at most 64 MiB of undelivered envelopes
@@ -82,6 +82,17 @@ Runtime contract (both paths):
   relay needs it: size it to the disk, counting backups. The hosted relays use 1536 each,
   the default of `vps/compose.yml`; there it is changed in `.env`, not in `secrets.env`. Without a create token anyone can still fill a
   public relay with enough mailboxes made a month ahead; watch the database size.
+- New vaults have less room, since anyone can make them (off when the server needs a create token: then
+  whoever made a vault was let in). For each month of its age a vault may write a 96th of the database, at most
+  16 MiB, to its history, and keep as much in undelivered messages; a history that was moved in doesn't count.
+  A test measures it: setup of a 2-of-3 vault 41 KB, a payment 25 to 50 KB, a signer change 320 KB. One address may write a 48th of
+  the database (at most 32 MiB) a day to vaults younger than 30 days, and one IPv6 /48 four times that; past it
+  `429` with the time to wait. So one address needs about 43 days to fill a new server. Someone with 43 addresses can
+  still do it in a day: **set a create token on a server that only friends use**. Tune with
+  `ZAFE_RELAY_NEW_VAULT_MB` and `ZAFE_RELAY_NEW_VAULT_MB_PER_DAY` (`0` = off). Restoring a long history through one
+  address takes days at that pace.
+- From 70% of the database on, the server logs a warning each time it grows by a percent
+  (`the database is 71% full`): point an alert at it.
 - Reads stop at 16 MiB of entries or envelopes per page (at least one item), so no member
   can make a page too big for an app to read (64 MiB); pushes go out at most once per
   30 s per device token, with one trailing push when any were held back. Compose caps each
@@ -96,8 +107,12 @@ Runtime contract (both paths):
   a vault need that token (header `zafe-create-token`; otherwise `401` with
   `www-authenticate: zafe-create-token`). Wrong tokens count against the per-IP creation
   limit. Everything else (joining, signing, reading) needs no token. Rotate it if a member
-  leaks it; it is never logged.
-- Upgrades migrate the database at startup, one way (`RELAY_DB` 11 here; the old line is at
+  leaks it; it is never logged. Put it in `secrets.env` (`server.env` for the separate new server): Compose hands that
+  whole file to the server. Don't also list it under `environment` in the Compose file: that wins, and an
+  empty default there turns the token off.
+- An unfinished restore belongs to the member who started it until an hour passes without progress. Then
+  another member's restore replaces it.
+- Upgrades migrate the database at startup, one way (`RELAY_DB` 12 here; the old line is at
   9). From 7 to 9 the tables of seat moves and recovery are dropped; older ones are refused.
   An image never opens a newer database. Don't start this version on an old server's
   database: the vaults in it can't be read by either app afterwards. Keep a backup before
@@ -340,6 +355,23 @@ sudo zafe-bonsai mainnet start                 # the same image again: after `st
 `rollback` and `restore` lose what was written since the copy when they put one back. Members'
 phones hold the vault's history and can restore it, as below.
 
+**Create token: on for testing, off for launch.** While the server has one, only people who know it can
+create or restore a vault; joining and paying need none, and the limits for new vaults are off. It lives in
+one place, the secret `BONSAI_CREATE_TOKEN` of the GitHub environment (`bonsai-testnet` or
+`bonsai-mainnet`). Each deploy writes it to `server.env` on the server, and Compose hands that file to the
+relay. Don't add it to `compose.yml`: `environment` there beats `server.env`.
+
+- On: `token=$(openssl rand -hex 24); echo $token; gh secret set BONSAI_CREATE_TOKEN --env bonsai-testnet -b $token`,
+  then deploy: **Run workflow** on `bonsai-deploy.yml`, or `bonsai-mainnet.yml` with the digest it runs.
+  Testers enter `testnet.<name>#<token>` once, under New vault > More options > Server > Other address.
+- Off: `gh secret delete BONSAI_CREATE_TOKEN --env bonsai-mainnet`, then deploy the same way. Vaults made
+  meanwhile keep working.
+- Check: `curl -s https://<name>/v1/info` says `"create_token":true` or `false`.
+
+Launching with it off means anyone can create vaults, within the limits for new vaults above. With these
+database sizes that is 2.7 MiB (testnet) or 5.3 MiB (mainnet) for each month of a vault's age, and twice that
+a day from one address. Watch the log for `the database is 70% full`.
+
 **Limits** (`bonsai/testnet.env`, `bonsai/mainnet.env`; change them there, run `bootstrap.sh` again,
 then `start`):
 
@@ -382,7 +414,8 @@ restart them. If memory runs out anyway, the kernel picks the new server's proce
 is Caddy, the disk's speed, the network and the machine itself.
 
 **Test it:** `scripts/two-servers-e2e.sh` runs both lines under Compose on this computer with
-throwaway names (the header variables say what it needs).
+throwaway names (the header variables say what it needs; `ZAFE_SERVER` must be a regtest with NU8, as in
+`scripts/link-e2e.sh`).
 
 ## Backups
 

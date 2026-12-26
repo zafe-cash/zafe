@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart' show FilePickerPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/clipboard_countdown.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
+
+import 'support/csv.dart' show NoPicker;
+import 'support/desktop.dart' show offLinux, onLinux;
 
 void _clipboard(WidgetTester tester, String? text) {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -47,6 +51,28 @@ void main() {
       findsOneWidget,
     );
   });
+
+  for (final onComputer in [false, true]) {
+    testWidgets('a backup file that can\'t open says so on a '
+        '${onComputer ? 'computer' : 'phone'}', (tester) async {
+      FilePickerPlatform.instance = NoPicker();
+      if (onComputer) onLinux();
+      try {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = onComputer
+            ? const Size(1200, 780)
+            : const Size(400, 900);
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(_app(const RestoreScreen()));
+        await tester.tap(find.text('Choose backup file'));
+        await tester.pump();
+        expect(find.textContaining('Couldn\'t open the file'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      } finally {
+        offLinux();
+      }
+    });
+  }
 
   testWidgets('Paste keeps text that is not a backup out of the field', (
     tester,

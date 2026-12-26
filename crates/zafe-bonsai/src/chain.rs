@@ -105,6 +105,12 @@ impl<P: Parameters + Clone> Chain<P> {
                 .is_nu_active(NetworkUpgrade::Nu8, BlockHeight::from_u32(height))
     }
 
+    pub fn first_vault_height(&self) -> u32 {
+        self.params
+            .activation_height(NetworkUpgrade::Nu8)
+            .map_or(1, u32::from)
+    }
+
     pub fn upgrade_after(&self, height: u32) -> Option<u32> {
         UPGRADES_IN_ORDER
             .iter()

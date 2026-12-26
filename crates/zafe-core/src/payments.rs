@@ -1,4 +1,5 @@
 use std::{
+    cmp::Reverse,
     collections::BTreeMap,
     fmt,
     sync::{Arc, Mutex, OnceLock},
@@ -412,7 +413,7 @@ impl Facts {
                 !payment.is_taken_back(),
                 is_true,
                 approvals,
-                std::cmp::Reverse(payment.index),
+                Reverse(payment.index),
             )
         })
     }
@@ -794,7 +795,7 @@ fn as_one(records: Vec<Live>) -> Option<Live> {
         (
             live.approved_by_another(),
             live.approvers.len(),
-            std::cmp::Reverse(live.order),
+            Reverse(live.order),
         )
     });
     let mut one = most_agreed?.clone();
@@ -964,7 +965,6 @@ pub(crate) async fn read_facts<S: ChainServer>(
         server,
         network,
         &vaults.iter().collect::<Vec<_>>(),
-        keys.descriptor.birthday_height,
         files,
         now_secs,
     )
@@ -1416,6 +1416,33 @@ impl<'a, S: ChainServer> Desk<'a, S> {
     }
 }
 
+struct Likelihood {
+    id: TxId,
+    author: [u8; 32],
+    is_mine: bool,
+    approvals: usize,
+    outflow: u64,
+    order: u64,
+}
+
+fn each_author_in_turn(mut given_up: Vec<Likelihood>) -> Vec<TxId> {
+    given_up.sort_by_key(|one| {
+        let size = (one.is_mine, one.approvals, one.outflow);
+        (Reverse(size), one.order)
+    });
+    let mut of_each_author: BTreeMap<[u8; 32], usize> = BTreeMap::new();
+    let mut placed: Vec<_> = given_up
+        .into_iter()
+        .map(|one| {
+            let turn = of_each_author.entry(one.author).or_default();
+            *turn += 1;
+            ((!one.is_mine, *turn), one.id)
+        })
+        .collect();
+    placed.sort_by_key(|(place, _)| *place);
+    placed.into_iter().map(|(_, id)| id).collect()
+}
+
 impl Reading {
     pub fn state(&self) -> &VaultState {
         &self.state
@@ -1436,8 +1463,7 @@ impl Reading {
         let Purpose::Pay(payees) = &payment.purpose else {
             return None;
         };
-        let pczt = Pczt::parse(&payment.pczt).ok()?;
-        let fee = u64::from(pczt.global().fee()?);
+        let fee = payment.fee()?;
         let paid: u64 = payees.iter().map(|payee| payee.amount).sum();
         let spent: u64 = payment.live.values.iter().sum();
         let public = |payee: &PayeeTerms| {
@@ -1705,26 +1731,20 @@ impl Reading {
             .collect()
     }
 
-    fn likeliest_first(&self, mut ids: Vec<TxId>) -> Vec<TxId> {
+    fn likeliest_first(&self, ids: Vec<TxId>) -> Vec<TxId> {
         let me = self.my_id().ok();
-        ids.sort_by_key(|id| {
-            self.facts.known(&self.state, id).map(|payment| {
-                let approvers = &payment.live.approvers;
-                let is_mine = me.is_some_and(|me| approvers.contains(&me));
-                let size = (is_mine, approvers.len(), payment.live.outflow);
-                (std::cmp::Reverse(size), payment.live.order)
-            })
-        });
-        let mut of_each_author: BTreeMap<[u8; 32], usize> = BTreeMap::new();
-        ids.sort_by_cached_key(|id| {
-            self.facts.known(&self.state, id).map(|payment| {
-                let is_mine = me.is_some_and(|me| payment.live.approvers.contains(&me));
-                let place = of_each_author.entry(payment.author).or_default();
-                *place += 1;
-                (!is_mine, *place)
-            })
-        });
-        ids
+        let given_up = ids
+            .iter()
+            .filter_map(|id| self.facts.known(&self.state, id))
+            .map(|payment| Likelihood {
+                id: payment.live.id,
+                author: payment.author,
+                is_mine: me.is_some_and(|me| payment.live.approvers.contains(&me)),
+                approvals: payment.live.approvers.len(),
+                outflow: payment.live.outflow,
+                order: payment.live.order,
+            });
+        each_author_in_turn(given_up.collect())
     }
 
     fn with_a_free_coin(&self, ids: &[TxId]) -> Result<Vec<TxId>, PayError> {
@@ -1940,7 +1960,7 @@ impl<S: ChainServer> Desk<'_, S> {
             .filter(|payment| !payment.holds_for(&me, holds.known_to))
             .filter(|payment| free.iter().any(|coin| payment.coins.contains(&coin.id)))
             .collect();
-        rivals.sort_by_key(|payment| (std::cmp::Reverse(payment.outflow), payment.order));
+        rivals.sort_by_key(|payment| (Reverse(payment.outflow), payment.order));
         Ok(rivals
             .into_iter()
             .take(MOST_RIVALS)
@@ -2472,7 +2492,7 @@ impl<S: ChainServer> Desk<'_, S> {
                     .is_ok()
             })
             .collect();
-        found.sort_by_key(|other| (std::cmp::Reverse(other.live.approvers.len()), other.index));
+        found.sort_by_key(|other| (Reverse(other.live.approvers.len()), other.index));
         found
             .first()
             .map(|other| (other.live.id, replaced_by(other)))
@@ -3022,4 +3042,66 @@ pub(crate) fn may_approve(
         PaymentStatus::Open | PaymentStatus::Waiting { .. } | PaymentStatus::Approved => {}
     }
     facts.check_logged(state, seed, payment, &named)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn given_up(name: u8, author: u8, approvals: usize, outflow: u64) -> Likelihood {
+        Likelihood {
+            id: TxId::from_bytes([name; 32]),
+            author: [author; 32],
+            is_mine: false,
+            approvals,
+            outflow,
+            order: name.into(),
+        }
+    }
+
+    fn names(given_up: Vec<Likelihood>) -> Vec<u8> {
+        each_author_in_turn(given_up)
+            .iter()
+            .map(|id| id.as_ref()[0])
+            .collect()
+    }
+
+    const FLOODER: u8 = 1;
+    const HONEST: u8 = 2;
+
+    #[test]
+    fn nobody_crowds_out_another_authors_likeliest_payment() {
+        let flood = (10..40).map(|name| given_up(name, FLOODER, 2, 1_000 + u64::from(name)));
+        let honest = [given_up(50, HONEST, 1, 7), given_up(51, HONEST, 1, 9)];
+        let order = names(flood.chain(honest).collect());
+        assert_eq!(order[..4], [39, 51, 38, 50]);
+        assert_eq!(order.len(), 32);
+    }
+
+    #[test]
+    fn an_authors_turns_follow_likelihood_and_not_the_order_they_came_in() {
+        let ones = || {
+            vec![
+                given_up(1, FLOODER, 1, 5),
+                given_up(2, FLOODER, 2, 5),
+                given_up(3, FLOODER, 2, 9),
+                given_up(4, FLOODER, 2, 9),
+            ]
+        };
+        assert_eq!(names(ones()), [3, 4, 2, 1]);
+        assert_eq!(names(ones().into_iter().rev().collect()), [3, 4, 2, 1]);
+    }
+
+    #[test]
+    fn what_i_approved_comes_before_every_other_authors_first() {
+        let mut mine = [given_up(60, HONEST, 1, 1), given_up(61, HONEST, 1, 2)];
+        for one in &mut mine {
+            one.is_mine = true;
+        }
+        let others = [given_up(1, FLOODER, 3, 100), given_up(2, HONEST, 3, 100)];
+        assert_eq!(
+            names(others.into_iter().chain(mine).collect()),
+            [61, 60, 1, 2]
+        );
+    }
 }

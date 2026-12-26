@@ -419,6 +419,7 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
   Widget build(BuildContext context) {
     final d = context.desk;
     final act = widget.act;
+    final cancels = widget.action == 'Cancel';
     return DeskDialog(
       title: act?.title ?? widget.reason,
       grabFocus: false,
@@ -459,13 +460,13 @@ class _DeskPasswordDialogState extends State<DeskPasswordDialog> {
       ),
       actions: [
         DeskButton(
-          label: act == null ? 'Cancel' : 'Not now',
+          label: act == null && !cancels ? 'Cancel' : 'Not now',
           kind: DeskButtonKind.secondary,
           keycap: 'Esc',
           onPressed: _busy ? null : _cancel,
         ),
         DeskButton(
-          label: widget.action,
+          label: cancels ? widget.reason : widget.action,
           keycap: 'Enter',
           busy: _busy,
           onPressed: _password.text.isEmpty
@@ -737,6 +738,7 @@ class _DeskPasswordFieldState extends State<DeskPasswordField> {
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,
         enabled: widget.enabled,
+        onTapOutside: (_) {},
         obscureText: true,
         obscuringCharacter: '●',
         enableSuggestions: false,

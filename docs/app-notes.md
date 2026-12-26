@@ -763,8 +763,9 @@ Learned while studying it:
   `Server`) into `WalletError::Remote { failure }` / `RelayClientError::Transport
   { failure }`; `wallet::check_server` (run by `sync_vault`) turns `GetLightdInfo` into
   `WrongNetwork` (mainnet vs not only: test networks report names inconsistently) or
-  `ServerBehind` (tip + 3 < wallet's known chain tip); `VaultWallet::create` reports a
-  birthday above the server tip + 1 as `ServerBehind`. The bridge maps them to
+  `ServerBehind` (tip + 3 < wallet's known chain tip). Creating and joining a
+  vault ask no Zcash server, so a dead one first shows on Home: `SyncFailure.needsAnotherZcashServer` names
+  it and offers another, on phone and computer (`test/zcash_server_down_test.dart`). The bridge maps them to
   `ZafeErrorKind::{Network, Tls, NetworkTimeout, ServerBehind, WrongNetwork,
   WalletDatabase}` plus `ZafeError.endpoint` (`Relay`/`Lightwalletd`/`None`). The relay
   client now has a 10 s connect / 60 s request timeout (it had none).
@@ -1145,8 +1146,14 @@ Learned while studying it:
   and friends, `.github/workflows/desktop-build.yml`); `use-desktop-deps.sh off` before
   any commit or Android build, then `git checkout -- app/pubspec.lock` (turning the
   overrides off re-resolves Firebase to newer versions). Launch with `GALLIUM_DRIVER=d3d12
-  MESA_LOADER_DRIVER_OVERRIDE=d3d12`: WSLg's default Zink driver fails here and Flutter
-  falls back to software, which drew the welcome art as a strip. Frame timing: a
+  MESA_LOADER_DRIVER_OVERRIDE=d3d12`: WSLg's default Zink driver fails here and Mesa
+  falls back to llvmpipe (software). That drew the welcome art as a strip until 2026-12-26: the art
+  was fine, the fade over it was not. Impeller's `IPComputeLinearGradientT` (used by the SDF
+  rectangles every desktop turns on) takes a `dot(position, delta)` in `mediump`; llvmpipe does
+  that at 16 bits, so it overflows at 65,504 / width pixels (55 px in a 1,200 px window) and the rest gets
+  the last colour. `GradientFill` draws in a 96-unit space instead. Same picture and speed on both
+  drivers (Home to New payment and back: 31 ms a frame on D3D12, 110-123 ms on llvmpipe, before and after). To compare drivers, run the
+  same bundle with `LIBGL_ALWAYS_SOFTWARE=1`; `glxinfo -B` names the renderer. Frame timing: a
   `flutter drive --profile -d linux` integration test with `watchPerformance` (needs
   `flutter_driver` as a dev dependency for the run only). Welcome to Create, average
   raster per frame on this WSLg: iOS slide + vector art 112 ms, fade + vector art 67 ms,

@@ -356,10 +356,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     String name;
     List<int>? bytes;
     try {
-      final file = await FilePicker.pickFile();
+      final file = await FilePicker.pickFile(dialogTitle: 'Import CSV');
       name = file?.name ?? '';
       bytes = await file?.readAsBytes();
     } catch (_) {
+      if (mounted) await fail(['Couldn\'t open the file. Try again.']);
       return null;
     }
     if (bytes == null || !mounted) return null;
@@ -1135,7 +1136,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
             : 'The payment being cancelled holds this money.',
         needsAnother
             ? 'It needs another signer\'s device first.'
-            : 'That usually takes a minute or two.',
+            : 'That $kCancelUsually.',
         'You can propose this right after.',
       ].join(' '),
     );

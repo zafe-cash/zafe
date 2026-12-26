@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:zafe/src/core/errors/zafe_error_copy.dart' show kFinishOnPhone;
 import 'package:zafe/src/features/signers/change_model.dart' show kSwitchLabel;
 import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/desktop/desktop_dialog.dart'
+    show DeskDialog, DeskSheetCard;
 import 'package:zafe/src/desktop/desktop_status.dart' show DeskNotice;
 import 'package:zafe/src/desktop/desk_onboarding.dart' show DeskSteps;
 import 'package:flutter/services.dart';
@@ -15,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/signers/change_screens.dart'
     show kSomeoneCancels;
+import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/providers/setup_step.dart' show lastLookKey;
 import 'package:zafe/src/rust/api/members.dart'
     show MemberChangeAction, MemberChangeStage;
@@ -310,6 +313,8 @@ void main() {
     expect(find.text('Name this signer'), findsNothing);
     await press(tester, 'Ravi');
     await press(tester, 'Rename');
+    expect(find.byType(DeskDialog), findsOneWidget);
+    expect(find.byType(DeskSheetCard), findsNothing);
     await tester.enterText(find.byType(EditableText), 'Ravi P');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     for (var i = 0; i < 2000; i++) {
@@ -437,6 +442,55 @@ void main() {
     expect(find.text('Encrypting...'), findsNothing);
   });
 
+  desk('the invite gives way to the change once its signer has joined', (
+    tester,
+  ) async {
+    final router = await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeInvited], next: [changeWords]),
+      path: '$_change/invite?new=1',
+    );
+    expect(where(router), '$_change/invite?new=1');
+    await containerOf(tester).read(memberChangesProvider.notifier).refresh();
+    await settleDesk(tester);
+    expect(where(router), _change);
+    expect(find.text('Compare safety words'), findsWidgets);
+  });
+
+  desk('the backup check starts in word one and Enter carries it through', (
+    tester,
+  ) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(asksPassword: true),
+      path: '/export',
+    );
+    final words = [
+      for (final tile in find.byType(Text).evaluate())
+        if ((tile.widget as Text).data case final text?
+            when RegExp(r'^[a-z]{3,8}$').hasMatch(text))
+          text,
+    ];
+    await press(tester, 'I saved them');
+    final asked = [
+      for (final label in find.textContaining(RegExp(r'^Word \d+$')).evaluate())
+        int.parse((label.widget as Text).data!.split(' ').last),
+    ];
+    for (final (i, n) in asked.indexed) {
+      final field = find.byType(EditableText).at(i);
+      expect(
+        tester.widget<EditableText>(field).focusNode.hasPrimaryFocus,
+        isTrue,
+        reason: 'word $n',
+      );
+      await tester.enterText(field, words[n - 1]);
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settleDesk(tester);
+    }
+    expect(find.text('Export'), findsWidgets);
+  });
+
   desk('Esc leaves the backup from any step', (tester) async {
     final router = await pumpDesk(
       tester,
@@ -444,6 +498,7 @@ void main() {
       path: _change,
     );
     await press(tester, 'Back up now');
+    expect(find.textContaining('can\'t show them again'), findsNothing);
     await press(tester, 'I saved them');
     await press(tester, 'Show the words again');
     expect(where(router), '/export');
@@ -708,6 +763,68 @@ void main() {
     expect(find.text('In progress'), findsNothing);
     expect(find.text('Sent'), findsOneWidget);
     expect(find.textContaining('A new signer replaces Ravi'), findsOneWidget);
+  });
+
+  desk('one move of the vault is one line, however many payments it took', (
+    tester,
+  ) async {
+    rust.PastPayment moving(String id, DateTime asked, {int day = 21}) =>
+        rust.PastPayment(
+          kind: rust.PastKind.movedToNewSigners,
+          feeZat: BigInt.from(20000),
+          proposal: pay(
+            id,
+            payments: const [],
+            approvals: [maya, me],
+            stage: rust.ProposalStage.sent,
+            asked: asked,
+            settled: DateTime(2026, 12, day, 9, 12),
+          ),
+        );
+    final unknown = DateTime.fromMillisecondsSinceEpoch(0);
+    final before = rust.SentBefore(
+      payments: [
+        for (final id in ['a', 'b', 'c']) moving(id, DateTime(2026, 12, 19)),
+        moving('d', DateTime(2026, 12, 20)),
+        for (final id in ['e', 'f']) moving(id, unknown, day: 11),
+        moving('g', unknown, day: 10),
+      ],
+      unlogged: const [],
+    );
+    for (final (path, lines) in [('/activity', 4), ('/home', 3)]) {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(before: before),
+        path: path,
+        size: const Size(1280, 900),
+      );
+      expect(
+        find.textContaining('Moved to a new address'),
+        findsNWidgets(lines),
+        reason: path,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  desk('while the vault moves, Home doesn\'t blame payments for held money', (
+    tester,
+  ) async {
+    for (final (changes, says) in [
+      (const <Never>[], findsOneWidget),
+      ([changeMoving], findsNothing),
+    ]) {
+      await pumpDesk(
+        tester,
+        overrides: signersWith(
+          changes: changes,
+          vault: FakeVaultState(held: 142.3748),
+        ),
+        path: '/home',
+      );
+      expect(find.textContaining('What\'s left over comes back'), says);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   desk('a payment nobody approved is marked in Activity', (tester) async {

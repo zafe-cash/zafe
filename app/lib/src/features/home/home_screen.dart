@@ -448,10 +448,18 @@ class HomeView extends ConsumerWidget {
                           ),
                       ],
                       const SizedBox(height: AppSpacing.md),
-                      if (offline) ...[
+                      if (failure != null &&
+                          (offline || failure.needsAnotherZcashServer)) ...[
                         AlertCard(
-                          kNoConnection,
-                          body: offlineWords(ref, failure, syncedAt),
+                          failure.needsAnotherZcashServer
+                              ? failure.title
+                              : kNoConnection,
+                          body: offline
+                              ? offlineWords(ref, failure, syncedAt)
+                              : failure.explanation,
+                          below: failure.needsAnotherZcashServer
+                              ? const PickZcashServer()
+                              : null,
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
@@ -694,7 +702,7 @@ class _Payments extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final items = movesAsOne(
+    final items = oneRowPerMove(
       withChanges(
         clock: clock,
         past: past,
@@ -923,6 +931,7 @@ String offlineWords(WidgetRef ref, SyncFailure? failure, DateTime? syncedAt) {
   final names = ref.watch(signerNamesProvider);
   return offlineBody(
     syncedAt,
+    waitsForZcashServer: failure?.needsAnotherZcashServer ?? false,
     canCancel:
         vault.canSign && failure?.kind == SyncFailureKind.relayUnreachable,
     stillGoesOut: stillGoesOut(

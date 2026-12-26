@@ -435,8 +435,10 @@ impl Overview {
                     Some((known, logged?))
                 });
             let Some((state, payment)) = logged else {
-                let is_a_move_unseen = desk.lacks_earlier_logs() && movement.outflow == 0;
-                if !desk.predates_this_phone(movement.height) && !is_a_move_unseen {
+                let stayed_ours = movement.outflow == 0;
+                let is_unapproved = !desk.predates_this_phone(movement.height)
+                    && !(desk.lacks_earlier_logs() && stayed_ours);
+                if is_unapproved {
                     unapproved.push(Unapproved {
                         id: movement.id,
                         left,
@@ -444,7 +446,13 @@ impl Overview {
                         facts,
                     });
                 }
-                rows.push(row(Direction::Sent, left));
+                rows.push(match stayed_ours && !is_unapproved {
+                    true => HistoryRow {
+                        fee_zat: Some(left),
+                        ..row(Direction::Sent, 0)
+                    },
+                    false => row(Direction::Sent, left),
+                });
                 continue;
             };
             let payees = payees_of(payment);
@@ -631,6 +639,14 @@ fn joiners_of(change: &LoggedChange, candidates: &[Candidate]) -> Vec<JoinerView
     joiners
 }
 
+fn spent(payment: &LoggedPayment) -> u64 {
+    payment.live.values.iter().sum()
+}
+
+fn arrived(payment: &LoggedPayment) -> u64 {
+    spent(payment).saturating_sub(payment.fee().unwrap_or(0))
+}
+
 #[derive(Default)]
 struct Mine {
     tap: Option<Tap>,
@@ -670,10 +686,10 @@ fn change_view(
     let tap = &mine.tap;
     let (moving, chosen): (u64, Vec<_>) = match (settled, tap) {
         (Some(_), _) if !matches!(status, ChangeStatus::Lapsed) => (
-            payments
-                .iter()
-                .flat_map(|payment| &payment.live.values)
-                .sum(),
+            match status {
+                ChangeStatus::Done { .. } => payments.iter().copied().map(arrived).sum(),
+                _ => payments.iter().copied().map(spent).sum(),
+            },
             payments
                 .iter()
                 .flat_map(|payment| payment.live.coins.clone())

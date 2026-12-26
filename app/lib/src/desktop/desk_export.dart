@@ -6,6 +6,7 @@ extension _DeskExport on _ExportScreenState {
     Uri? where;
     try {
       where = await FilePicker.saveFile(
+        dialogTitle: 'Save backup file',
         fileName: _fileName,
         bytes: Uint8List.fromList(backup.bytes),
       );
@@ -114,7 +115,7 @@ extension _DeskExport on _ExportScreenState {
           child: DeskHeading(
             title: 'Write these 12 words down',
             sub:
-                'Or keep them in a password manager. Zafe can\'t show them again.',
+                'Or keep them in a password manager. After this backup is made, Zafe can\'t show them.',
           ),
         ),
         const SizedBox(height: 18),
@@ -166,6 +167,9 @@ extension _DeskExport on _ExportScreenState {
             autofocus: i == 0,
             invalid: _answers[i].text.trim().isNotEmpty && !_matches(i),
             onChanged: (_) => _deskSet(() {}),
+            onSubmitted: (_) => i < 2
+                ? _focus[i + 1].requestFocus()
+                : _deskCreate.currentState?.run(),
           ),
           if (_answers[i].text.trim().isNotEmpty && !_matches(i))
             DeskNote(
@@ -180,6 +184,7 @@ extension _DeskExport on _ExportScreenState {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             DeskActionButton(
+              key: _deskCreate,
               alignStart: true,
               label: 'Create backup',
               busyLabel: _writing ? 'Encrypting...' : null,

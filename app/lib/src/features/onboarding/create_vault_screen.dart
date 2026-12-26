@@ -28,11 +28,19 @@ import '../../rust/api/payments.dart' as rust_payments;
 import '../../rust/api/vault.dart' as rust_vault;
 import '../payments/payment_page_model.dart' show daysText;
 import '../policy/spending_policy_screen.dart'
-    show PolicyRuleCard, kPolicyDelays, kPolicyPeriods;
+    show
+        DeskPolicyRule,
+        PolicyRuleCard,
+        kLimitDelay,
+        kLimitEvery,
+        kLimitTitle,
+        kPolicyDelays,
+        kPolicyPeriods;
 import 'onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_activity.dart' show DeskSegmented;
 import '../../desktop/desk_onboarding.dart';
+import '../settings/settings_screen.dart' show DeskSwitch;
 import '../../desktop/desktop_kit.dart';
 import 'setup_words.dart';
 
@@ -116,6 +124,9 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
   String? _relayUrl;
   String? _createToken;
 
+  final _windowKey = GlobalKey();
+  final _limitKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -173,7 +184,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
             myName: _myName.text,
             relayUrl: _relayUrl,
             createToken: _createToken,
-            policy: isDesktopPlatform ? null : _policy,
+            policy: _policy,
           );
       if (mounted) context.go('/setup');
     } finally {

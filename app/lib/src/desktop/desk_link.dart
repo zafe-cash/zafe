@@ -21,6 +21,7 @@ import 'desk_scene.dart' show deskHasLargeText;
 import 'desk_onboarding.dart';
 import 'desk_unlinked.dart';
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 
 const kLinkWordsTime = Duration(minutes: 2);
 
@@ -273,8 +274,8 @@ class DeskLinkView extends StatelessWidget {
           children: [
             Positioned.fill(
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
+                decoration: GradientFill(
+                  RadialGradient(
                     center: const Alignment(0, -0.08),
                     radius: 0.8,
                     colors: [Color.lerp(d.window, d.brandText, 0.1)!, d.window],

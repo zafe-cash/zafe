@@ -170,7 +170,6 @@ class _Api extends FakeApi {
         network: 'main',
         threshold: 2,
         members: members3,
-        birthdayHeight: 2,
       );
 
   @override

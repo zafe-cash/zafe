@@ -33,6 +33,7 @@ pub struct Quotas {
     pub log_bytes: Option<u64>,
     pub mailboxes_per_key: Option<u64>,
     pub db_bytes: Option<u64>,
+    pub young_bytes: Option<u64>,
 }
 
 pub fn author_log_cap(cap: u64) -> u64 {
@@ -44,6 +45,8 @@ pub(crate) fn sender_delivery_cap(cap: u64, pair: Option<u64>) -> u64 {
 }
 
 const MIB: u64 = 1024 * 1024;
+const MOST_YOUNG_BYTES: u64 = 16 * MIB;
+const YOUNG_VAULTS_THAT_FIT: u64 = 96;
 
 impl Quotas {
     pub const fn none() -> Self {
@@ -54,6 +57,7 @@ impl Quotas {
             log_bytes: None,
             mailboxes_per_key: None,
             db_bytes: None,
+            young_bytes: None,
         }
     }
 
@@ -65,6 +69,16 @@ impl Quotas {
             log_bytes: Some(512 * MIB),
             mailboxes_per_key: Some(8),
             db_bytes: None,
+            young_bytes: Some(MOST_YOUNG_BYTES),
+        }
+    }
+
+    pub fn within(self, db_bytes: Option<u64>) -> Self {
+        let share = db_bytes.map_or(u64::MAX, |db| db / YOUNG_VAULTS_THAT_FIT);
+        Self {
+            db_bytes,
+            young_bytes: Some(share.min(MOST_YOUNG_BYTES)),
+            ..self
         }
     }
 }

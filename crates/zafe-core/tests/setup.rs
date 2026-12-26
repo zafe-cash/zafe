@@ -163,6 +163,17 @@ async fn a_send_overtaken_by_a_later_seq_is_sealed_again() {
     })
     .await
     .unwrap();
+
+    const MICROS: u64 = 1_000_000;
+    let a_clock_ahead = |secs: u64| public(SeqCounter::default().next_seq() + secs * MICROS);
+    relay.send(me, &a_clock_ahead(290)).await.unwrap();
+    send_fresh(&relay, me, &mut SeqCounter::default(), |n| Ok(public(n)))
+        .await
+        .unwrap();
+    assert!(matches!(
+        relay.send(me, &a_clock_ahead(24 * 3600)).await,
+        Err(RelayClientError::Status { status: 400, .. })
+    ));
 }
 
 async fn view(
@@ -650,8 +661,8 @@ async fn only_the_creator_hands_out_the_log_key() {
 }
 
 #[test]
-fn an_invite_from_the_future_or_with_strange_settings_is_refused() {
-    let mut invite = Invite {
+fn an_invite_with_strange_settings_is_refused() {
+    let invite = Invite {
         vault_id: [1; 16],
         label: [2; 16],
         relay_url: "http://127.0.0.1:9".into(),
@@ -662,9 +673,6 @@ fn an_invite_from_the_future_or_with_strange_settings_is_refused() {
         name: "Grants".into(),
         terms: regtest_terms(),
     };
-    invite.terms.birthday_height = 1_101;
-    assert!(invite.check_birthday(1_000).is_err());
-    assert!(invite.check_birthday(1_001).is_ok());
     let refused = |invite: &Invite| {
         matches!(
             Invite::decode(&invite.encode()),

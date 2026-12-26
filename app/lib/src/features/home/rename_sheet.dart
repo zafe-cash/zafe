@@ -27,9 +27,9 @@ Future<void> showRenameSignerSheet(
   String title = 'Name this signer',
 }) async {
   final current = ref.read(memberNamesProvider)[keyHex] ?? '';
-  await showAppMobileSheet<void>(
-    context: context,
-    builder: (sheet) => _RenameSheet(
+  await _showRename(
+    context,
+    _RenameSheet(
       title: title,
       body: 'Only you see this name.',
       hint: 'e.g. Alice (treasurer)',
@@ -46,9 +46,9 @@ Future<void> showMyNameSheet(BuildContext context, WidgetRef ref) async {
   final me = ref.read(vaultProvider).myKeyHex;
   if (me == null) return;
   final current = ref.read(proposalsProvider).sharedNames[me] ?? '';
-  await showAppMobileSheet<void>(
-    context: context,
-    builder: (sheet) => _RenameSheet(
+  await _showRename(
+    context,
+    _RenameSheet(
       title: 'Your name',
       hint: 'e.g. Alice',
       maxLength: MemberNames.maxLength,
@@ -71,9 +71,9 @@ Future<void> showRenameVaultSheet(BuildContext context, WidgetRef ref) async {
   final creator = ref.read(vaultProvider).summary?.name;
   if (id == null || creator == null) return;
   final current = ref.read(vaultNamesProvider)[id] ?? '';
-  await showAppMobileSheet<void>(
-    context: context,
-    builder: (sheet) => _RenameSheet(
+  await _showRename(
+    context,
+    _RenameSheet(
       title: 'Rename vault',
       body: 'Only on $thisDevice. Created as "$creator".',
       hint: creator,
@@ -86,6 +86,11 @@ Future<void> showRenameVaultSheet(BuildContext context, WidgetRef ref) async {
     ),
   );
 }
+
+Future<void> _showRename(BuildContext context, _RenameSheet sheet) =>
+    isDesktopPlatform
+    ? showDeskDialog<void>(context, builder: (_) => sheet)
+    : showAppMobileSheet<void>(context: context, builder: (_) => sheet);
 
 class _RenameSheet extends StatefulWidget {
   const _RenameSheet({

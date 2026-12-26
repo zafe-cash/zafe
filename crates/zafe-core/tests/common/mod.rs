@@ -12,7 +12,7 @@ pub mod chain;
 pub mod relay_vault;
 
 pub fn regtest_terms() -> Terms {
-    Terms::new(&ZafeNetwork::from_name("regtest").unwrap(), 2)
+    Terms::new(&ZafeNetwork::from_name("regtest").unwrap())
 }
 
 pub fn descriptor(
@@ -23,10 +23,9 @@ pub fn descriptor(
 ) -> VaultDescriptor {
     let members = ids
         .iter()
-        .enumerate()
-        .map(|(i, id)| MemberInfo {
+        .map(|id| MemberInfo {
             identity: *id.public(),
-            name: format!("m{i}"),
+            name: zafe_core::vault::unnamed(&id.public().sig_pk),
             keys: KeyRecord::of(id, NetworkType::Regtest, 0).unwrap(),
             pq_key: PqKeys::derive(id.seeds()).public().to_bytes(),
         })

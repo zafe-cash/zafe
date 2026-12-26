@@ -282,7 +282,6 @@ impl Seat {
                 &mut server,
                 network,
                 &vaults.iter().collect::<Vec<_>>(),
-                descriptor.birthday_height,
                 &self.files,
                 now,
             )
