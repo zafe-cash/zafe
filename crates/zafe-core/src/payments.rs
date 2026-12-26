@@ -2731,14 +2731,17 @@ impl<S: ChainServer> Desk<'_, S> {
         };
         self.append(&event, StillFine::New(&event), rng).await?;
         let mine = self.me.public().sig_pk;
-        let stop = self
+        let is_shown_as_meant = self
+            .find(&id)
+            .is_ok_and(|shown| self.says_it_stops(shown, &replaces, &[]));
+        let my_stop = self
             .state
             .records_of(&id)
             .filter(|known| known.author == mine && known.purpose == Purpose::ToOurselves)
-            .filter(|known| known.replaces == replaces)
+            .filter(|known| known.replaces == replaces && !is_shown_as_meant)
             .max_by_key(|known| known.index)
             .map(|known| known.record);
-        let approved = match stop {
+        let approved = match my_stop {
             Some(record) => self.back(&record, &replaces, rng).await,
             None => self.approve(&id, rng).await,
         };
