@@ -196,13 +196,16 @@ Future<void> confirmRemoveVault(
 String deletingCosts({required int threshold, required int signers}) {
   final others = signers - 1;
   final rest = threshold > others
-      ? 'Without your key no payment can go out, and money paid in is lost for good.'
+      ? 'Without your key, money paid in is lost for good.'
       : threshold == others
       ? 'Without your key, payments need every one of the others.'
       : 'Without your key, payments need $threshold of the other $others signers.';
-  return 'The others may already have this vault, with you as a signer. $rest\n\n'
-      'Ask them first. Nothing brings this key back.';
+  return '$rest\n\n$_askFirst';
 }
+
+const _askFirst =
+    'The others may already have this vault, with you as a signer. Ask them '
+    'first. Nothing brings this key back.';
 
 Future<void> deleteSignedSetup(
   BuildContext context,
@@ -216,8 +219,7 @@ Future<void> deleteSignedSetup(
     context,
     title: 'Delete your key to "$name"?',
     body: terms == null
-        ? 'The others may already have this vault, with you as a signer. '
-              'Ask them first. Nothing brings this key back.'
+        ? _askFirst
         : deletingCosts(threshold: terms.threshold, signers: terms.members),
     confirmLabel: 'Delete my key',
     cancelLabel: 'Keep it',

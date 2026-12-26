@@ -440,14 +440,16 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
   }
 
   _Attempt? _unsure;
+  Object? _whyUnsure;
 
-  Future<String?> _landed(_Attempt attempt) async {
+  Future<({String? id, bool isKnown})> _landed(_Attempt attempt) async {
+    const unknown = (id: null, isKnown: false);
     try {
       await refreshFresh().timeout(_readAgain);
     } on TimeoutException {
-      return null;
+      return unknown;
     }
-    if (state.error != null || _vault.vaultKey != attempt.vault) return null;
+    if (state.error != null || _vault.vaultKey != attempt.vault) return unknown;
     for (final p in state.items) {
       if (p.isMine &&
           _isLive(p.stage) &&
@@ -455,10 +457,10 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
           attempt.isSameAs([
             for (final to in p.payments) (to.address, to.amountZat, to.memo),
           ])) {
-        return p.id;
+        return (id: p.id, isKnown: true);
       }
     }
-    return null;
+    return (id: null, isKnown: true);
   }
 
   static const _readAgain = Duration(seconds: 30);
@@ -487,7 +489,9 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         before.vault == attempt.vault &&
         before.isSameAs(attempt.payments);
     if (isRetry) {
-      if (await _landed(before) case final id?) {
+      final landed = await _landed(before);
+      if (!landed.isKnown) throw state.error ?? _whyUnsure!;
+      if (landed.id case final id?) {
         _unsure = null;
         return id;
       }
@@ -501,10 +505,11 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         rethrow;
       }
       final unsure = _unsure = isRetry ? before : attempt;
-      final id = await _landed(unsure);
-      if (id == null) rethrow;
+      _whyUnsure = e;
+      final landed = await _landed(unsure);
+      if (landed.id == null) rethrow;
       _unsure = null;
-      return id;
+      return landed.id!;
     }
   }
 

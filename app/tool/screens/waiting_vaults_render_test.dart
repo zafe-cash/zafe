@@ -179,6 +179,15 @@ Future<void> _go(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+Future<void> _delete(WidgetTester tester) async {
+  await tester.tap(find.bySemanticsLabel('More').first);
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump(const Duration(seconds: 1));
+  await tester.tap(find.textContaining('Remove from this'));
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump(const Duration(seconds: 1));
+}
+
 void main() {
   setUp(emptyPreferences);
 
@@ -215,14 +224,7 @@ void main() {
       '9-delete': (
         () => _waiting(progress: _full, wait: _signed),
         const ManageVaultsScreen(),
-        (tester) async {
-          await tester.tap(find.bySemanticsLabel('More').first);
-          await tester.pump(const Duration(seconds: 1));
-          await tester.pump(const Duration(seconds: 1));
-          await tester.tap(find.text('Remove from this phone'));
-          await tester.pump(const Duration(seconds: 1));
-          await tester.pump(const Duration(seconds: 1));
-        },
+        _delete,
       ),
     });
   });
@@ -253,6 +255,12 @@ void main() {
         '9-manage-from-setup',
         () => _waiting(progress: _full, wait: _signed),
         path: '/vaults',
+      ),
+      DeskShot(
+        '10-delete',
+        () => _waiting(progress: _full, wait: _signed),
+        path: '/vaults',
+        act: _delete,
       ),
     ]);
   });

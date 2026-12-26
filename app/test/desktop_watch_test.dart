@@ -171,6 +171,8 @@ void main() {
     WidgetTester tester, {
     bool isLinked = false,
   }) async {
+    VaultSummaries.forgetQueue();
+    ToldStore.forgetTurns();
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;

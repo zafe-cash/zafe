@@ -84,7 +84,9 @@ void main() {
       overrides: [
         vaultProvider.overrideWith(() => FakeVault(FakeVaultState())),
         endpointsProvider.overrideWith(FakeEndpoints.new),
-        nowProvider.overrideWithValue(() => now),
+        nowProvider.overrideWithValue(
+          () => now.add(const Duration(milliseconds: 900)),
+        ),
       ],
     );
     addTearDown(c.dispose);
@@ -106,6 +108,13 @@ void main() {
       ..onPropose = () => api.log = [mine('landed')];
     final propose = proposer();
     await expectLater(propose(), throwsA(_offline));
+    api.fails = null;
+    await expectLater(
+      propose(),
+      throwsA(_offline),
+      reason: 'nothing is proposed again while the log can\'t be read',
+    );
+    expect(api.proposals, 1);
     api
       ..canRead = true
       ..fails = null;

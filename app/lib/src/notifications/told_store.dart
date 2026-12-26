@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import 'notices.dart';
 
 class ToldStore {
@@ -16,6 +18,9 @@ class ToldStore {
   static const _retryEvery = Duration(milliseconds: 50);
 
   static final _turns = <String, Future<void>>{};
+
+  @visibleForTesting
+  static void forgetTurns() => _turns.clear();
 
   Future<Told?> read() async {
     try {

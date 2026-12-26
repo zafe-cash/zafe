@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/vault_summaries.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/notifications/vault_watch.dart';
@@ -15,6 +16,7 @@ import 'package:zafe/src/notifications/notice_route.dart';
 import 'package:zafe/src/notifications/notices.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' show MoneyOut;
 
 import 'support/old_phone.dart';
@@ -119,6 +121,25 @@ void main() {
     addTearDown(() => phone.api.joinWords = null);
     await check();
     expect(await VaultSummaries.anyWaiting(['joining']), isTrue);
+  });
+
+  test('a restart leaves an unfinished join and opens the vault', () async {
+    await phone.updatedFrom0131(
+      vaults: [],
+      alsoNew: true,
+      prefs: {kActiveVaultKey: 'joining'},
+    );
+    await ZafeSecureStore.instance.add(
+      id: 'joining',
+      identity: Uint8List(32),
+      invite: 'zafe-join-v2:00',
+    );
+    final app = await phone.launch();
+    addTearDown(app.dispose);
+    expect(app.read(vaultProvider).activeId, newVaultId);
+    expect(app.read(vaultProvider).vaults, hasLength(2));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(kActiveVaultKey), newVaultId);
   });
 
   test('the system log never names a vault', () async {

@@ -16,7 +16,11 @@ import 'package:zafe/src/core/storage/vault_summaries.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/app_confirm.dart';
 import 'package:zafe/src/features/onboarding/setup_of_open_vault.dart';
+import 'package:zafe/src/core/security/desktop_secrets.dart'
+    show isDesktopPlatform;
+import 'package:zafe/src/features/backup/restore_screen.dart';
 import 'package:zafe/src/features/vaults/manage_vaults_screen.dart';
+import 'package:zafe/src/rust/api/backup.dart' show ImportedVault;
 import 'package:zafe/src/features/vaults/vault_actions.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
 import 'package:zafe/src/providers/device_lock_provider.dart';
@@ -27,6 +31,7 @@ import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import '../tool/screens/ui3_kit.dart' show loadFonts;
+import 'support/desktop.dart' show offLinux, onLinux;
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
@@ -35,6 +40,21 @@ class _Api extends FakeApi {
   final confirmed = <(String, String)>[];
   Completer<rust.KeysProgress>? keys;
   final mayExist = <String>{};
+
+  @override
+  Future<ImportedVault> crateApiBackupImportVaultBackup({
+    required List<int> data,
+    required String passphrase,
+    required List<String> present,
+  }) async => ImportedVault(
+    vaultId: 'b',
+    name: 'Vault b',
+    identitySeeds: Uint8List.fromList(List.filled(32, 9)),
+    material: Uint8List.fromList([7]),
+    invite: 'b',
+    names: const [],
+    alreadyHere: false,
+  );
   final cancelled = <String>[];
   final kept = <String, String>{};
 
@@ -126,6 +146,20 @@ rust.SetupProgress progress(String words) => rust.SetupProgress(
   waitingFor: const [],
 );
 
+class _Unlock implements DeviceAuthenticator {
+  static var passes = true;
+  static var asked = 0;
+
+  @override
+  Future<bool> hasScreenLock() async => true;
+
+  @override
+  Future<bool> authenticate(String reason) async {
+    asked++;
+    return passes;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final api = _Api();
@@ -142,6 +176,8 @@ void main() {
     SharedPreferences.setMockInitialValues({kNotificationsPrimedKey: true});
     FlutterSecureStorage.setMockInitialValues({});
     VaultSummaries.forgetQueue();
+    _Unlock.passes = true;
+    _Unlock.asked = 0;
     api.steps.clear();
     api.confirmed.clear();
     api.keys = null;
@@ -157,7 +193,7 @@ void main() {
     await store.add(id: 'b', identity: Uint8List(32), invite: 'b');
     final c = ProviderContainer(
       overrides: [
-        deviceAuthProvider.overrideWithValue(DeviceAuth(FakeAuthenticator([]))),
+        deviceAuthProvider.overrideWithValue(DeviceAuth(_Unlock())),
         vaultBootstrapProvider.overrideWithValue(
           VaultBootstrap(activeId: 'a', vaults: await store.readAll()),
         ),
@@ -184,6 +220,7 @@ void main() {
     final router = GoRouter(
       initialLocation: '/setup',
       routes: [
+        GoRoute(path: '/restore', builder: (_, _) => const RestoreScreen()),
         GoRoute(path: '/vaults', builder: (_, _) => const ManageVaultsScreen()),
         GoRoute(path: '/setup', builder: (_, _) => const SetupOfOpenVault()),
         for (final p in ['/welcome', '/home', '/backup-prompt'])
@@ -195,7 +232,9 @@ void main() {
     );
     addTearDown(router.dispose);
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.physicalSize = isDesktopPlatform
+        ? const Size(1280, 800)
+        : const Size(420, 1600);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -287,8 +326,19 @@ void main() {
     await calm(tester);
     await tester.tap(find.text('Remove from this phone'));
     await calm(tester);
+    _Unlock.passes = false;
     await tester.tap(find.text('Delete my key'));
     await calm(tester, 80);
+    expect(_Unlock.asked, 1);
+    expect(await hasKey(tester, 'a'), isTrue, reason: 'not unlocked');
+    _Unlock.passes = true;
+    await tester.tap(find.bySemanticsLabel('More').first);
+    await calm(tester);
+    await tester.tap(find.text('Remove from this phone'));
+    await calm(tester);
+    await tester.tap(find.text('Delete my key'));
+    await calm(tester, 80);
+    expect(_Unlock.asked, 2);
     expect(await hasKey(tester, 'a'), isFalse);
     expect(c.read(vaultProvider).vaults.map((v) => v.id), ['b']);
     expect(api.cancelled, isEmpty);
@@ -311,6 +361,32 @@ void main() {
     expect(stored!.material, [7]);
     expect(find.text('at /backup-prompt'), findsOneWidget);
     await finish(tester);
+  });
+
+  testWidgets('a computer says what deleting costs, asks, then deletes', (
+    tester,
+  ) async {
+    onLinux();
+    try {
+      api.mayExist.add('a');
+      api.keys = Completer()..complete(waiting());
+      final c = (await tester.runAsync(two))!;
+      final router = await show(tester, c);
+      router.go('/vaults');
+      await calm(tester);
+      await tester.tap(find.bySemanticsLabel('More').first);
+      await calm(tester);
+      await tester.tap(find.text('Remove from this computer'));
+      await calm(tester);
+      expect(find.textContaining('lost for good'), findsOneWidget);
+      await tester.tap(find.text('Delete my key'));
+      await calm(tester, 80);
+      expect(_Unlock.asked, 1);
+      expect(await hasKey(tester, 'a'), isFalse);
+      await finish(tester);
+    } finally {
+      offLinux();
+    }
   });
 
   testWidgets('leaving gives up nothing and the setup goes on', (tester) async {
@@ -345,6 +421,47 @@ void main() {
     expect(v.waits['a']!.asks, isTrue);
     expect((await VaultSummaries.read('a')).actionable, 1);
     expect(api.confirmed, isEmpty);
+  });
+
+  testWidgets('restoring over an unfinished setup offers to open it', (
+    tester,
+  ) async {
+    api.mayExist.add('b');
+    final c = (await tester.runAsync(two))!;
+    final router = await show(tester, c);
+    router.go('/restore');
+    await calm(tester);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => call.method == 'Clipboard.getData'
+          ? {'text': 'zafe-backup-v1:WkFGRUJBSwQAAAAAAAAAAAAAAAAA'}
+          : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.tap(find.text('Paste'));
+    await calm(tester);
+    await tester.enterText(find.byType(EditableText).last, 'words');
+    await calm(tester);
+    await tester.tap(find.text('Restore vault').last);
+    await calm(tester, 40);
+    expect(
+      find.text('This phone has an unfinished setup of this vault'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Open it'));
+    await calm(tester, 40);
+    expect(c.read(vaultProvider).activeId, 'b');
+    final kept = await tester.runAsync(
+      () => ZafeSecureStore.instance.read('b'),
+    );
+    expect(kept!.identity, Uint8List(32));
+    expect(kept.material, isNull);
+    await finish(tester);
   });
 
   testWidgets('what deleting costs is read without scrolling', (tester) async {
