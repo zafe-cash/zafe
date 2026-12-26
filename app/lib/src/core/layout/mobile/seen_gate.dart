@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 class SeenGate extends StatefulWidget {
@@ -125,9 +125,9 @@ class SeenGateState extends State<SeenGate>
     _measure();
     for (final item in unseen) {
       if (item.mounted && item.topInView) {
-        item.context.findRenderObject()?.sendSemanticsEvent(
-          const FocusSemanticEvent(),
-        );
+        if (item.context.findRenderObject() case final shown?) {
+          _firstWords(shown).sendSemanticsEvent(const FocusSemanticEvent());
+        }
         break;
       }
     }
@@ -152,6 +152,21 @@ class SeenGateState extends State<SeenGate>
           ),
         ),
       );
+}
+
+RenderObject _firstWords(RenderObject shown) {
+  RenderObject? words;
+  void look(RenderObject at) {
+    if (words != null) return;
+    if (at is RenderParagraph) {
+      words = at;
+    } else {
+      at.visitChildrenForSemantics(look);
+    }
+  }
+
+  look(shown);
+  return words ?? shown;
 }
 
 class _SeenScope extends InheritedWidget {

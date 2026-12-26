@@ -592,10 +592,7 @@ void main() {
     await settleTaps(tester);
     expect(calls, isEmpty);
     expect(focused, [tester.getSemantics(_address(payee)).id]);
-    expect(
-      tester.getSemantics(_alert(kMayHide)).label,
-      contains('may be hiding'),
-    );
+    expect(find.bySemanticsLabel(RegExp('may be hiding')), findsOneWidget);
     tester.semantics.tap(find.semantics.byLabel('Approve anyway'));
     await settleTaps(tester);
     expect(calls.first, 'unlock');
