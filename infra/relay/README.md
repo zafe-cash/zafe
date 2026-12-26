@@ -57,7 +57,7 @@ Runtime contract (both paths):
   longer than that: Caddy's `reverse_proxy` has no response timeout by default (keep it
   that way, or set it above 40 s), and Fly's proxy idles out after 60 s. Each open app
   counts as one concurrent request on Fly, so `fly.toml` sets the concurrency limits to
-  1000/1500. The relay caps waits at 2 per signing key and 4096 in total (over them:
+  1000/1500. The relay caps waits at 2 per signing key, 64 per address (256 per IPv6 /48) and 4096 in total (over them:
   `429`); an older relay without the endpoint just makes apps fall back to polling.
 - Storage quotas per vault (on by default): each sender may leave each member 256
   undelivered envelopes and 2 MiB, a vault keeps at most 64 MiB of undelivered envelopes
@@ -79,6 +79,17 @@ Runtime contract (both paths):
   relay needs it: size it to the disk, counting backups. The hosted relays use 1536 each,
   the default of `vps/compose.yml`; there it is changed in `.env`, not in `secrets.env`. Without a create token anyone can still fill a
   public relay with enough mailboxes made a month ahead; watch the database size.
+- New vaults have less room, since anyone can make them (off when the server needs a create token: then
+  whoever made a vault was let in). For each month of its age a vault may write a 96th of the database, at most
+  16 MiB, to its history, and keep as much in undelivered messages; a history that was moved in doesn't count.
+  A test measures it: setup of a 2-of-3 vault 41 KB, a payment 25 to 50 KB, a signer change 320 KB. One address may write a 48th of
+  the database (at most 32 MiB) a day to vaults younger than 30 days, and one IPv6 /48 four times that; past it
+  `429` with the time to wait. So one address needs about 43 days to fill a new server. Someone with 43 addresses can
+  still do it in a day: **set a create token on a server that only friends use**. Tune with
+  `ZAFE_RELAY_NEW_VAULT_MB` and `ZAFE_RELAY_NEW_VAULT_MB_PER_DAY` (`0` = off). Restoring a long history through one
+  address takes days at that pace.
+- From 70% of the database on, the server logs a warning each time it grows by a percent
+  (`the database is 71% full`): point an alert at it.
 - Reads stop at 16 MiB of entries or envelopes per page (at least one item), so no member
   can make a page too big for an app to read (64 MiB); pushes go out at most once per
   30 s per device token, with one trailing push when any were held back. Compose caps each
@@ -93,8 +104,12 @@ Runtime contract (both paths):
   a vault need that token (header `zafe-create-token`; otherwise `401` with
   `www-authenticate: zafe-create-token`). Wrong tokens count against the per-IP creation
   limit. Everything else (joining, signing, reading) needs no token. Rotate it if a member
-  leaks it; it is never logged.
-- Upgrades migrate the database at startup (schema 4 today): from schema 1 the quota
+  leaks it; it is never logged. Put it in `secrets.env` (`server.env` for the separate new server): Compose hands that
+  whole file to the server. Don't also list it under `environment` in the Compose file: that wins, and an
+  empty default there turns the token off.
+- An unfinished restore belongs to the member who started it until an hour passes without progress. Then
+  another member's restore replaces it.
+- Upgrades migrate the database at startup (schema 12 today): from schema 1 the quota
   counters are filled in (one scan); from schema 3 every existing vault counts as used,
   and seen on the day of the upgrade. Keep a backup before upgrading.
 - SIGTERM shuts down gracefully.

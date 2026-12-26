@@ -56,6 +56,16 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 8, the log (2026-12-25): records in the log are never replaced and a transaction ID names none of
       them; the chain's history is read in ranges and the old copy serves meanwhile.
       [log-records.md](log-records.md); tests in `tests/log_records/`.
+- [x] Review round 10, server (2026-12-26): a new vault's room and an address's daily share (one address needs about 43 days to
+      fill an open server, 43 addresses need a day: a create token is the real answer), waits per address, a restore left for an hour can be taken over,
+      a warning from 70% of the database.
+- [ ] Known and left (review 10): "Get history again" stops when one member's note disagrees, true or not. Leaving
+      out one odd note would also hide a fork that only one honest member saw, so a person decides (Follow the
+      server instead). A server clock a year ahead deletes idle-looking vaults: phones put them back, and the
+      nightly backup has them. A Zcash server that names a height too far ahead can hide what comes in
+      until the daily full check. A backup from before a server move, restored after the notices are gone
+      (30 days), opens the old server's history: nobody else is there, so nothing gets approved; ask a member
+      for the move link.
 - [ ] Screens for rounds 8 and 9: "Read up to block X" on Home, the payment page and the change page
       (`ChainClockInfo.read_to_height` below `server_height`), a full check that doesn't finish
       (`ChainClockInfo.unchecked`), and a change that is refused or a new phone that is still reading

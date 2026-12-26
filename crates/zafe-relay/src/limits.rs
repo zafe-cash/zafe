@@ -27,13 +27,24 @@ impl DailyRate {
     pub const fn new(per_day: u32, burst: u32) -> Self {
         Self { per_day, burst }
     }
+
+    pub const fn whole(per_day: u32) -> Self {
+        Self::new(per_day, per_day)
+    }
+
+    pub(crate) const fn times(self, n: u32) -> Self {
+        Self::new(self.per_day.saturating_mul(n), self.burst.saturating_mul(n))
+    }
 }
+
+pub const MIB: u32 = 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub per_key: Option<Rate>,
     pub per_ip: Option<Rate>,
     pub creates_per_ip: Option<DailyRate>,
+    pub young_bytes_per_ip: Option<DailyRate>,
     pub client_ip_header: Option<String>,
 }
 
@@ -43,6 +54,7 @@ impl Limits {
             per_key: None,
             per_ip: None,
             creates_per_ip: None,
+            young_bytes_per_ip: None,
             client_ip_header: None,
         }
     }
@@ -52,6 +64,7 @@ impl Limits {
             per_key: Some(Rate::new(300, 150)),
             per_ip: Some(Rate::new(1200, 600)),
             creates_per_ip: Some(DailyRate::new(20, 10)),
+            young_bytes_per_ip: Some(DailyRate::whole(32 * MIB)),
             client_ip_header: None,
         }
     }
@@ -81,16 +94,21 @@ impl<K: Eq + Hash> Buckets<K> {
     }
 
     pub(crate) fn take(&self, key: K, now: u64) -> Result<(), u64> {
+        self.take_many(key, 1, now)
+    }
+
+    pub(crate) fn take_many(&self, key: K, amount: u64, now: u64) -> Result<(), u64> {
+        let amount = amount as f64;
         let (per_sec, burst) = (self.per_sec, self.burst);
         let mut state = self.state.lock().expect("lock");
         let (tokens, last) = state.entry(key).or_insert((burst, now));
         *tokens = (*tokens + now.saturating_sub(*last) as f64 * per_sec).min(burst);
         *last = now;
-        if *tokens >= 1.0 {
-            *tokens -= 1.0;
+        if *tokens >= amount {
+            *tokens -= amount;
             Ok(())
         } else if per_sec > 0.0 {
-            Err(((1.0 - *tokens) / per_sec).ceil().max(1.0) as u64)
+            Err(((amount - *tokens) / per_sec).ceil().max(1.0) as u64)
         } else {
             Err(60)
         }
@@ -113,6 +131,15 @@ impl<K: Eq + Hash> Buckets<K> {
 }
 
 const IPV6_NETWORK: u128 = !0 << 64;
+const IPV6_SITE: u128 = !0 << 80;
+pub(crate) const CLIENTS_PER_SITE: u32 = 4;
+
+pub(crate) fn site_of(ip: IpAddr) -> Option<IpAddr> {
+    match ip {
+        IpAddr::V6(ip) => Some(Ipv6Addr::from_bits(ip.to_bits() & IPV6_SITE).into()),
+        IpAddr::V4(_) => None,
+    }
+}
 
 fn one_client(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
@@ -186,6 +213,10 @@ mod tests {
         let from = |ip: &str| client_ip(&axum::http::HeaderMap::new(), None, ip.parse().ok());
         assert_eq!(from("2001:db8:1:2::1"), from("2001:db8:1:2:ffff::9"));
         assert_ne!(from("2001:db8:1:2::1"), from("2001:db8:1:3::1"));
+        let site = |ip: &str| site_of(ip.parse().unwrap());
+        assert_eq!(site("2001:db8:1:2::"), site("2001:db8:1:ffff::"));
+        assert_ne!(site("2001:db8:1::"), site("2001:db8:2::"));
+        assert_eq!(site("203.0.113.9"), None);
         assert_eq!(from("::ffff:203.0.113.9"), from("203.0.113.9"));
         assert_ne!(from("203.0.113.9"), from("203.0.113.10"));
     }

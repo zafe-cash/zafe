@@ -329,7 +329,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   chain; also the format of `chain-check.bin`), records in the log under `VAULT_EVENT` 17 (`Approval`, `Cancel`
   and `TakeBack` name a record, `moves_id` hashes records; 2026-12-26: `ChangeDecline` and `PolicyDecline`
   appended in place, unreleased), `CHAIN_CLOCK` 1
-  (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate).
+  (the line), `RELAY_DB` 11 (`notes`, new table, in `delete_mailbox`; 7-10 migrate), 12
+  (`mailboxes.restored_bytes`; 7-11 migrate).
   Linked computers (2026-12-25): `before` in `ViewMaterial` (it was `VIEW_MATERIAL` 3 on its own
   branch; 4 has it and the new descriptor), new `LINK_READER` 1, and `NextVault` appended to
   `LINK_MESSAGE` 1 (phone to computer only; no desktop build has shipped).
@@ -418,7 +419,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   unknown or lost mailbox is `NotLinkedHere` (keep everything); `Moved` is `LinkedVaultMoved`.
 - **Envelope seqs** (`node::SeqCounter`): microsecond clock but never below the last seq this
   process issued (clocks step back). Keygen, safety-word and signing-reply sends go through
-  `node::send_fresh` (re-seal with a fresh seq on 409).
+  `node::send_fresh` (re-seal with a fresh seq on 409, then up to 330 s ahead: a clock that was fast and got
+  corrected). The relay refuses a seq over 10 minutes ahead of its clock, so a wrong clock can't lock its
+  phone out for longer.
 - **Rollback and loss** (spec §6.3, `log_cache`): each device keeps the verified log
   (`<dir>/<vault id>.log`, keyed by vault id, never the label; grows only). `load_log`
   rebuilds from it and refuses a relay missing our last entry (`RelayRolledBack`), with
@@ -482,7 +485,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   Stored items are at most `MAX_ENTRY_BYTES` (< `MAX_BODY_BYTES`, so a reseed fits one).
   `db_bytes` (`ZAFE_RELAY_MAX_DB_MB`) is `max_page_count`; from `NEARLY_FULL_PERCENT`
   creations stop and mailboxes younger than `YOUNG_MAILBOX_DAYS` can't write; creations
-  check room **before** the creation charge.
+  check room **before** the creation charge. Without a create token a mailbox earns `Quotas::young_bytes` a month
+  (`Relay::allowance`; `restored_bytes` come on top) and an address, or a /48, has a daily budget for young ones
+  (`charge_write`, after the quota checks, before the row): a new write path calls both.
+  Never put `ZAFE_RELAY_CREATE_TOKEN` under `environment` in Compose: an empty default there beats `secrets.env`.
   IP limits need `into_make_service_with_connect_info`; IPv6 counts by /64 (one client owns 2^64 addresses).
   Clients read an inbox only through `RelayClient::inbox_pages` (40 pages at most, cursor must advance), and
   `exchange` refuses plain http except to this machine, whatever an invite, link or log entry names.
@@ -494,7 +500,7 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   token-deduped queue, at most `fcm::MAX_IN_FLIGHT`. New write paths push through
   `relay.push(..)`, never `notifier.notify` directly.
 - **Long polls** (`POST /v1/wait`): bump the per-mailbox watch **after commit and after dropping
-  the DB mutex**; waiters subscribe before reading and never hold the mutex. Unknown mailbox is
+  the DB mutex**; waiters subscribe before reading and never hold the mutex. Caps per key, per address (a /48 four times that) and in all. Unknown mailbox is
   403 here so 404 means "old relay". New write paths that should wake apps call
   `relay.waiters.signal(&mailbox)`.
 - **Inbox ack** (`POST /v1/inbox/ack`): delete by cursor, never by range; clients always read from cursor 0.

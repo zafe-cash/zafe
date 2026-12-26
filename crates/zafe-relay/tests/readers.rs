@@ -891,6 +891,7 @@ async fn a_readers_sends_count_against_its_members_share() {
         log_bytes: None,
         mailboxes_per_key: None,
         db_bytes: None,
+        young_bytes: None,
     };
     let mut w = world_with(quotas, Expiry::none(), 12).await;
     let owner = w.ids[0].clone_for_test();
