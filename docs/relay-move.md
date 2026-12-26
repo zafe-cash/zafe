@@ -136,10 +136,11 @@ for the vault's relay. While a move runs it becomes the move's waiting room.
   sends a sealed **arrival** (§4.4) to every member there, and leaves a sealed **move notice**
   for every member on the old relay if it answers.
 - **Members learn of the move in the app**, as a Needs you card (§4.3), whenever the old relay
-  delivers the notice. **Nudge** shares the link with one member: "I'm moving our Zafe vault
-  Grants to relay.dao.org. Open this to move too: https://zafe.cash/move#…". The fragment holds
+  delivers the notice. **Nudge** shares the link with one member: "Our Zafe vault
+  Grants is moving to relay.dao.org. Open this to move too: https://zafe.cash/move-server#…". The fragment holds
   the vault id, relay URL, label and move id, never the create token; the site never sees it.
-  The link is the way in when the old relay is dead. (The design first opened the share sheet
+  The link is the way in when the old relay is dead: the waiting room says so, shows it as a QR code, and
+  Settings › Server › I have a move link takes it pasted or scanned (2026-12-26). (The design first opened the share sheet
   for everyone at Move; the 2026-10-27 rework replaced it with the card and per-member Nudge.)
 - While the move runs, Home shows "Moving Grants to relay.dao.org · 1 of 4 moved", which opens
   the waiting room. A member who followed sees the same room, without Cancel.
@@ -259,7 +260,7 @@ included, could do it to every listed relay.
 ## 5. During an outage
 
 Home's status line turns orange: `Can't reach server`. It opens the Status screen
-(`sync_status_screen.dart`): "Payments can't be approved until the server is back. Your funds
+(`sync_status_screen.dart`): "Payments can't be approved until the server is back or the vault moves to another. Your funds
 are safe.", with "Down since 09:14" and **Move to another server**. No notification.
 
 After 6 hours down (`kSuggestMoveAfter`) the Status screen suggests the first listed relay
@@ -397,7 +398,7 @@ Code: `crates/zafe-core/src/moves.rs` (formats, `MoveState`) and `node/relay_mov
   traffic rather than "the size of a vote" exactly (votes are log entries, not envelopes).
   `VaultEvent::VaultMoved { target, arrivals, at }` (`VAULT_EVENT` 10); `MoveTarget` is
   what every arrival signs (vault id, move id, normalized relay URL, label, base index +
-  hash, expiry = start + 14 days). The link is `https://zafe.cash/move#<hex>` (`MOVE_LINK`
+  hash, expiry = start + 14 days). The link is `https://zafe.cash/move-server#<hex>` (`MOVE_LINK`
   1: vault id, relay URL, label, move id; never the token).
 - **Replay** (`VaultState::check_move`): m distinct **current** members, every arrival
   valid (one bad or duplicate arrival voids the entry), the base entry's hash is the one at
@@ -686,9 +687,6 @@ Matches `docs/tracker.md` "Now: branch `relay-client`".
   new relay (the "existing fork flow" of §4.5).
 - **The waiting room updates only on the next vault refresh** (up to a minute in the emulator
   run): refresh it when an arrival lands.
-- **Site page `zafe.cash/move`** (opens the app with the fragment; explains a move to someone
-  without Zafe), plus verified App Links and iOS Universal Links for `/move`. Today the link
-  opens the app through an unverified intent filter.
 - **Standby relay** at a second provider, restored from the Litestream replica, with a DNS
   switch and a restore drill (§5).
 - **A second listed relay** (standby or community): with one per network, the Status screen's

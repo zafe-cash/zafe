@@ -48,12 +48,12 @@ import { problems } from '../../docs/troubleshooting';
   <h2 id="server-unreachable">Can’t reach the server</h2>
   <p>
     Home says “Can’t reach server”, and <strong>Status</strong> shows <strong>Down since</strong>. Payments can’t be approved until the
-    vault’s server is back. A waiting payment can still be cancelled; the others see it once the server is back. Balances and receiving still work, and funds are safe.
+    vault’s server is back or the vault moves to another. A waiting payment can still be cancelled; the others see it once the server is back. Balances and receiving still work, and funds are safe.
   </p>
   <ol class="doc-steps">
     <li>Check your connection, then open <strong>Status</strong> and tap <strong>Try again</strong>.</li>
     <li>Ask another signer whether theirs works. If only yours fails, try another network, or Tor.</li>
-    <li>If the server stays down, any signer can tap <strong>Move to another server</strong>. After 6 hours down, Status may suggest one. <a href="/docs/move-servers">Moving servers</a>.</li>
+    <li>If the server stays down, one signer taps <strong>Move to another server</strong> and sends the others the link. After 6 hours down, Status may suggest a server. <a href="/docs/move-servers">Moving servers</a>.</li>
   </ol>
 
   <h2 id="status">What the Status screen says</h2>

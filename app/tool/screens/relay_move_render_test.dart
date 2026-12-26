@@ -86,6 +86,9 @@ Widget _server({
   ],
 );
 
+const _link =
+    'https://zafe.cash/move-server#0100ab1cd2ef9c41e27a3bd05d9c0f6e4d2b8a71c3f5e6d7980a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00112233445566778899aabbccddeeff0011223344556677';
+
 Widget _waiting({String? resume}) => ZafeScreen(
   title: 'Server',
   bottom: const ActionButton(
@@ -105,6 +108,8 @@ Widget _waiting({String? resume}) => ZafeScreen(
       ],
       needed: 3,
       total: 4,
+      link: _link,
+      isOldServerDown: resume != null,
       resume: resume,
     ),
   ],
@@ -153,7 +158,9 @@ List<(String, Widget)> relayMoveScreens() => [
         onPressed: _noop,
         child: const Text('Done'),
       ),
-      children: const [MovedBody(vaultName: 'Grants', host: _host)],
+      children: const [
+        MovedBody(vaultName: 'Grants', host: _host, link: _link),
+      ],
     ),
   ),
   (

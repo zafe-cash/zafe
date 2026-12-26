@@ -16,9 +16,10 @@ import '../../providers/tor_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/relay_move.dart' as rust;
-import '../../core/errors/sync_failure.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../home/home_screen.dart' show NoticeCard;
+import '../payments/payment_widgets.dart' show AlertCard;
+import 'move_link_screens.dart';
 import '../home/sync_status_screen.dart' show currentSyncFailure;
 
 String switchesWhenText(String vaultName, int needed, int members) =>
@@ -38,6 +39,15 @@ bool relaySeesIp(String url, {required bool tor}) =>
 
 const kRelayMoveTitle = 'Server';
 
+const kMayHaveStarted =
+    'If another signer already started a move, open their link instead of '
+    'starting one.';
+
+String followMovePath(String link) => Uri(
+  path: '/vault-server/follow',
+  queryParameters: {'link': link},
+).toString();
+
 class MoveHeading extends StatelessWidget {
   const MoveHeading(this.text, {super.key});
   final String text;
@@ -55,7 +65,13 @@ class MoveHeading extends StatelessWidget {
 }
 
 class MovedBody extends StatelessWidget {
-  const MovedBody({super.key, required this.vaultName, required this.host});
+  const MovedBody({
+    super.key,
+    required this.vaultName,
+    required this.host,
+    required this.link,
+  });
+  final String link;
   final String vaultName;
   final String host;
 
@@ -64,12 +80,7 @@ class MovedBody extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       MoveHeading('$vaultName moved to $host'),
-      Text(
-        'Signers who haven\'t moved yet see it in Zafe.',
-        style: AppTypography.bodyMedium.copyWith(
-          color: context.colors.text.secondary,
-        ),
-      ),
+      MoveLinkCard(vaultName: vaultName, host: host, link: link),
     ],
   );
 }
@@ -113,6 +124,9 @@ class FollowMoveScreen extends ConsumerWidget {
         (notice?.moved ?? false) ||
         (view.status?.movedElsewhere ?? false) &&
             view.status?.link == parsed.link;
+    final leaves = view.moving && view.status?.link != parsed.link
+        ? view.status
+        : null;
     final mover = notice == null
         ? null
         : memberLabel(notice.moverHex, me: vault.myKeyHex, names: names);
@@ -125,7 +139,9 @@ class FollowMoveScreen extends ConsumerWidget {
       )) {
         throw const ActionCancelled();
       }
-      await ref.read(relayMoveProvider.notifier).follow(parsed.link);
+      final moves = ref.read(relayMoveProvider.notifier);
+      if (leaves != null) await moves.cancel();
+      await moves.follow(parsed.link);
     }
 
     return ZafeScreen(
@@ -163,6 +179,11 @@ class FollowMoveScreen extends ConsumerWidget {
           arrived: notice?.arrived,
           members: notice?.members,
           moved: moved,
+          leaves: leaves == null
+              ? null
+              : leaves.mine
+              ? 'This cancels your move to ${leaves.host}.'
+              : 'You leave the move to ${leaves.host}.',
           noPush: relayHasNoPush(parsed.relayUrl),
           seesIp: relaySeesIp(parsed.relayUrl, tor: tor),
         ),
@@ -190,9 +211,12 @@ class FollowMoveBody extends StatelessWidget {
     this.arrived,
     this.members,
     this.moved = false,
+    this.leaves,
     this.noPush = false,
     this.seesIp = false,
   });
+
+  final String? leaves;
 
   final String vaultName;
   final String host;
@@ -221,6 +245,7 @@ class FollowMoveBody extends StatelessWidget {
         '$mover is moving it. $arrived of $members have moved.'
       else
         'From a link',
+      ?leaves,
       'Your funds don\'t move.',
     ];
     final facts = <String>[
@@ -288,6 +313,31 @@ class RelayMoveCard extends ConsumerWidget {
   }
 }
 
+class ServerAwayCard extends ConsumerWidget {
+  const ServerAwayCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final failure = currentSyncFailure(ref);
+    if (failure == null || !failure.isVaultServerAway) {
+      return const SizedBox.shrink();
+    }
+    final view = ref.watch(relayMoveProvider);
+    final status = view.moving ? view.status : null;
+    final missing = status == null ? 0 : status.needed - status.arrived.length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.s),
+      child: AlertCard(
+        failure.title,
+        body: missing > 0
+            ? paymentsResumeText(missing, status!.host)
+            : 'Nothing can be approved until it\'s back or the vault moves.',
+        onTap: () => context.push('/status'),
+      ),
+    );
+  }
+}
+
 class PaymentsResumeLine extends ConsumerWidget {
   const PaymentsResumeLine({super.key});
 
@@ -295,8 +345,7 @@ class PaymentsResumeLine extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(relayMoveProvider);
     final status = view.status;
-    final down =
-        currentSyncFailure(ref)?.kind == SyncFailureKind.relayUnreachable;
+    final down = currentSyncFailure(ref)?.isVaultServerAway ?? false;
     if (!down || status == null || !view.moving) return const SizedBox.shrink();
     final missing = status.needed - status.arrived.length;
     if (missing <= 0) return const SizedBox.shrink();

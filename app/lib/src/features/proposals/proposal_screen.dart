@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'objection_words.dart' show kApproveAnyway;
 import 'tell_sheet.dart';
+import '../relay_move/relay_move_screen.dart' show ServerAwayCard;
 import '../../providers/vault_names_provider.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
@@ -367,6 +368,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             const SizedBox(height: AppSpacing.s),
           ],
           ..._proposedBefore(),
+          const ServerAwayCard(),
           PaymentRequestBody(input: input, model: model),
         ],
       );

@@ -208,6 +208,9 @@ impl From<NodeError> for ZafeError {
                 }
             }
             NodeError::Relay(RelayClientError::Transport { failure, .. }) => net_kind(*failure),
+            NodeError::Relay(r @ RelayClientError::Status { .. }) if r.is_unreachable() => {
+                ZafeErrorKind::Network
+            }
             NodeError::Relay(RelayClientError::RelayTooOld { .. }) => ZafeErrorKind::RelayOutdated,
             NodeError::Relay(RelayClientError::CreateTokenRefused) => {
                 ZafeErrorKind::CreateTokenRefused

@@ -42,6 +42,7 @@ import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/payees.dart' as payees_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
+import 'package:zafe/src/rust/api/relay_move.dart';
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -534,6 +535,25 @@ Future<void> settleTaps(WidgetTester tester) async {
 }
 
 class FakeApi implements RustLibApi {
+  @override
+  MoveLinkInfo crateApiRelayMoveParseMoveLink({required String text}) {
+    final parts = text.trim().split('#').last.split(',');
+    if (parts.length != 2) throw const FormatException('not a move link');
+    return MoveLinkInfo(
+      vaultId: parts.last,
+      relayUrl: 'https://${parts.first}',
+      host: parts.first,
+      link: 'https://zafe.cash/move-server#${parts.first},${parts.last}',
+    );
+  }
+
+  @override
+  String crateApiRelayMoveMoveShareText({
+    required String vaultName,
+    required String host,
+    required String link,
+  }) => '$vaultName to $host: $link';
+
   static final checks = <String, payees_api.PayeeCheck>{};
   static List<String>? withoutVault = const [];
   static Completer<void>? holdWithoutVault;

@@ -12,9 +12,9 @@ extension _DeskStatus on _SyncStatusScreenState {
     final relay = deskVaultRelayUrl(ref) ?? endpoints.relayUrl;
     final moving = ref.watch(relayMoveProvider.select((m) => m.moving));
     final tor = ref.watch(torProvider);
-    final refreshedAt = ref.watch(
-      proposalsProvider.select((p) => p.refreshedAt),
-    );
+    final refreshedAt =
+        ref.watch(proposalsProvider.select((p) => p.refreshedAt)) ??
+        relayLastReached(vault.summary?.vaultId);
     final syncedAt =
         (vault.activeId == null ? null : vault.syncedAt[vault.activeId]) ??
         _savedSyncedAt;
@@ -37,8 +37,7 @@ extension _DeskStatus on _SyncStatusScreenState {
       firstSync: syncing && vault.firstSync,
     );
     final StatusWords(:trouble, :hidden, :second) = said;
-    final downSince =
-        failure?.kind == SyncFailureKind.relayUnreachable && vault.hasVault
+    final downSince = (failure?.isVaultServerAway ?? false) && vault.hasVault
         ? relayUnreachableSince(vault.summary!.vaultId)
         : null;
     final longOutage =
@@ -237,7 +236,8 @@ extension _DeskStatus on _SyncStatusScreenState {
                       const SizedBox(height: 4),
                       Text(
                         'Still down after ${kSuggestMoveAfter.inHours} hours. Your funds are '
-                        'safe, and payments go on once enough signers move.',
+                        'safe, and payments go on once enough signers move. '
+                        '$kMayHaveStarted',
                         style: DesktopType.body.copyWith(color: d.muted),
                       ),
                       const SizedBox(height: 12),
@@ -265,6 +265,8 @@ extension _DeskStatus on _SyncStatusScreenState {
               ),
             if (_repaired != null) DeskNote(_repaired!),
             if (!canSign && _otherHistory) const DeskNote(relinkForHistory),
+            if (!canSign && (failure?.isVaultServerAway ?? false))
+              const DeskNote(kLinkAgainAfterMove),
             const SizedBox(height: 18),
             Wrap(
               spacing: 10,
@@ -301,6 +303,12 @@ extension _DeskStatus on _SyncStatusScreenState {
                     kind: DeskButtonKind.secondary,
                     busy: _retrying,
                     onPressed: _retrying ? null : () => unawaited(_retry()),
+                  ),
+                if (!canSign && (failure?.isVaultServerAway ?? false))
+                  DeskButton(
+                    label: 'Link again',
+                    kind: DeskButtonKind.secondary,
+                    onPressed: () => context.push('/link'),
                   ),
                 if (canSign && (failure?.canRestoreRelay ?? false))
                   DeskActionButton(

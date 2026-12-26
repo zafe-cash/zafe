@@ -176,5 +176,8 @@ pub fn relay_move_notice(
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn move_share_text(vault_name: String, host: String, link: String) -> String {
-    format!("I'm moving our Zafe vault {vault_name} to {host}. Open this to move too: {link}")
+    format!(
+        "Our Zafe vault {vault_name} is moving to {host}. Open this to move too, or paste it in Zafe: \
+         Settings, Server, I have a move link.\n{link}"
+    )
 }

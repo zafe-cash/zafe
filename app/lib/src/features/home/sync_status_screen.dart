@@ -29,6 +29,7 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../../rust/api/vault.dart' as rust_vault;
+import '../relay_move/relay_move_screen.dart' show kMayHaveStarted;
 import '../settings/relay_picker.dart';
 import '../../rust/api/error.dart' show ReadProgress;
 import 'reading_line.dart';
@@ -62,6 +63,21 @@ SyncFailure? currentSyncFailure(WidgetRef ref) {
       ? null
       : const SyncFailure(kind: SyncFailureKind.serverBusy);
 }
+
+DateTime? relayLastReached(String? vaultId) {
+  if (vaultId == null) return null;
+  try {
+    return fromUnixSeconds(
+      rust_vault.vaultRelayStatus(vaultId: vaultId).lastReached,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+const kLinkAgainAfterMove =
+    'If the signers move the vault while this server is down, link this '
+    'computer again.';
 
 DateTime? relayUnreachableSince(String vaultId) {
   try {
@@ -356,17 +372,16 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     final moving = ref.watch(relayMoveProvider.select((m) => m.moving));
     final name =
         ref.watch(activeVaultNameProvider) ?? vault.summary?.name ?? '';
-    final refreshedAt = ref.watch(
-      proposalsProvider.select((p) => p.refreshedAt),
-    );
+    final refreshedAt =
+        ref.watch(proposalsProvider.select((p) => p.refreshedAt)) ??
+        relayLastReached(vault.summary?.vaultId);
     final syncedAt =
         (vault.activeId == null ? null : vault.syncedAt[vault.activeId]) ??
         _savedSyncedAt;
 
     final syncing = failure == null && (vault.syncing || _retrying);
     final firstSync = syncing && vault.firstSync;
-    final downSince =
-        failure?.kind == SyncFailureKind.relayUnreachable && vault.hasVault
+    final downSince = (failure?.isVaultServerAway ?? false) && vault.hasVault
         ? relayUnreachableSince(vault.summary!.vaultId)
         : null;
     final longOutage =
@@ -624,7 +639,8 @@ class MoveSuggestion extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Still down after ${kSuggestMoveAfter.inHours} hours. Your funds are '
-            'safe, and payments go on once enough signers move.',
+            'safe, and payments go on once enough signers move. '
+            '$kMayHaveStarted',
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.secondary,
             ),

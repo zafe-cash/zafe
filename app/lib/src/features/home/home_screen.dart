@@ -457,17 +457,19 @@ class HomeView extends ConsumerWidget {
                       if (failure != null &&
                           (offline || failure.needsAnotherZcashServer)) ...[
                         AlertCard(
-                          failure.needsAnotherZcashServer
-                              ? failure.title
-                              : kNoConnection,
+                          failure.isNamed ? failure.title : kNoConnection,
                           body: offline
                               ? offlineWords(ref, failure, syncedAt)
                               : failure.explanation,
                           below: failure.needsAnotherZcashServer
                               ? const PickZcashServer()
                               : null,
+                          onTap: failure.isVaultServerAway
+                              ? () => context.push('/status')
+                              : null,
                         ),
                         const SizedBox(height: AppSpacing.md),
+                        if (failure.isVaultServerAway) const RelayMoveCard(),
                       ],
                       if (!offline && hidden == null) const ServerTrustCards(),
                       if (!offline) const ReadingLine(),
@@ -547,7 +549,8 @@ class HomeView extends ConsumerWidget {
                               ),
                       ),
                       if (!offline) const QuietSignersStrip(),
-                      const RelayMoveCard(),
+                      if (!(failure?.isVaultServerAway ?? false))
+                        const RelayMoveCard(),
                       const AppNoticeCards(gap: AppSpacing.md),
                       if (needsBackup && funded) ...[
                         NoticeCard(
@@ -938,8 +941,7 @@ String offlineWords(WidgetRef ref, SyncFailure? failure, DateTime? syncedAt) {
   return offlineBody(
     syncedAt,
     waitsForZcashServer: failure?.needsAnotherZcashServer ?? false,
-    canCancel:
-        vault.canSign && failure?.kind == SyncFailureKind.relayUnreachable,
+    canCancel: vault.canSign && (failure?.isVaultServerAway ?? false),
     stillGoesOut: stillGoesOut(
       ref.watch(proposalsProvider).items,
       clock: ref.watch(chainClockProvider),

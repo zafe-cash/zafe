@@ -37,6 +37,7 @@ import '../../providers/chain_clock_provider.dart';
 import '../../providers/policy_provider.dart';
 import 'home_model.dart';
 import '../../providers/linked_computers_provider.dart';
+import '../relay_move/relay_move_screen.dart' show followMovePath;
 import '../link/link_records.dart' show computerName;
 import '../send/payment_link.dart' show LinkedDraft, PendingPaymentLink;
 
@@ -93,14 +94,8 @@ Future<void> sendNow(
   }
 }
 
-void openMove(BuildContext context, String link) => unawaited(
-  context.push(
-    Uri(
-      path: '/vault-server/follow',
-      queryParameters: {'link': link},
-    ).toString(),
-  ),
-);
+void openMove(BuildContext context, String link) =>
+    unawaited(context.push(followMovePath(link)));
 
 String moveDetail(MoveRequest move) => move.moved
     ? 'Move to continue · your funds don\'t move'

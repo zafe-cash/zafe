@@ -24,6 +24,7 @@ import '../../rust/api/link.dart' as rust_link;
 import '../link/link_records.dart' show kLinkCodeElsewhere, kLinkScanRejected;
 import '../../rust/api/vault.dart' as rust;
 import '../onboarding/invite_link.dart';
+import '../relay_move/move_link.dart';
 
 class ScanInviteScreen extends StatelessWidget {
   const ScanInviteScreen({super.key});
@@ -44,6 +45,19 @@ class ScanInviteScreen extends StatelessWidget {
         return null;
       }
     },
+  );
+}
+
+class ScanMoveScreen extends StatelessWidget {
+  const ScanMoveScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => QrScanScreen(
+    title: 'Scan move link',
+    rejected:
+        'That QR code isn\'t a move link. Scan the one on the Server screen of '
+        'the signer who is moving the vault.',
+    accept: (raw) => readMoveLink(raw)?.link,
   );
 }
 

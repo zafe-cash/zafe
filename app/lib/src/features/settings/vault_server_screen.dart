@@ -4,10 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/config/relay_presets.dart';
-import '../../core/errors/sync_failure.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/unlock_gate.dart';
@@ -24,9 +22,9 @@ import '../../providers/relay_move_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/vault_relay.dart';
-import '../../rust/api/relay_move.dart' as rust_move;
 import '../../rust/api/vault.dart' as rust;
 import '../home/sync_status_screen.dart' show currentSyncFailure;
+import '../relay_move/move_link_screens.dart';
 import '../relay_move/relay_move_screen.dart';
 import 'relay_picker.dart';
 
@@ -113,15 +111,8 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
         .start(choice.url, token: choice.token);
   }
 
-  Future<void> _nudge(String host, String link) => SharePlus.instance.share(
-    ShareParams(
-      text: rust_move.moveShareText(
-        vaultName: _vaultName,
-        host: host,
-        link: link,
-      ),
-    ),
-  );
+  Future<void> _nudge(String host, String link) =>
+      shareMoveLink(vaultName: _vaultName, host: host, link: link);
 
   @override
   Widget build(BuildContext context) {
@@ -133,13 +124,12 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
     final name =
         ref.watch(activeVaultNameProvider) ?? vault.summary?.name ?? '';
     final status = view.status;
+    final down = currentSyncFailure(ref)?.isVaultServerAway ?? false;
     if (relay == null) return const ZafeScreen(title: 'Server', children: []);
 
     if (status != null && view.moving) {
       _sawMoving = true;
       final members = vault.summary?.members ?? const <String>[];
-      final down =
-          currentSyncFailure(ref)?.kind == SyncFailureKind.relayUnreachable;
       final missing = status.needed - status.arrived.length;
       return ZafeScreen(
         title: 'Server',
@@ -155,6 +145,8 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
           MoveWaitingRoom(
             vaultName: name,
             host: status.host,
+            link: status.link,
+            isOldServerDown: down,
             members: [
               for (final m in [?me, ...members.where((m) => m != me)])
                 (
@@ -180,17 +172,32 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
           onPressed: () => context.pop(),
           child: const Text('Done'),
         ),
-        children: [MovedBody(vaultName: name, host: status.host)],
+        children: [
+          MovedBody(vaultName: name, host: status.host, link: status.link),
+        ],
       );
     }
     return ZafeScreen(
       title: 'Server',
-      bottom: ActionButton(
-        label: 'Move to another server',
-        variant: AppButtonVariant.secondary,
-        enabled: !view.twoMoves,
-        errorFallback: 'Couldn\'t start the move. Try again.',
-        onPressed: _move,
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppButton(
+            expand: true,
+            variant: AppButtonVariant.secondary,
+            onPressed: () => context.push('/vault-server/link'),
+            child: const Text(kHaveMoveLink),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          ActionButton(
+            label: 'Move to another server',
+            variant: AppButtonVariant.secondary,
+            enabled: !view.twoMoves,
+            errorFallback: 'Couldn\'t start the move. Try again.',
+            onPressed: _move,
+          ),
+        ],
       ),
       children: [
         VaultServerBody(
@@ -203,6 +210,11 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
           onTokenChanged: (_) => setState(() {}),
           onSaveToken: _token.text.trim().isEmpty ? null : _saveToken,
           twoMoves: view.twoMoves,
+          isDown: down,
+          onMoveLink:
+              status != null && status.switched && status.relayUrl == relay.url
+              ? () => context.push('/vault-server/moved')
+              : null,
         ),
       ],
     );
@@ -221,7 +233,12 @@ class VaultServerBody extends StatelessWidget {
     this.onTokenChanged,
     this.onSaveToken,
     this.twoMoves = false,
+    this.isDown = false,
+    this.onMoveLink,
   });
+
+  final bool isDown;
+  final VoidCallback? onMoveLink;
 
   final String vaultName;
   final String url;
@@ -267,9 +284,24 @@ class VaultServerBody extends StatelessWidget {
                 ),
               if (hasCreateToken)
                 const DetailRow(label: 'Create token', value: 'Saved'),
+              if (onMoveLink != null)
+                MobileListRow(
+                  label: 'Move link',
+                  showChevron: true,
+                  onTap: onMoveLink,
+                ),
             ],
           ),
         ),
+        if (isDown) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            kMayHaveStarted,
+            style: AppTypography.bodyMedium.copyWith(
+              color: colors.text.warning,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.sm),
         Text(
           'Everyone in $vaultName uses this server to work on payments together. '
@@ -325,8 +357,13 @@ class MoveWaitingRoom extends StatelessWidget {
     required this.members,
     required this.needed,
     required this.total,
+    required this.link,
+    this.isOldServerDown = false,
     this.resume,
   });
+
+  final String link;
+  final bool isOldServerDown;
 
   final String vaultName;
   final String host;
@@ -367,6 +404,7 @@ class MoveWaitingRoom extends StatelessWidget {
                       ? null
                       : AppButton(
                           size: AppButtonSize.small,
+                          growWithContent: true,
                           enabledBackgroundColor: colors.background.brandAlpha,
                           enabledLabelColor: colors.text.brand,
                           enabledBorderColor: const Color(0x00000000),
@@ -387,11 +425,17 @@ class MoveWaitingRoom extends StatelessWidget {
         if (waiting.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'They see the move in Zafe. Nudge sends one of them the link.',
+            isOldServerDown
+                ? 'The old server is down, so they may not see the move in Zafe. '
+                      'Send them the link.'
+                : 'They see the move in Zafe. Nudge sends one of them the link.',
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.secondary,
             ),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          MoveLinkCard(vaultName: vaultName, host: host, link: link),
+          const SizedBox(height: AppSpacing.md),
         ],
       ],
     );

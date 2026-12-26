@@ -56,9 +56,8 @@ PaymentPageInput paymentInputOf(
     isServerDown:
         proposals.error != null &&
         classifySyncFailure(
-              proposals.error!,
-              fallback: SyncEndpoint.relay,
-            ).kind ==
-            SyncFailureKind.relayUnreachable,
+          proposals.error!,
+          fallback: SyncEndpoint.relay,
+        ).isVaultServerAway,
   );
 }
