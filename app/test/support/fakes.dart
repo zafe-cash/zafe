@@ -42,7 +42,9 @@ import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/payees.dart' as payees_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
+import 'package:zafe/src/rust/api/endpoints.dart' show RelayCheck;
 import 'package:zafe/src/rust/api/relay_move.dart';
+import 'package:zafe/src/rust/api/vault.dart' show RelayStatusInfo;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -661,6 +663,18 @@ class FakeApi implements RustLibApi {
         );
 
   static final keptLinks = <String, String>{};
+
+  static BigInt? relayReached;
+  static RelayCheck? relayAnswers;
+
+  @override
+  RelayStatusInfo crateApiVaultVaultRelayStatus({required String vaultId}) =>
+      RelayStatusInfo(lastReached: relayReached);
+
+  @override
+  Future<RelayCheck> crateApiEndpointsCheckRelay({
+    required String relayUrl,
+  }) async => relayAnswers ?? (throw relayDownError);
 
   @override
   Future<rust.SentBefore> crateApiVaultOpsSentBeforeMemberChanges({

@@ -9,6 +9,8 @@ import 'package:zafe/src/features/relay_move/relay_move_screen.dart';
 import 'package:zafe/src/features/settings/vault_server_screen.dart';
 import 'package:zafe/src/providers/relay_move_provider.dart';
 import 'package:zafe/src/providers/vault_relay.dart';
+import 'package:zafe/src/core/security/desktop_secrets.dart';
+import 'package:zafe/src/rust/api/endpoints.dart' show RelayCheck;
 import 'package:zafe/src/rust/api/relay_move.dart' show RelayMoveStatus;
 import 'package:zafe/src/rust/api/vault.dart' show VaultRelaySettings;
 
@@ -65,7 +67,31 @@ Future<void> _type(WidgetTester tester, String text) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+const _answers = RelayCheck(
+  tooOld: false,
+  relayApiVersion: 2,
+  push: true,
+  createTokenRequired: false,
+  maxMembers: 15,
+  deliveryRetentionDays: 30,
+);
+
+List<Override> _moved() {
+  FakeApi.relayAnswers = _answers;
+  return isDesktopPlatform
+      ? _desk(on: _switched, isDown: false)
+      : _phone(on: _switched, isDown: false);
+}
+
 void main() {
+  setUp(emptyPreferences);
+  setUp(
+    () => FakeApi.relayReached = BigInt.from(
+      DateTime(2026, 12, 21, 9, 30).millisecondsSinceEpoch ~/ 1000,
+    ),
+  );
+  tearDown(() => FakeApi.relayAnswers = null);
+
   testWidgets('phone: the server is dead', (tester) async {
     await shootPhone(tester, 'dead-phone', {
       '01-home': (_phone, HomeView(onRefresh: () async {}), null),
@@ -106,22 +132,21 @@ void main() {
         FollowMoveScreen(link: moveLinkTo(vaultId, host: _new)),
         null,
       ),
-      '12-server-after': (
-        () => _phone(on: _switched, isDown: false),
-        const VaultServerScreen(),
-        null,
-      ),
-      '13-link-after': (
-        () => _phone(on: _switched, isDown: false),
-        const VaultMovedScreen(),
-        null,
-      ),
+      '12-server-after': (_moved, const VaultServerScreen(), null),
+      '13-link-after': (_moved, const VaultMovedScreen(), null),
       '14-request': (_phone, const ProposalScreen(id: 'p'), null),
       '15-request-moving': (
         () => _phone(on: _mine),
         const ProposalScreen(id: 'p'),
         null,
       ),
+      '16-link-again': (
+        _moved,
+        FollowMoveScreen(link: moveLinkTo(vaultId, host: _new)),
+        null,
+      ),
+      '17-home-after': (_moved, HomeView(onRefresh: () async {}), null),
+      '18-request-after': (_moved, const ProposalScreen(id: 'p'), null),
     });
   });
 
@@ -142,17 +167,15 @@ void main() {
         _desk,
       ),
       DeskShot('10-follow', path: follow, _desk),
-      DeskShot(
-        '12-server-after',
-        path: '/vault-server',
-        () => _desk(on: _switched, isDown: false),
-      ),
+      DeskShot('12-server-after', path: '/vault-server', _moved),
       DeskShot('14-request', path: '/proposal/p', _desk),
       DeskShot(
         '15-request-moving',
         path: '/proposal/p',
         () => _desk(on: _mine),
       ),
+      DeskShot('18-home-after', _moved),
+      DeskShot('19-request-after', path: '/proposal/p', _moved),
       DeskShot(
         '16-linked-home',
         () => [

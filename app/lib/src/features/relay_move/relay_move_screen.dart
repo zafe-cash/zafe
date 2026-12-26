@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../providers/vault_relay.dart';
+import '../settings/vault_server_screen.dart' show VaultServerScreen;
 import '../../core/config/relay_presets.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
@@ -85,13 +87,20 @@ class MovedBody extends StatelessWidget {
   );
 }
 
-class FollowMoveScreen extends ConsumerWidget {
+class FollowMoveScreen extends ConsumerStatefulWidget {
   const FollowMoveScreen({super.key, required this.link});
 
   final String link;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FollowMoveScreen> createState() => _FollowMoveScreenState();
+}
+
+class _FollowMoveScreenState extends ConsumerState<FollowMoveScreen> {
+  bool _isFollowing = false;
+
+  @override
+  Widget build(BuildContext context) {
     final vault = ref.watch(vaultProvider);
     final names = ref.watch(signerNamesProvider);
     final view = ref.watch(relayMoveProvider);
@@ -101,7 +110,7 @@ class FollowMoveScreen extends ConsumerWidget {
     ref.watch(endpointsProvider);
     rust.MoveLinkInfo? info;
     try {
-      info = rust.parseMoveLink(text: link);
+      info = rust.parseMoveLink(text: widget.link);
     } catch (_) {}
     if (info == null || info.vaultId != vault.summary?.vaultId) {
       return ZafeScreen(
@@ -119,6 +128,19 @@ class FollowMoveScreen extends ConsumerWidget {
       );
     }
     final parsed = info;
+    if (!_isFollowing) {
+      if (ref.watch(activeVaultRelayProvider)?.url == parsed.relayUrl) {
+        return ZafeScreen(
+          title: kRelayMoveTitle,
+          children: [MoveHeading('$name is already on ${parsed.host}')],
+        );
+      }
+      if (view.moving &&
+          view.status?.link == parsed.link &&
+          !view.status!.movedElsewhere) {
+        return const VaultServerScreen();
+      }
+    }
     final notice = view.notice?.link == parsed.link ? view.notice : null;
     final moved =
         (notice?.moved ?? false) ||
@@ -139,6 +161,7 @@ class FollowMoveScreen extends ConsumerWidget {
       )) {
         throw const ActionCancelled();
       }
+      _isFollowing = true;
       final moves = ref.read(relayMoveProvider.notifier);
       if (leaves != null) await moves.cancel();
       await moves.follow(parsed.link);

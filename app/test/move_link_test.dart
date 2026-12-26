@@ -259,4 +259,71 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });
+
+  testWidgets('a linked computer says when the server last answered and how '
+      'to come back after a move', (tester) async {
+    onLinux();
+    addTearDown(tester.view.reset);
+    addTearDown(() => FakeApi.relayReached = null);
+    FakeApi.relayReached = BigInt.from(
+      DateTime(2026, 12, 21, 9, 30).millisecondsSinceEpoch ~/ 1000,
+    );
+    try {
+      final router = await pumpDesk(
+        tester,
+        size: const Size(1280, 900),
+        path: '/status',
+        overrides: deskWith(
+          vault: LinkedVaultState(),
+          relayError: relayDownError,
+        ),
+      );
+      final shown = shownText(tester);
+      expect(shown, contains('Dec 21'));
+      expect(shown, isNot(contains('Last reached: Not yet')));
+      expect(shown, contains('link this computer again'));
+      await tester.tap(find.text('Link again'));
+      await settleDesk(tester);
+      expect(router.state.uri.path, '/link');
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('a link opened again never asks to move again', (tester) async {
+    for (final (host, moving, said) in [
+      ('relay.guild.org', null, 'Grants is already on relay.guild.org'),
+      (
+        'relay.dao.org',
+        moveStatus(host: 'relay.guild.org'),
+        'Moving Grants to relay.guild.org',
+      ),
+    ]) {
+      await pumpRoute(
+        tester,
+        location: '/follow',
+        size: const Size(600, 2400),
+        routes: {
+          '/follow': (_) => FollowMoveScreen(
+            link: moveLinkTo(vaultId, host: 'relay.guild.org'),
+          ),
+        },
+        overrides: [
+          ...vaultOverrides(items: const [], calls: []),
+          activeVaultRelayProvider.overrideWithValue(
+            VaultRelaySettings(
+              url: 'https://$host',
+              label: 'label',
+              hasCreateToken: false,
+            ),
+          ),
+          relayMoveProvider.overrideWith(() => FakeMoves([], status: moving)),
+        ],
+      );
+      await settleTaps(tester);
+      expect(shownText(tester), contains(said));
+      expect(find.text('Move'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 }
