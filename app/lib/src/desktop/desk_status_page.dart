@@ -1,6 +1,5 @@
 part of '../features/home/sync_status_screen.dart';
 
-const kPickZcashServer = 'Pick another Zcash server';
 const kMoveVaultServer = 'Move the vault to another server';
 
 extension _DeskStatus on _SyncStatusScreenState {
@@ -169,7 +168,8 @@ extension _DeskStatus on _SyncStatusScreenState {
             if (failure != null ||
                 trouble != null ||
                 hidden != null ||
-                said.behind) ...[
+                said.behind ||
+                said.offersServer) ...[
               const SizedBox(height: 14),
               DeskNotice(title: said.title, body: said.body),
             ],
@@ -210,12 +210,14 @@ extension _DeskStatus on _SyncStatusScreenState {
                   ? trouble.label
                   : said.behind
                   ? said.title
+                  : ref.watch(stillReadingProvider) != null
+                  ? kReadingHistory
                   : vault.syncing
                   ? 'Syncing...'
                   : 'Synced',
               tone: chainDown || trouble != null || said.behind
                   ? SyncTone.warn
-                  : vault.syncing
+                  : vault.syncing || ref.watch(stillReadingProvider) != null
                   ? SyncTone.busy
                   : SyncTone.ok,
             ),
@@ -291,6 +293,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                         : DeskButtonKind.secondary,
                     onPressed: () => context.push('/zcash-server'),
                   ),
+                if (said.offersServer) const PickZcashServer(),
                 if (tries)
                   DeskButton(
                     label: _retrying ? 'Trying...' : 'Try again',

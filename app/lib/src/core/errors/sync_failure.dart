@@ -4,6 +4,7 @@ import '../../rust/api/error.dart';
 import '../security/desktop_secrets.dart';
 import 'zafe_error_copy.dart' show readUpToBlock;
 
+const kReadingHistory = 'Reading history';
 const kServerBusyTitle = 'The server is busy';
 const kServerBusyBody =
     'What you see may be a few minutes old. Zafe keeps trying.';
@@ -77,7 +78,7 @@ class SyncFailure {
     SyncFailureKind.tls => 'Connection not secure',
     SyncFailureKind.timeout => 'Server not responding',
     SyncFailureKind.serverBehind => 'Server too far behind',
-    SyncFailureKind.stillReading => 'Reading history',
+    SyncFailureKind.stillReading => kReadingHistory,
     SyncFailureKind.wrongNetwork => 'Wrong network',
     SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update needed',

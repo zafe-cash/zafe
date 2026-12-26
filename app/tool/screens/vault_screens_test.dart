@@ -1466,6 +1466,21 @@ List<_Case> _cases() => [
   ),
   _Case('home-reading', '/home', reading: (readTo: 3543000, height: 3543405)),
   _Case(
+    'status-reading',
+    '/status',
+    reading: (readTo: 3543000, height: 3543405),
+  ),
+  for (final (name, path) in [('home', '/home'), ('status', '/status')])
+    _Case(
+      '$name-unchecked',
+      path,
+      serverClock: readUntil(
+        3543405,
+        3543405,
+        lastFullCheck: DateTime(2026, 12, 18, 9, 5),
+      ),
+    ),
+  _Case(
     'pay-cant-tell',
     '/proposal/a',
     items: [

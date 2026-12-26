@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/zafe_error_copy.dart' show readUpToBlock;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
+import '../../core/formatting/chain_day.dart' show momentOf;
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
 import '../../desktop/desktop_kit.dart';
@@ -21,6 +22,24 @@ final stillReadingProvider = Provider<StillReading?>((ref) {
 
 String readUpTo(StillReading reading) =>
     readUpToBlock(reading.readTo, reading.height);
+
+final lastFullCheckProvider = Provider<DateTime?>((ref) {
+  final unchecked = ref.watch(
+    proposalsProvider.select((p) => p.serverClock?.unchecked),
+  );
+  return unchecked == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(unchecked.sinceSecs.toInt() * 1000);
+});
+
+final readingWordsProvider = Provider<String?>((ref) {
+  final reading = ref.watch(stillReadingProvider);
+  if (reading != null) return readUpTo(reading);
+  final checked = ref.watch(lastFullCheckProvider);
+  return checked == null
+      ? null
+      : 'History last checked in full ${momentOf(checked)}.';
+});
 
 class PickZcashServer extends StatelessWidget {
   const PickZcashServer({super.key});
@@ -49,14 +68,14 @@ class ReadingLine extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final reading = ref.watch(stillReadingProvider);
-    if (reading == null) return const SizedBox.shrink();
+    final words = ref.watch(readingWordsProvider);
+    if (words == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Column(
         children: [
           Text(
-            readUpTo(reading),
+            words,
             textAlign: TextAlign.center,
             style: isDesktopPlatform
                 ? DesktopType.body.copyWith(color: context.desk.muted)

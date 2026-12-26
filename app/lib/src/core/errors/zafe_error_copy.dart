@@ -150,7 +150,7 @@ String zafeErrorMessage(
           'Settings.',
     ZafeErrorKind.paymentRefused =>
       'This payment failed the check on $thisDevice. Don\'t approve it. (${error.message})',
-    ZafeErrorKind.alreadyApproved => 'You already approved this payment.',
+    ZafeErrorKind.alreadyApproved => 'You already approved this.',
     ZafeErrorKind.notEnoughFunds =>
       'Not enough available for this payment and its fee.',
     ZafeErrorKind.paymentOver => _sentence(error.message),

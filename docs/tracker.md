@@ -65,8 +65,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       change (`stillReadingProvider` from `ChainClockInfo`); a refused change names both blocks and offers another
       Zcash server, as does a first read; a payment past its height is "Can't tell yet", never "Expired" and never
       "Propose again", until the core says so (`cantTellYet`).
-- [ ] A full check of the history that doesn't finish (`ChainClockInfo.unchecked`) is in the bridge but no
-      screen says it.
+- [x] A full check of the history that doesn't finish (`ChainClockInfo.unchecked`, 2026-12-26): the reading line gives
+      the day of the last full one, and the sync page offers another Zcash server.
 - [ ] *(known limit)* A Zcash server that answers but leaves a deposit out can strand it in a change that keeps
       fewer than k old members. A second server would have to learn the vault's addresses; reasons in
       [member-changes.md](member-changes.md#weaknesses-that-remain). Worth another look before mainnet: ask the

@@ -238,12 +238,19 @@ rust.ChainClockInfo serverClock(rust.HeightCheck check) => rust.ChainClockInfo(
   readToHeight: tipHeight + 90000,
 );
 
-rust.ChainClockInfo readUntil(int readTo, int height) => rust.ChainClockInfo(
+rust.ChainClockInfo readUntil(
+  int readTo,
+  int height, {
+  DateTime? lastFullCheck,
+}) => rust.ChainClockInfo(
   check: rust.HeightCheck.fits,
   serverHeight: height,
   height: height,
   waitsFromHeight: height,
   readToHeight: readTo,
+  unchecked: lastFullCheck == null
+      ? null
+      : rust.UncheckedInfo(sinceSecs: secs(lastFullCheck)),
 );
 
 const stillReading = ZafeError(

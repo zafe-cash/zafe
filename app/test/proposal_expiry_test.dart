@@ -8,46 +8,15 @@ import 'support/proposals.dart' show proposal;
 
 void main() {
   group('expiry', () {
-    final open = proposal('p', expiryHeight: 1000);
-
-    test(
-      'an unsent proposal expires once the tip reaches its expiry height',
-      () {
-        expect(proposalExpired(open, null), isFalse, reason: 'height unknown');
-        expect(proposalExpired(open, 999), isFalse);
-        expect(proposalExpired(open, 1000), isTrue);
-        expect(proposalTitle(open, height: 1000), 'Expired');
-        expect(proposalTitle(open, height: 999), 'Needs your approval');
-      },
-    );
-
-    test(
-      'finished proposals and ones without an expiry never show as expired',
-      () {
-        for (final stage in [
-          ProposalStage.sent,
-          ProposalStage.rejected,
-          ProposalStage.cancelled,
-        ]) {
-          expect(
-            proposalExpired(proposal('p', stage: stage, expiryHeight: 10), 99),
-            isFalse,
-          );
-        }
-        expect(proposalExpired(proposal('p'), 99), isFalse);
-      },
-    );
-
-    test('time left reads in minutes, hours or days (25 s blocks)', () {
-      expect(expiresIn(open, 999), 'about 1 minute');
-      expect(expiresIn(open, 1000 - 120), 'about 50 minutes');
-      expect(expiresIn(open, 1000 - 144), 'about 1 hour');
-      final week = proposal('p', expiryHeight: 7 * 3456);
-      expect(expiresIn(week, 0), 'about 7 days');
+    test('a day is 3,456 blocks', () {
+      expect(blocksIn(999, 1000), 'about 1 minute');
+      expect(blocksIn(1000 - 120, 1000), 'about 50 minutes');
+      expect(blocksIn(1000 - 144, 1000), 'about 1 hour');
+      expect(blocksIn(0, 7 * 3456), 'about 7 days');
       expect(blocksToSeconds(20, 10), 0);
     });
 
-    test('a delayed payment says when it sends and asks for nothing', () {
+    test('a delayed payment asks for nothing', () {
       final waiting = proposal(
         'p',
         stage: ProposalStage.waiting,
@@ -56,15 +25,12 @@ void main() {
         sendsAtHeight: 3456,
       );
       expect(needsMyAction(waiting, height: 0), isFalse);
-      expect(sendsIn(waiting, 0), 'Sends in about 24 hours');
-      expect(sendsIn(waiting, 3456), 'Sends soon');
-      expect(proposalExpired(waiting, 100), isFalse);
-      final expired = proposal('p', stage: ProposalStage.expired);
-      expect(proposalExpired(expired, null), isTrue);
-      expect(needsMyAction(expired), isFalse);
+      for (final stage in [ProposalStage.expired, ProposalStage.cantTellYet]) {
+        expect(needsMyAction(proposal('p', stage: stage)), isFalse);
+      }
     });
 
-    test('expired proposals need no action', () {
+    test('past their height, proposals need no action', () {
       final items = [
         proposal('a', expiryHeight: 1000),
         proposal('b', stage: ProposalStage.approved, expiryHeight: 1000),

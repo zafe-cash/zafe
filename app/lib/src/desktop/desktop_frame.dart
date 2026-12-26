@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/errors/sync_failure.dart';
+import '../features/home/reading_line.dart' show stillReadingProvider;
 import '../providers/link_problem_provider.dart';
 import '../features/send/payment_drafts.dart';
 import '../features/signers/change_model.dart' show changeHoldsPayments;
@@ -653,6 +654,8 @@ DeskSyncState deskSyncState(WidgetRef ref) {
   } else if (behind) {
     label = kBehind;
     warns = true;
+  } else if (ref.watch(stillReadingProvider) != null) {
+    label = kReadingHistory;
   } else if (vault.balance != null) {
     label = notASignerYet(ref) ? 'Connected' : 'Synced';
   } else {
