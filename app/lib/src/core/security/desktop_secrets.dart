@@ -47,7 +47,7 @@ String get tapWord => isDesktopPlatform ? 'Click' : 'Tap';
 
 String get theDevice => isDesktopPlatform ? 'the computer' : 'the phone';
 
-bool get usesSealedStore => !kIsWeb && (Platform.isWindows || Platform.isLinux);
+bool get usesSealedStore => isDesktopOs;
 
 Future<String> sealedStorePath() async =>
     '${(await ZafePaths.get()).dbDir}${Platform.pathSeparator}secrets.bin';
