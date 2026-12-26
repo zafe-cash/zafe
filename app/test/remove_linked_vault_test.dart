@@ -40,6 +40,21 @@ class _Vault extends FakeVault {
   }
 }
 
+Future<void> _openDialog(WidgetTester tester) async {
+  await tester.tap(find.text('Open'));
+  for (
+    var i = 0;
+    i < 1000 && find.text('Remove from this phone').evaluate().isEmpty;
+    i++
+  ) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
+  }
+  await settleTaps(tester);
+}
+
 Future<List<String>> _ask(
   WidgetTester tester, {
   UnlinkedAll unlinked = (left: 0, isListed: true),
@@ -97,18 +112,7 @@ Future<List<String>> _ask(
       ),
     ),
   );
-  await tester.tap(find.text('Open'));
-  for (
-    var i = 0;
-    i < 1000 && find.text('Remove from this phone').evaluate().isEmpty;
-    i++
-  ) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
-    );
-    await tester.pump();
-  }
-  await settleTaps(tester);
+  await _openDialog(tester);
   return calls;
 }
 
@@ -180,8 +184,7 @@ void main() {
     await tester.tap(find.text('Keep it'));
     await settleTaps(tester);
     expect(calls, ['unlink']);
-    await tester.tap(find.text('Open'));
-    await settleTaps(tester);
+    await _openDialog(tester);
     await tester.tap(find.text('Remove from this phone'));
     await settleTaps(tester);
     await tester.tap(find.text('Remove anyway'));
