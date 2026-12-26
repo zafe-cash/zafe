@@ -154,7 +154,7 @@ packages:
     source: hosted
     version: "1.1.7"
   dbus:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: dbus
       sha256: f7db8504e715b835f5ebe5fe74604ccd961d504c73389a5d8e81bafc2e2f3612
@@ -210,7 +210,7 @@ packages:
     source: hosted
     version: "2.3.2"
   file_picker_linux:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: file_picker_linux
       sha256: c6562fc7d426db2fb85ea66fe2627953d2709932df5584ceaacf0aa5e39cf4da
@@ -218,7 +218,7 @@ packages:
     source: hosted
     version: "2.0.2"
   file_picker_platform_interface:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: file_picker_platform_interface
       sha256: "336e7168306834a2b68e6168ed768e00d3fabeac23154d5793e277ca9f97cf20"

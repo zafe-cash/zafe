@@ -13,6 +13,7 @@ import 'src/core/errors/zafe_error_copy.dart' show describeError;
 import 'src/core/network/tor_setting.dart';
 import 'src/core/platform/desktop_window.dart';
 import 'src/core/platform/instance_lock.dart';
+import 'src/core/platform/linux_file_dialogs.dart';
 import 'src/core/platform/orientation_policy.dart';
 import 'src/core/platform/share_cache.dart';
 import 'src/core/security/desktop_secrets.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
     return;
   }
   OrientationPolicy.install();
+  useLinuxFileDialogs();
   CrashLog.instance = CrashLog.forDir(
     (await ZafePaths.get()).diagnosticsDir,
     isBackground: false,
