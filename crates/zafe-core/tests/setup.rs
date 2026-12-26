@@ -649,8 +649,8 @@ async fn only_the_creator_hands_out_the_log_key() {
 }
 
 #[test]
-fn an_invite_from_the_future_or_with_strange_settings_is_refused() {
-    let mut invite = Invite {
+fn an_invite_with_strange_settings_is_refused() {
+    let invite = Invite {
         vault_id: [1; 16],
         label: [2; 16],
         relay_url: "http://127.0.0.1:9".into(),
@@ -661,9 +661,6 @@ fn an_invite_from_the_future_or_with_strange_settings_is_refused() {
         name: "Grants".into(),
         terms: regtest_terms(),
     };
-    invite.terms.birthday_height = 1_101;
-    assert!(invite.check_birthday(1_000).is_err());
-    assert!(invite.check_birthday(1_001).is_ok());
     let refused = |invite: &Invite| {
         matches!(
             Invite::decode(&invite.encode()),

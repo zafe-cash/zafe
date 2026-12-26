@@ -120,6 +120,8 @@ and counts toward the limit; the move counts for the change with the approvals g
 Anyone can send the vault transactions, so the history has no upper bound that we choose. A phone reads
 it so that size only takes time:
 
+- **From the block where vaults begin** on the network, whatever anyone says
+  ([Where the history starts](bonsai-spec.md#where-the-history-starts)).
 - **By ranges of blocks.** A range that is too large (`MOST_RANGE_BYTES`) or that the server doesn't
   answer is halved. One block always fits.
 - **What is kept is small.** Each transaction is read when it arrives and only what the vault needs of it

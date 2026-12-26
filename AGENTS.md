@@ -173,7 +173,8 @@ either. The ones that lose money when broken:
   are read in ranges that are halved when they are too large, only what the vault needs of a transaction is
   kept, and the old copy serves until a new read is complete and adds up. The whole history is checked again
   after a change of server, a history error, a lower height with a later time, a big drop, and once a day, at
-  most `CHECK_BYTES` a visit (`chain-check.bin`). A payment is surely past only up to `read_to`. Files are
+  most `CHECK_BYTES` a visit (`chain-check.bin`). It starts at NU8 (`Chain::first_vault_height`), **never at a
+  height someone tells us**: too late a start hides deposits for good. A payment is surely past only up to `read_to`. Files are
   written only while the clock is sure.
 - **Strangers write part of the history** (`zafe_bonsai::history`; spec "What strangers can put on the
   chain"): an input is ours only if its scanned `body()` equals our script, never by searching bytes. What
@@ -332,6 +333,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   Linked computers (2026-12-25): `before` in `ViewMaterial` (it was `VIEW_MATERIAL` 3 on its own
   branch; 4 has it and the new descriptor), new `LINK_READER` 1, and `NextVault` appended to
   `LINK_MESSAGE` 1 (phone to computer only; no desktop build has shipped).
+  2026-12-26, no start height any more (`birthday_height` left `Terms` and `VaultDescriptor`): `INVITE` 5,
+  `DESCRIPTOR` 5, `VAULT_EVENT` 18, `VAULT_MATERIAL` 6, `VIEW_MATERIAL` 5, `CHANGE_MESSAGE` 3, no older reader;
+  `CHAIN_COPY` 5 has the same layout, but an older copy or check may have started too late, so it is read again.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.
@@ -465,8 +469,7 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `READ_BUDGET_BYTES` of stored items (`zafe_proto::relay::page_bytes`, at least one item);
   a client ends a log read only when `page_may_continue` says so. The client reads at most
   64 MiB per response and never follows redirects (`http_builder`). Caddy's `max_size` is
-  `1MiB` (= `MAX_BODY_BYTES`; `1MB` is SI). Joiners refuse a creator birthday above tip +
-  leeway.
+  `1MiB` (= `MAX_BODY_BYTES`; `1MB` is SI).
 - **Relay limits/quotas** (`zafe_relay::{limits, quota}`): off in `Relay::new()` (tests), on in
   the binary. **Charge a key only after its signature verifies**, and only the key that
   asked (a relayed signed object charges its signer only when it changes something). Byte counters on `mailboxes`, `inbox_counts` and

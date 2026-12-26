@@ -171,16 +171,14 @@ pub struct Invite {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Terms {
     pub network: String,
-    pub birthday_height: u32,
     pub proposal_expiry_blocks: u32,
     pub policy: Option<PolicyTerms>,
 }
 
 impl Terms {
-    pub fn new(network: &ZafeNetwork, birthday_height: u32) -> Self {
+    pub fn new(network: &ZafeNetwork) -> Self {
         Self {
             network: network.name().to_owned(),
-            birthday_height,
             proposal_expiry_blocks: DEFAULT_EXPIRY_BLOCKS,
             policy: None,
         }
@@ -203,7 +201,6 @@ impl Terms {
 
 pub const DEFAULT_EXPIRY_BLOCKS: u32 = 7 * BLOCKS_PER_DAY;
 const EXPIRY_BLOCKS: core::ops::RangeInclusive<u32> = BLOCKS_PER_DAY..=30 * BLOCKS_PER_DAY;
-const BIRTHDAY_LEEWAY_BLOCKS: u32 = 100;
 
 impl Invite {
     const PREFIX: &'static str = "zafe-invite-v";
@@ -230,15 +227,6 @@ impl Invite {
         check_size(invite.threshold, invite.members)?;
         invite.terms.check()?;
         Ok(invite)
-    }
-
-    pub fn check_birthday(&self, tip: u32) -> Result<(), NodeError> {
-        if self.terms.birthday_height > tip.saturating_add(BIRTHDAY_LEEWAY_BLOCKS) {
-            return Err(NodeError::BadTerms(
-                "the vault claims to start after today's blocks".into(),
-            ));
-        }
-        Ok(())
     }
 
     pub fn agreed_bytes(&self) -> Result<Vec<u8>, NodeError> {
@@ -1831,7 +1819,7 @@ mod tests {
             threshold: 2,
             members: 3,
             name: name.into(),
-            terms: Terms::new(&ZafeNetwork::Test, 4_800_000),
+            terms: Terms::new(&ZafeNetwork::Test),
         }
     }
 

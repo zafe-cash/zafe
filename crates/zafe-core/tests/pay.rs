@@ -1726,7 +1726,7 @@ async fn a_backup_with_a_broken_vault_is_refused() {
 const DAY_SECS: u64 = 24 * 3600;
 
 fn testnet_terms() -> Terms {
-    let mut terms = Terms::new(&ZafeNetwork::Test, 2);
+    let mut terms = Terms::new(&ZafeNetwork::Test);
     terms.policy = Some(policy());
     terms
 }
@@ -4589,4 +4589,24 @@ async fn one_members_payments_that_ran_out_hold_up_nobody() {
         world.members[1].status(id).await,
         PaymentStatus::Mined { .. }
     ));
+}
+
+#[tokio::test]
+async fn a_deposit_from_the_first_days_is_found_by_every_phone_and_stays() {
+    let mut world = world_on(900, testnet_terms(), &[]).await;
+    let start = Chain::new(ZafeNetwork::Test, None).first_vault_height();
+    world.chain.set(|node| node.height = start - 1);
+    world.chain.fund(&world.address, &[50 * ZEC]);
+    world.chain.set(|node| node.height = START);
+    for member in &mut world.members {
+        assert_eq!(member.balance().await.0, 50 * ZEC);
+        member.now += 2 * DAY_SECS;
+    }
+    world.chain.set(|node| node.later_secs = 2 * DAY_SECS);
+    world.chain.mine(2 * 24 * 144);
+    for member in &mut world.members {
+        assert_eq!(member.balance().await.0, 50 * ZEC);
+        std::fs::remove_dir_all(member.files.path()).unwrap();
+        assert_eq!(member.balance().await.0, 50 * ZEC);
+    }
 }

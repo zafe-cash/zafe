@@ -142,15 +142,13 @@ impl Home {
 pub async fn create(
     home: &Home,
     relay: &RelayClient,
-    server: &str,
     network: &str,
     policy: PolicyArgs,
     size: (&str, u16, u16),
     rng: &mut OsRng,
 ) -> Result<Invite> {
     let known = ZafeNetwork::from_name(network).ok_or_else(|| anyhow!("unknown network"))?;
-    let tip = Lightwalletd::connect(server, network).await?.tip().await?;
-    let mut terms = Terms::new(&known, tip.tip.height);
+    let mut terms = Terms::new(&known);
     terms.policy = policy.terms();
     let (name, threshold, members) = size;
     Ok(node::create_vault(
@@ -163,12 +161,6 @@ pub async fn create(
         rng,
     )
     .await?)
-}
-
-pub async fn check_invite(invite: &Invite, server: &str) -> Result<()> {
-    let network = &invite.terms.network;
-    let tip = Lightwalletd::connect(server, network).await?.tip().await?;
-    Ok(invite.check_birthday(tip.tip.height)?)
 }
 
 pub async fn finish_setup(

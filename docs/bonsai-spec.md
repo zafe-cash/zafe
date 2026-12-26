@@ -156,6 +156,15 @@ a 1-day delay goes out 2 days after the proposal.
   then shows the date from which it can be proposed.
 - The app shows the date it goes out, not the length of the delay.
 
+### Where the history starts
+
+Every phone reads the vault's transactions from the block at which the network first takes these vaults: NU8,
+3,685,000 on mainnet and 4,726,000 on testnet (`Chain::first_vault_height`). No vault can hold money before it.
+The vault itself says nothing about its start. A start height in the invite would be a claim by the creator, or
+by the Zcash server used that day, and one that is too late hides the first deposits from everyone for good.
+
+It costs little: servers look transactions up by address, so an empty stretch adds nothing to the answer.
+
 ### Two heights
 
 A server gives its height in one call and the vault's transactions in another, and only the second can fail.

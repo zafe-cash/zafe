@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `runtime`, `server_height`, `summary_of`, `terms`, `vault_relay`
+// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `runtime`, `summary_of`, `terms`, `vault_relay`
 
 IdentityInfo generateIdentity() =>
     RustLib.instance.api.crateApiVaultGenerateIdentity();
@@ -22,14 +22,12 @@ VaultSizes vaultSizes() => RustLib.instance.api.crateApiVaultVaultSizes();
 
 Future<String> createVault({
   required String relayUrl,
-  required String lightwalletdUrl,
   required List<int> seeds,
   required String name,
   required VaultTerms terms,
   String? createToken,
 }) => RustLib.instance.api.crateApiVaultCreateVault(
   relayUrl: relayUrl,
-  lightwalletdUrl: lightwalletdUrl,
   seeds: seeds,
   name: name,
   terms: terms,
@@ -37,12 +35,10 @@ Future<String> createVault({
 );
 
 Future<void> joinVault({
-  required String lightwalletdUrl,
   required String networkName,
   required List<int> seeds,
   required String invite,
 }) => RustLib.instance.api.crateApiVaultJoinVault(
-  lightwalletdUrl: lightwalletdUrl,
   networkName: networkName,
   seeds: seeds,
   invite: invite,
@@ -321,7 +317,6 @@ class VaultSummary {
   final String network;
   final int threshold;
   final List<String> members;
-  final int birthdayHeight;
 
   const VaultSummary({
     required this.vaultId,
@@ -329,7 +324,6 @@ class VaultSummary {
     required this.network,
     required this.threshold,
     required this.members,
-    required this.birthdayHeight,
   });
 
   @override
@@ -338,8 +332,7 @@ class VaultSummary {
       name.hashCode ^
       network.hashCode ^
       threshold.hashCode ^
-      members.hashCode ^
-      birthdayHeight.hashCode;
+      members.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -350,8 +343,7 @@ class VaultSummary {
           name == other.name &&
           network == other.network &&
           threshold == other.threshold &&
-          members == other.members &&
-          birthdayHeight == other.birthdayHeight;
+          members == other.members;
 }
 
 class VaultTerms {

@@ -230,7 +230,6 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiVaultCreateVault({
     required String relayUrl,
-    required String lightwalletdUrl,
     required List<int> seeds,
     required String name,
     required VaultTerms terms,
@@ -402,7 +401,6 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<void> crateApiVaultJoinVault({
-    required String lightwalletdUrl,
     required String networkName,
     required List<int> seeds,
     required String invite,
@@ -1738,7 +1736,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<String> crateApiVaultCreateVault({
     required String relayUrl,
-    required String lightwalletdUrl,
     required List<int> seeds,
     required String name,
     required VaultTerms terms,
@@ -1749,7 +1746,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(relayUrl, serializer);
-          sse_encode_String(lightwalletdUrl, serializer);
           sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_String(name, serializer);
           sse_encode_box_autoadd_vault_terms(terms, serializer);
@@ -1766,7 +1762,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultCreateVaultConstMeta,
-        argValues: [relayUrl, lightwalletdUrl, seeds, name, terms, createToken],
+        argValues: [relayUrl, seeds, name, terms, createToken],
         apiImpl: this,
       ),
     );
@@ -1774,14 +1770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiVaultCreateVaultConstMeta => const TaskConstMeta(
     debugName: "create_vault",
-    argNames: [
-      "relayUrl",
-      "lightwalletdUrl",
-      "seeds",
-      "name",
-      "terms",
-      "createToken",
-    ],
+    argNames: ["relayUrl", "seeds", "name", "terms", "createToken"],
   );
 
   @override
@@ -2984,7 +2973,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<void> crateApiVaultJoinVault({
-    required String lightwalletdUrl,
     required String networkName,
     required List<int> seeds,
     required String invite,
@@ -2993,7 +2981,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(lightwalletdUrl, serializer);
           sse_encode_String(networkName, serializer);
           sse_encode_list_prim_u_8_loose(seeds, serializer);
           sse_encode_String(invite, serializer);
@@ -3009,7 +2996,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultJoinVaultConstMeta,
-        argValues: [lightwalletdUrl, networkName, seeds, invite],
+        argValues: [networkName, seeds, invite],
         apiImpl: this,
       ),
     );
@@ -3017,7 +3004,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiVaultJoinVaultConstMeta => const TaskConstMeta(
     debugName: "join_vault",
-    argNames: ["lightwalletdUrl", "networkName", "seeds", "invite"],
+    argNames: ["networkName", "seeds", "invite"],
   );
 
   @override
@@ -7988,15 +7975,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   VaultSummary dco_decode_vault_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return VaultSummary(
       vaultId: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       network: dco_decode_String(arr[2]),
       threshold: dco_decode_u_16(arr[3]),
       members: dco_decode_list_String(arr[4]),
-      birthdayHeight: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -10323,14 +10309,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_network = sse_decode_String(deserializer);
     var var_threshold = sse_decode_u_16(deserializer);
     var var_members = sse_decode_list_String(deserializer);
-    var var_birthdayHeight = sse_decode_u_32(deserializer);
     return VaultSummary(
       vaultId: var_vaultId,
       name: var_name,
       network: var_network,
       threshold: var_threshold,
       members: var_members,
-      birthdayHeight: var_birthdayHeight,
     );
   }
 
@@ -12276,7 +12260,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.network, serializer);
     sse_encode_u_16(self.threshold, serializer);
     sse_encode_list_String(self.members, serializer);
-    sse_encode_u_32(self.birthdayHeight, serializer);
   }
 
   @protected

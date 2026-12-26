@@ -111,7 +111,6 @@ class OldPhoneApi extends FakeApi {
       threshold: 2,
       members: [],
       network: 'main',
-      birthdayHeight: 2,
     );
   }
 

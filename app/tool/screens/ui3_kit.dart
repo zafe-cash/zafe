@@ -146,7 +146,6 @@ class FakeVaultState extends VaultState {
     network: 'main',
     threshold: threshold,
     members: memberKeys,
-    birthdayHeight: 2,
   );
 
   @override

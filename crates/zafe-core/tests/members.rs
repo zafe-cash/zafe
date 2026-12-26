@@ -3792,7 +3792,6 @@ async fn a_new_member_takes_only_a_vault_the_proposer_vouched_for() {
         network: old.network.clone(),
         threshold: 2,
         members,
-        birthday_height: old.birthday_height,
         proposal_expiry_blocks: old.proposal_expiry_blocks,
         epoch: old.epoch + 1,
         set,
@@ -6061,7 +6060,7 @@ async fn review4_strangers_in_the_room_dont_make_a_change_look_done() {
 
 #[tokio::test]
 async fn a_change_is_done_by_the_phones_line_not_by_what_a_server_says() {
-    let mut terms = Terms::new(&ZafeNetwork::Test, 2);
+    let mut terms = Terms::new(&ZafeNetwork::Test);
     terms.policy = Some(policy());
     let relay = zafe_relay::Relay::new();
     let world = world_with(relay, (3, 5), 410, terms, &[30 * ZEC, 20 * ZEC]).await;
@@ -6747,7 +6746,7 @@ async fn a_change_of_many_coins_is_called_off_in_as_many_parts() {
 
 #[tokio::test]
 async fn new_rules_then_new_members_then_another_server_keep_every_promise() {
-    let mut terms = Terms::new(&ZafeNetwork::Test, 2);
+    let mut terms = Terms::new(&ZafeNetwork::Test);
     terms.policy = Some(policy());
     let relay = zafe_relay::Relay::new();
     let mut world = world_with(relay, (2, 3), 744, terms, &[30 * ZEC, 30 * ZEC]).await;

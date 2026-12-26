@@ -938,7 +938,6 @@ pub(crate) async fn read_facts<S: ChainServer>(
         server,
         network,
         &vaults.iter().collect::<Vec<_>>(),
-        keys.descriptor.birthday_height,
         files,
         now_secs,
     )

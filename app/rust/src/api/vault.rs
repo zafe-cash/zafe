@@ -3,7 +3,6 @@ use std::{path::PathBuf, sync::OnceLock};
 use rand::rngs::OsRng;
 use zafe_bonsai::chain::BLOCKS_PER_DAY;
 use zafe_core::{
-    chain_access::{ChainServer, Lightwalletd},
     file_key::FileKey,
     join::JoinInvite,
     lightwalletd::{connect_pooled as connect, latest_height},
@@ -147,14 +146,8 @@ impl SpendingPolicy {
     }
 }
 
-async fn server_height(lightwalletd_url: &str, network: &str) -> Result<u32, ZafeError> {
-    let mut server = Lightwalletd::connect_pooled(lightwalletd_url, network).await?;
-    Ok(server.tip().await?.tip.height)
-}
-
 pub fn create_vault(
     relay_url: String,
-    lightwalletd_url: String,
     seeds: Vec<u8>,
     name: String,
     terms: VaultTerms,
@@ -171,11 +164,10 @@ pub fn create_vault(
     let relay = RelayClient::pooled(relay_url).with_create_token(create_token.as_deref());
     let mut watch = crate::diag::Stopwatch::new("create");
     let invite = runtime().block_on(async {
-        let height = server_height(&lightwalletd_url, network.name()).await?;
         let terms = node::Terms {
             proposal_expiry_blocks: expiry,
             policy,
-            ..node::Terms::new(&network, height)
+            ..node::Terms::new(&network)
         };
         terms.check()?;
         Ok::<_, ZafeError>(
@@ -187,12 +179,7 @@ pub fn create_vault(
     Ok(invite?.encode())
 }
 
-pub fn join_vault(
-    lightwalletd_url: String,
-    network_name: String,
-    seeds: Vec<u8>,
-    invite: String,
-) -> Result<(), ZafeError> {
+pub fn join_vault(network_name: String, seeds: Vec<u8>, invite: String) -> Result<(), ZafeError> {
     let me = identity(&seeds)?;
     let invite = Invite::decode(&invite)?;
     if invite.terms.network != network_name {
@@ -202,7 +189,6 @@ pub fn join_vault(
     }
     let mut watch = crate::diag::Stopwatch::new("join");
     let joined = runtime().block_on(async {
-        invite.check_birthday(server_height(&lightwalletd_url, &network_name).await?)?;
         node::join_vault(&invite_relay(&invite), &me, &invite).await?;
         Ok::<_, ZafeError>(())
     });
@@ -307,7 +293,6 @@ pub struct VaultSummary {
     pub network: String,
     pub threshold: u16,
     pub members: Vec<String>,
-    pub birthday_height: u32,
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -326,7 +311,6 @@ pub(crate) fn summary_of(d: &VaultDescriptor) -> VaultSummary {
             .iter()
             .map(|x| hex::encode(x.identity.sig_pk))
             .collect(),
-        birthday_height: d.birthday_height,
     }
 }
 

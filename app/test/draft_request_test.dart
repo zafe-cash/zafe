@@ -49,7 +49,6 @@ class _Api implements RustLibApi {
     network: 'regtest',
     threshold: 2,
     members: ['a', 'b', 'c'],
-    birthdayHeight: 2,
   );
 
   final store = <String, String>{};

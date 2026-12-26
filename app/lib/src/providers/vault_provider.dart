@@ -474,7 +474,6 @@ class VaultNotifier extends Notifier<VaultState> {
     final token = createToken?.trim();
     final invite = await rust.createVault(
       relayUrl: relayUrl ?? _endpoints.relayUrl,
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
       seeds: id.seeds,
       name: name,
       terms: rust.VaultTerms(
@@ -572,7 +571,6 @@ class VaultNotifier extends Notifier<VaultState> {
     }
     final id = rust.generateIdentity();
     await rust.joinVault(
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
       networkName: kZafeNetwork,
       seeds: id.seeds,
       invite: trimmed,
