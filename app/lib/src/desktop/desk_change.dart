@@ -121,6 +121,13 @@ extension _DeskChange on _ChangeScreenState {
       seats.staying.length + seats.leaving.length + seats.joining.length,
     );
     final gap = deskIsShort(context) ? 12.0 : 20.0;
+    final peopleLast = deskHasLargeText(context);
+    final people = DeskSeats(
+      staying: seats.staying,
+      leaving: seats.leaving,
+      joining: seats.joining,
+      swaps: !changeEnded(c),
+    );
     return SeenGate(
       child: DeskPushedPage(
         title: 'Signers',
@@ -141,13 +148,8 @@ extension _DeskChange on _ChangeScreenState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const ChangeWatch(),
-              DeskSeats(
-                staying: seats.staying,
-                leaving: seats.leaving,
-                joining: seats.joining,
-                swaps: !changeEnded(c),
-              ),
-              SizedBox(height: gap),
+              if (!peopleLast) people,
+              SizedBox(height: peopleLast ? 24 : gap),
               if (!hasLeft(c, input.me))
                 Text(
                   askedLine(input),
@@ -240,6 +242,7 @@ extension _DeskChange on _ChangeScreenState {
                 if (risky) const SizedBox(height: 10),
                 _strip(input, model),
               ],
+              if (peopleLast) ...[SizedBox(height: gap), people],
               if (model.whose case final line?) ...[
                 const SizedBox(height: 10),
                 MustSee(
