@@ -281,6 +281,11 @@ String changeHeadline(ChangeInput input) {
   final c = input.change;
   final done = c.stage == rust.MemberChangeStage.done;
   final iLeave = c.leaving.contains(input.me);
+  if (c.leaving.isEmpty && c.joining == 0) {
+    if (c.oldThreshold == c.newThreshold) return 'Same signers, new keys';
+    final now = '${c.newThreshold} of ${c.newMembers} signers to send';
+    return '${done ? 'Now ' : ''}$now, not ${c.oldThreshold}';
+  }
   final leavers = [
     for (final k in c.leaving)
       if (k != input.me) input.who(k),

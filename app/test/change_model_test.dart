@@ -19,6 +19,27 @@ ChangeInput _in(rust.MemberChangeInfo c, {String who = me}) => ChangeInput(
 );
 
 void main() {
+  test('a change of only the number says the number', () {
+    String line(int from, int to, {bool isDone = false}) => changeHeadline(
+      _in(
+        change(
+          'c1',
+          proposer: maya,
+          leaving: const [],
+          oldThreshold: from,
+          newThreshold: to,
+          stage: isDone
+              ? rust.MemberChangeStage.done
+              : rust.MemberChangeStage.open,
+        ),
+      ),
+    );
+    expect(line(3, 2), '2 of 3 signers to send, not 3');
+    expect(line(3, 2, isDone: true), 'Now 2 of 3 signers to send, not 3');
+    expect(line(2, 2), 'Same signers, new keys');
+    expect(line(2, 2, isDone: true), 'Same signers, new keys');
+  });
+
   test('a saved backup still asks for Finish, on Home too', () {
     final input = ChangeInput(
       change: change(
