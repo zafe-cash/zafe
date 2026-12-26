@@ -68,6 +68,13 @@ extension _DeskJoin on _JoinVaultScreenState {
               ),
             ),
             if (_fromLink) const DeskNote(kFromALink),
+            const DeskNote(kPublicVaultNote),
+            if (info.policy case final policy?)
+              DeskPolicyRule(
+                policy: policy,
+                threshold: info.threshold,
+                members: info.members,
+              ),
             const DeskLabel('Your name'),
             DeskInput(
               controller: _myName,

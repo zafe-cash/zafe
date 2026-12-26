@@ -408,6 +408,35 @@ extension on _PolicyEditorState {
   }
 }
 
+class DeskPolicyRule extends StatelessWidget {
+  const DeskPolicyRule({
+    super.key,
+    required this.policy,
+    required this.threshold,
+    required this.members,
+  });
+
+  final SpendingPolicy policy;
+  final int threshold;
+  final int members;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (title, body) in ruleParts(policy, threshold, members)) ...[
+        const SizedBox(height: 14),
+        Text(
+          title,
+          style: DesktopType.bodyStrong.copyWith(color: context.desk.ink),
+        ),
+        const SizedBox(height: 2),
+        _DeskQuiet(body),
+      ],
+    ],
+  );
+}
+
 class _DeskDays extends StatelessWidget {
   const _DeskDays({
     required this.label,

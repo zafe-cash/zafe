@@ -7,7 +7,8 @@ extension _DeskCreate on _CreateVaultScreenState {
     final valid =
         _name.text.trim().isNotEmpty &&
         _threshold >= 2 &&
-        _threshold <= _members;
+        _threshold <= _members &&
+        (!_policyOn || _policy != null);
     return DeskSplit(
       art: 'create_stones',
       artAlignment: const Alignment(-0.3, 0),
@@ -61,6 +62,8 @@ extension _DeskCreate on _CreateVaultScreenState {
             ].join(' '),
             color: _threshold == _members ? d.goldText : null,
           ),
+          const DeskNote(kPublicVaultNote),
+          ..._deskLimit(d),
           if (_more) ...[
             const DeskLabel('Approval window'),
             DeskSegmented<int>(
@@ -131,4 +134,61 @@ extension _DeskCreate on _CreateVaultScreenState {
       ),
     );
   }
+
+  List<Widget> _deskLimit(AppDesktopColors d) => [
+    Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              kLimitTitle,
+              style: DesktopType.body.copyWith(color: d.ink),
+            ),
+          ),
+          DeskSwitch(
+            value: _policyOn,
+            label: kLimitTitle,
+            onChanged: (on) => _deskSet(() => _policyOn = on),
+          ),
+        ],
+      ),
+    ),
+    if (_policyOn) ...[
+      const DeskLabel('Limit'),
+      DeskInput(
+        controller: _limit,
+        focusNode: _limitFocus,
+        hint: '50',
+        inputFormatters: [
+          DecimalAmountInputFormatter(maxFractionDigits: 8, maxLength: 17),
+        ],
+        onChanged: (_) => _deskRefresh(),
+        trailing: [
+          Text(
+            kZcashDefaultCurrencyTicker,
+            style: DesktopType.bodyMedium.copyWith(color: d.muted),
+          ),
+        ],
+      ),
+      const DeskLabel(kLimitEvery),
+      DeskSegmented<int>(
+        value: _period,
+        options: [for (final days in kPolicyPeriods) (days, daysText(days))],
+        onChanged: (v) => _deskSet(() => _period = v),
+      ),
+      const DeskLabel(kLimitDelay),
+      DeskSegmented<int>(
+        value: _delay,
+        options: [for (final days in kPolicyDelays) (days, daysText(days + 1))],
+        onChanged: (v) => _deskSet(() => _delay = v),
+      ),
+      if (_policy case final policy?)
+        DeskPolicyRule(
+          policy: policy,
+          threshold: _threshold,
+          members: _members,
+        ),
+    ],
+  ];
 }
