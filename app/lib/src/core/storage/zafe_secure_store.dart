@@ -19,6 +19,7 @@ class StoredVault {
     this.material,
     this.view,
     this.old,
+    this.isAside = false,
   });
 
   final String id;
@@ -30,6 +31,8 @@ class StoredVault {
   final Uint8List? view;
 
   final OldVault? old;
+
+  final bool isAside;
 
   bool get ready => material != null;
 
@@ -92,6 +95,9 @@ class ZafeSecureStore {
       invite: invite,
       material: material,
       view: await _readBytes(_key(id, 'view')),
+      isAside:
+          material == null &&
+          await _storage.read(key: _key(id, 'aside')) != null,
     );
   }
 
@@ -137,6 +143,9 @@ class ZafeSecureStore {
 
   Future<void> writeMaterial(String id, List<int> material) =>
       _writeBytes(_key(id, 'material'), material);
+
+  Future<void> setAside(String id, {required bool isAside}) =>
+      writeNote(_key(id, 'aside'), isAside ? '1' : null);
 
   Future<void> addLinked({
     required String id,
@@ -201,6 +210,7 @@ class ZafeSecureStore {
       'links',
       'movedFrom',
       'walletKey',
+      'aside',
     ]) {
       await _storage.delete(key: _key(id, field));
     }

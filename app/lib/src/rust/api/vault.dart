@@ -8,6 +8,7 @@ import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `of`, `runtime`, `summary_of`, `terms`, `vault_relay`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
 
 IdentityInfo generateIdentity() =>
     RustLib.instance.api.crateApiVaultGenerateIdentity();
@@ -54,6 +55,9 @@ Future<SetupProgress> setupStep({
   stateDir: stateDir,
 );
 
+Future<bool> vaultMayExist({required String stateDir}) =>
+    RustLib.instance.api.crateApiVaultVaultMayExist(stateDir: stateDir);
+
 Future<KeysProgress> makeKeysStep({
   required List<int> seeds,
   required String invite,
@@ -66,6 +70,14 @@ Future<KeysProgress> makeKeysStep({
   stateDir: stateDir,
   confirmedWords: confirmedWords,
   createToken: createToken,
+);
+
+Future<List<String>> signersWithoutVault({
+  required List<int> seeds,
+  required List<int> material,
+}) => RustLib.instance.api.crateApiVaultSignersWithoutVault(
+  seeds: seeds,
+  material: material,
 );
 
 Future<void> forgetSetup({required String stateDir}) =>
@@ -199,11 +211,25 @@ class InviteInfo {
 class KeysProgress {
   final Uint8List? material;
   final List<String> waitingFor;
+  final List<String> wrong;
+  final KeysStage stage;
+  final bool vaultMayExist;
 
-  const KeysProgress({this.material, required this.waitingFor});
+  const KeysProgress({
+    this.material,
+    required this.waitingFor,
+    required this.wrong,
+    required this.stage,
+    required this.vaultMayExist,
+  });
 
   @override
-  int get hashCode => material.hashCode ^ waitingFor.hashCode;
+  int get hashCode =>
+      material.hashCode ^
+      waitingFor.hashCode ^
+      wrong.hashCode ^
+      stage.hashCode ^
+      vaultMayExist.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -211,8 +237,13 @@ class KeysProgress {
       other is KeysProgress &&
           runtimeType == other.runtimeType &&
           material == other.material &&
-          waitingFor == other.waitingFor;
+          waitingFor == other.waitingFor &&
+          wrong == other.wrong &&
+          stage == other.stage &&
+          vaultMayExist == other.vaultMayExist;
 }
+
+enum KeysStage { words, keys, signatures, logKey, done }
 
 class RelayStatusInfo {
   final BigInt? lastReached;

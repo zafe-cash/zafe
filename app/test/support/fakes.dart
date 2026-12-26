@@ -532,6 +532,17 @@ Future<void> settleTaps(WidgetTester tester) async {
 
 class FakeApi implements RustLibApi {
   static final checks = <String, payees_api.PayeeCheck>{};
+  static List<String>? withoutVault = const [];
+
+  @override
+  Future<bool> crateApiVaultVaultMayExist({required String stateDir}) async =>
+      false;
+
+  @override
+  Future<List<String>> crateApiVaultSignersWithoutVault({
+    required List<int> seeds,
+    required List<int> material,
+  }) async => withoutVault ?? (throw StateError('no answer'));
 
   @override
   List<payees_api.PayeeCheck> crateApiPayeesCheckPayees({
@@ -1190,7 +1201,7 @@ class FakeJoinActions implements JoinActions {
   final List<String> saidOver;
 
   @override
-  Future<List<String>> over() async => saidOver;
+  Future<List<String>> over(String id) async => saidOver;
   final List<String> calls;
   final List<members_api.JoinPeer> peers;
   final Object? failWith;
@@ -1198,7 +1209,7 @@ class FakeJoinActions implements JoinActions {
   final sent = <String>[];
 
   @override
-  Future<members_api.JoinStep> step(String confirmedWords) async {
+  Future<members_api.JoinStep> step(String id, String confirmedWords) async {
     sent.add(confirmedWords);
     if (confirmedWords.isNotEmpty && confirmedWords != confirmed) {
       calls.add('confirm $confirmedWords');
@@ -1213,16 +1224,16 @@ class FakeJoinActions implements JoinActions {
   }
 
   @override
-  Future<String> confirmedWords() async => restored;
+  Future<String> confirmedWords(String id) async => restored;
 
   @override
-  Future<void> forgetConfirmed() async => calls.add('forget words');
+  Future<void> forgetConfirmed(String id) async => calls.add('forget words');
 
   @override
   Future<void> startWatch(BuildContext context) async {}
 
   @override
-  Future<void> ready() async {
+  Future<void> ready(String id) async {
     calls.add('ready');
     if (failWith case final error?) throw error;
   }

@@ -80,8 +80,12 @@ void main() {
         await container
             .read(vaultProvider.notifier)
             .removeVault(phone.vault(vault));
-        await container.read(vaultProvider.notifier).abandonSetup();
-        await container.read(vaultProvider.notifier).cancelSetup();
+        await container
+            .read(vaultProvider.notifier)
+            .abandonSetup(phone.vault(vault));
+        await container
+            .read(vaultProvider.notifier)
+            .cancelSetup(phone.vault(vault));
         await checkVaultAndNotify();
         await checkVaultAndNotify();
         expect(await phone.kept(), before);

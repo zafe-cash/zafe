@@ -236,6 +236,22 @@ pub fn setup_step(
 pub struct KeysProgress {
     pub material: Option<Vec<u8>>,
     pub waiting_for: Vec<String>,
+    pub wrong: Vec<String>,
+    pub stage: KeysStage,
+    pub vault_may_exist: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeysStage {
+    Words,
+    Keys,
+    Signatures,
+    LogKey,
+    Done,
+}
+
+pub fn vault_may_exist(state_dir: String) -> bool {
+    node::vault_may_exist(std::path::Path::new(&state_dir))
 }
 
 pub fn make_keys_step(
@@ -259,15 +275,41 @@ pub fn make_keys_step(
         &mut OsRng,
     )))?;
     Ok(match progress {
-        node::SetupProgress::Waiting { missing, .. } => KeysProgress {
+        node::SetupProgress::Waiting {
+            stage,
+            missing,
+            wrong,
+        } => KeysProgress {
             material: None,
             waiting_for: missing.iter().map(hex::encode).collect(),
+            wrong: wrong.iter().map(hex::encode).collect(),
+            stage: match stage {
+                node::SetupStage::Words => KeysStage::Words,
+                node::SetupStage::Keys => KeysStage::Keys,
+                node::SetupStage::Signatures => KeysStage::Signatures,
+                node::SetupStage::LogKey => KeysStage::LogKey,
+            },
+            vault_may_exist: vault_may_exist(state_dir),
         },
         node::SetupProgress::Done(material) => KeysProgress {
             material: Some(material.to_bytes()?),
             waiting_for: Vec::new(),
+            wrong: Vec::new(),
+            stage: KeysStage::Done,
+            vault_may_exist: true,
         },
     })
+}
+
+pub fn signers_without_vault(seeds: Vec<u8>, material: Vec<u8>) -> Result<Vec<String>, ZafeError> {
+    let me = identity(&seeds)?;
+    let m = self::material(&material)?;
+    let missing = runtime().block_on(Box::pin(node::signers_without_vault(
+        &vault_relay(&m),
+        &me,
+        &m,
+    )))?;
+    Ok(missing.iter().map(hex::encode).collect())
 }
 
 pub fn forget_setup(state_dir: String) -> Result<(), ZafeError> {

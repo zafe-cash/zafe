@@ -238,6 +238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   KeysProgress dco_decode_keys_progress(dynamic raw);
 
   @protected
+  KeysStage dco_decode_keys_stage(dynamic raw);
+
+  @protected
   LastSeen dco_decode_last_seen(dynamic raw);
 
   @protected
@@ -909,6 +912,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   KeysProgress sse_decode_keys_progress(SseDeserializer deserializer);
+
+  @protected
+  KeysStage sse_decode_keys_stage(SseDeserializer deserializer);
 
   @protected
   LastSeen sse_decode_last_seen(SseDeserializer deserializer);
@@ -1752,6 +1758,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_keys_progress(KeysProgress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_keys_stage(KeysStage self, SseSerializer serializer);
 
   @protected
   void sse_encode_last_seen(LastSeen self, SseSerializer serializer);

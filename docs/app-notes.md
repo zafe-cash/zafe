@@ -132,6 +132,19 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   the left edge of a small phone at 2x text). Back closes an open menu before it leaves the
   screen (`PopScope`; neither Flutter menu handles Back). Tests: `test/app_menu_test.dart`. Home has pull to refresh (sync now).
 
+## Leaving a setup
+
+- Core writes `setup-may-exist` in the setup's folder just before this device's signature goes out (the creator: just
+  before the vault's first log entry). Unreadable counts as written. Before it, leaving deletes the setup. After it, the
+  key may count for a vault the others have, so the only way out is **Set aside** (`StoredVault.isAside`).
+- `unfinishedSetupsProvider` looks again at start, on resume and every minute, for setups set aside or left with
+  confirmed words. The background watch only notifies; it never writes keys.
+- A member takes the vault once the creator's log holds the vault this device built, whatever another member sent it.
+- `signersWithoutVault` (Receive's **Don't pay in yet**) counts a signer as having the vault once their app wrote in the
+  log or left a signed note there. A failed check is "couldn't check", never "all here".
+- Setup and join pages are keyed by vault id (`setup_of_open_vault.dart`); an answer for another vault is dropped.
+- `confirmUnlock` answers no if the open vault changed during the prompt.
+
 ## Tor (full notes)
 
 - **Tor ("Use Tor", Settings > Privacy; default off, per device)**: arti embedded through

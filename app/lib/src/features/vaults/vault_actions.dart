@@ -19,6 +19,7 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault.dart' as rust;
 import '../home/rename_sheet.dart';
+import '../onboarding/leave_setup.dart';
 import '../../core/security/desktop_secrets.dart';
 
 class VaultActionsMenu extends ConsumerWidget {
@@ -125,6 +126,12 @@ Future<void> confirmRemoveVault(
         }.length
       : 0;
   if (!context.mounted) return;
+  if (await ref.read(vaultProvider.notifier).isSetupThatMayExist(vaultId)) {
+    if (!context.mounted) return;
+    await setSetupAside(context, ref, vaultId: vaultId, name: name);
+    return;
+  }
+  if (!context.mounted) return;
   final remove = await showAppConfirm(
     context,
     title: linked ? 'Remove $name from $thisDevice?' : 'Remove "$name"?',
@@ -172,6 +179,17 @@ Future<void> confirmRemoveVault(
       );
       if (!anyway) return;
     }
+  }
+  if (vaults.isSetup(vaultId)) {
+    final left = await vaults.abandonSetup(vaultId);
+    if (!context.mounted) return;
+    if (left == SetupLeft.finished) return openFinished(context, ref, vaultId);
+    if (left == SetupLeft.mayExist) {
+      await setSetupAside(context, ref, vaultId: vaultId, name: name);
+      return;
+    }
+    context.go(ref.read(vaultProvider).landing);
+    return;
   }
   old
       ? await vaults.removeOldVault(vaultId)

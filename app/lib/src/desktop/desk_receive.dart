@@ -20,6 +20,7 @@ import '../core/widgets/decimal_amount_input_formatter.dart';
 import '../features/home/unapproved_spend.dart' show moneyAtRisk, receiveRisk;
 import '../features/payments/unapproved_words.dart';
 import '../features/receive/address_left_alert.dart';
+import '../features/receive/not_everyone_here.dart';
 import '../features/receive/replaced_address.dart';
 import '../providers/address_left_provider.dart';
 import '../features/signers/change_model.dart' show hasLeft, kSwitchLabel;
@@ -228,6 +229,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final unsafe = moneyAtRisk(ref) && !isOld;
     final hasLeft = left != null;
     final warned = held != null || unsafe || hasLeft;
+    final notEveryone = warned ? null : notEveryoneHere(ref);
     final short = deskIsShort(context);
     final size = short ? 230.0 : 300.0;
     return DeskPushedPage(
@@ -278,6 +280,16 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                             onPressed: () => _switch(() => _followHere(held)),
                           )
                         : null,
+                  ),
+                  const SizedBox(height: 18),
+                ],
+                if (!warned && notEveryone != null) ...[
+                  DeskNext(
+                    notEveryone.title,
+                    body: notEveryone.body,
+                    icon: DeskIcons.warn,
+                    tone: DeskTone.warn,
+                    lifted: true,
                   ),
                   const SizedBox(height: 18),
                 ],

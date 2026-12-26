@@ -1,3 +1,5 @@
+import '../../core/security/desktop_secrets.dart' show thisDevice;
+
 const kWhatZafeIs = 'A multisig for Zcash.';
 const kSharedControl = 'Payments go out only when enough signers approve.';
 const kNoSingleKey = 'Each signer holds their own key.';
@@ -19,3 +21,63 @@ String whatLosingKeysMeans({required int threshold, required int signers}) {
       ? 'Payments need every signer.'
       : 'Payments need $threshold of $signers signers. If more than $spare ${spare == 1 ? 'signer loses their key' : 'signers lose their keys'}, the funds can\'t be recovered.';
 }
+
+const kSetAside = 'Set aside';
+const kKeepsTrying = 'It finishes by itself, even if you close Zafe.';
+
+String get kSetAsideBody =>
+    'The others may already have this vault, and payments may need you. Tell '
+    'them first.\n\nYour key stays on $thisDevice. If the vault turns up, it '
+    'shows here by itself.';
+
+typedef KeysWords = ({String title, String body});
+
+KeysWords keysWaitWords({
+  required List<String> missing,
+  required List<String> wrong,
+  required bool mayExist,
+  required bool isGone,
+  required bool isOffline,
+}) {
+  if (isGone) {
+    return (
+      title: 'This setup is no longer on the server',
+      body:
+          'Call the others. If they have this vault, nobody should pay in: '
+          '$thisDevice isn\'t part of it yet. If they don\'t, start a new one '
+          'together.',
+    );
+  }
+  if (wrong.isNotEmpty) {
+    final who = namesList(wrong);
+    return (
+      title: 'Something is wrong with $who',
+      body: mayExist
+          ? 'Their app sent a different vault. Call the others: nobody should '
+                'pay in until every signer has it. Zafe keeps trying.'
+          : 'Their app sent a different vault, so nobody has this one yet. '
+                'Ask them to update Zafe, or start over without them.',
+    );
+  }
+  if (isOffline) {
+    return (
+      title: 'Can\'t reach the server',
+      body: mayExist
+          ? 'The others may already have this vault. Zafe keeps trying.'
+          : 'Zafe keeps trying.',
+    );
+  }
+  return (
+    title: 'Waiting for ${missing.isEmpty ? 'the others' : namesList(missing)}',
+    body: mayExist
+        ? 'Ask them to open Zafe. The others may already have this vault. '
+              '$kKeepsTrying'
+        : 'Ask them to open Zafe.',
+  );
+}
+
+String namesList(List<String> names) => switch (names) {
+  [final one] => one,
+  [...final first, final last] => '${first.join(', ')} and $last',
+  _ => '',
+};

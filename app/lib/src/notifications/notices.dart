@@ -921,6 +921,26 @@ VaultFacts setupFacts({required String vaultName, required bool hasWords}) =>
       },
     );
 
+VaultFacts madeFacts({required String vaultName}) {
+  const backUp = 'Back up your key before anyone pays in.';
+  return VaultFacts(
+    others: {
+      NoticeKind.setup: [
+        ItemNow(
+          kSetupItem,
+          const ['ready'],
+          isPast: true,
+          notice: Notice(
+            kSetupItem,
+            locked: const NoticeText('Your new vault is ready', backUp),
+            full: NoticeText('$vaultName: the vault is ready', backUp),
+          ),
+        ),
+      ],
+    },
+  );
+}
+
 VaultFacts seatFacts({required String vaultName}) {
   const done = 'The change of signers is done.';
   return VaultFacts(

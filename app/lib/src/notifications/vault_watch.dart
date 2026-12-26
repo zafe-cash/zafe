@@ -529,6 +529,14 @@ Future<void> _check(String? skipVaultId, DateTime Function() now) async {
 
 Future<void> _checkSetup(StoredVault v) async {
   try {
+    final name = rust_vault.parseInvite(invite: v.invite!).name;
+    if ((await JoinWords.read(v.id)).isNotEmpty) {
+      final keys = await stepKeys(v);
+      if (keys?.material != null) {
+        await tellVault(v.id, madeFacts(vaultName: name));
+      }
+      return;
+    }
     final p = await stepSetup(
       vaultId: v.id,
       seeds: v.identity!,
@@ -536,10 +544,7 @@ Future<void> _checkSetup(StoredVault v) async {
     );
     await tellVault(
       v.id,
-      setupFacts(
-        vaultName: rust_vault.parseInvite(invite: v.invite!).name,
-        hasWords: p.safetyNumber != null,
-      ),
+      setupFacts(vaultName: name, hasWords: p.safetyNumber != null),
     );
   } catch (e, st) {
     await _logBackgroundError('setup', e, st);

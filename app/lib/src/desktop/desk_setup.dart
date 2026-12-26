@@ -18,6 +18,7 @@ extension _DeskSetup on _SetupScreenState {
         : _tapError ?? _error;
 
     if (_keysReady || _confirming) {
+      final wait = _waitWords(vault);
       return DeskCeremony(
         step: 3,
         gold: true,
@@ -32,28 +33,39 @@ extension _DeskSetup on _SetupScreenState {
           children: [
             const Spacer(),
             Text(
-              _keysReady ? 'Vault keys ready' : 'Creating your vault keys',
+              _keysReady
+                  ? 'Vault keys ready'
+                  : wait?.title ?? 'Creating your vault keys',
+              textAlign: TextAlign.center,
               style: DesktopType.pageTitle.copyWith(color: d.ink),
             ),
             const SizedBox(height: 8),
-            Text(
-              _keysReady
-                  ? 'Your key is on $thisDevice.'
-                  : 'Each of you makes a key on your own device.',
-              textAlign: TextAlign.center,
-              style: DesktopType.body.copyWith(color: d.muted),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Text(
+                _keysReady
+                    ? 'Your key is on $thisDevice.'
+                    : wait?.body ??
+                          'Each of you makes a key on your own device.',
+                textAlign: TextAlign.center,
+                style: DesktopType.body.copyWith(
+                  color: wait == null ? d.muted : d.ink,
+                ),
+              ),
             ),
             const SizedBox(height: 20),
             _MemberChips(
               members: members,
               me: me,
-              waiting: _keysReady ? const [] : members,
+              waiting: _keysReady
+                  ? const []
+                  : vault.keysWait?.waitingFor ?? members,
               doneWord: 'done',
             ),
             const SizedBox(height: 18),
             if (!_keysReady)
               DeskButton(
-                label: 'Abandon setup',
+                label: _mayExist ? kSetAside : 'Abandon setup',
                 kind: DeskButtonKind.ghost,
                 onPressed: _leaving ? null : () => unawaited(_abandon()),
               ),

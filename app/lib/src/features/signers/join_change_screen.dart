@@ -171,9 +171,11 @@ class JoinActions {
   JoinActions(this._ref);
   final Ref _ref;
 
-  Future<rust.JoinStep> step(String confirmedWords) async {
-    final vault = _ref.read(vaultProvider);
-    final id = vault.activeId!;
+  StoredVault _vault(String id) =>
+      _ref.read(vaultProvider).vaults.firstWhere((v) => v.id == id);
+
+  Future<rust.JoinStep> step(String id, String confirmedWords) async {
+    final vault = _vault(id);
     final step = await rust.joinStep(
       seeds: vault.identity!,
       invite: vault.invite!,
@@ -208,21 +210,15 @@ class JoinActions {
     return step;
   }
 
-  Future<String> confirmedWords() async {
-    final id = _ref.read(vaultProvider).activeId;
-    return id == null ? '' : JoinWords.read(id);
-  }
+  Future<String> confirmedWords(String id) => JoinWords.read(id);
 
-  Future<void> forgetConfirmed() async {
-    final id = _ref.read(vaultProvider).activeId;
-    if (id != null) await JoinWords.write(id, null);
-  }
+  Future<void> forgetConfirmed(String id) => JoinWords.write(id, null);
 
   Future<void> startWatch(BuildContext context) =>
       startWatchWithPrimer(context);
 
-  Future<List<String>> over() async {
-    final vault = _ref.read(vaultProvider);
+  Future<List<String>> over(String id) async {
+    final vault = _vault(id);
     final says = await rust.joinRoomSays(
       seeds: vault.identity!,
       invite: vault.invite!,
@@ -230,9 +226,8 @@ class JoinActions {
     return says.over;
   }
 
-  Future<void> ready() async {
-    final vault = _ref.read(vaultProvider);
-    final id = vault.activeId!;
+  Future<void> ready(String id) async {
+    final vault = _vault(id);
     await rust.joinReady(
       seeds: vault.identity!,
       invite: vault.invite!,
@@ -259,10 +254,13 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
   Timer? _poll;
   rust.JoinStep? _step;
   String? _error;
+  late final String? _open = ref.read(vaultProvider).activeId;
+  String get _vaultId => _open!;
 
   @override
   void initState() {
     super.initState();
+    if (_open == null) return;
     Future.microtask(_start);
     _poll = Timer.periodic(const Duration(seconds: 3), (_) => _tick());
   }
@@ -275,7 +273,9 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
 
   Future<void> _start() async {
     if (!widget.after) {
-      final words = await ref.read(joinActionsProvider).confirmedWords();
+      final words = await ref
+          .read(joinActionsProvider)
+          .confirmedWords(_vaultId);
       if (!mounted) return;
       if (words.isNotEmpty) {
         setState(() {
@@ -307,7 +307,9 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
 
   Future<void> _pollOnce() async {
     try {
-      final step = await ref.read(joinActionsProvider).step(_confirmed);
+      final step = await ref
+          .read(joinActionsProvider)
+          .step(_vaultId, _confirmed);
       if (!mounted) return;
       if (step.material != null && !widget.after) {
         _poll?.cancel();
@@ -316,7 +318,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
       }
       final over = widget.after
           ? const <String>[]
-          : await ref.read(joinActionsProvider).over();
+          : await ref.read(joinActionsProvider).over(_vaultId);
       if (!mounted) return;
       setState(() {
         _step = step;
@@ -332,7 +334,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
       if (_isRestored &&
           e is ZafeError &&
           e.kind == ZafeErrorKind.verification) {
-        await ref.read(joinActionsProvider).forgetConfirmed();
+        await ref.read(joinActionsProvider).forgetConfirmed(_vaultId);
         if (!mounted) return;
         _isRestored = false;
         _confirmed = '';
@@ -362,7 +364,7 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     final colors = context.colors;
     final vault = ref.watch(vaultProvider);
     final invite = vault.invite;
-    if (invite == null) {
+    if (invite == null || vault.activeId != _open) {
       return const ZafeScreen(title: 'Joining', children: []);
     }
     final info = rust.readJoinInvite(invite: invite.trim());
@@ -623,7 +625,7 @@ class _JoinWaitingCardState extends ConsumerState<JoinWaitingCard> {
     if (GoRouter.of(context).state.matchedLocation != '/home') return;
     _answering = true;
     try {
-      await ref.read(joinActionsProvider).step('');
+      await ref.read(joinActionsProvider).step(vault.activeId!, '');
     } catch (_) {
     } finally {
       _answering = false;
@@ -720,18 +722,18 @@ class JoinBackupCard extends ConsumerStatefulWidget {
 }
 
 class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
-  Future<bool> _isBackedUp() async {
-    final id = ref.read(vaultProvider).activeId;
-    return id != null && (await VaultSummaries.read(id)).backedUp;
-  }
+  Future<bool> _isBackedUp(String id) async =>
+      (await VaultSummaries.read(id)).backedUp;
 
   Future<void> _backUp() async {
-    if (!await _isBackedUp()) {
+    final id = ref.read(vaultProvider).activeId;
+    if (id == null) return;
+    if (!await _isBackedUp(id)) {
       if (!mounted) return;
       await context.push('/export');
-      if (!await _isBackedUp()) throw const ActionCancelled();
+      if (!await _isBackedUp(id)) throw const ActionCancelled();
     }
-    await ref.read(joinActionsProvider).ready();
+    await ref.read(joinActionsProvider).ready(id);
   }
 
   @override

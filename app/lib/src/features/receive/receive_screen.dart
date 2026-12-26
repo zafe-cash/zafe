@@ -29,6 +29,7 @@ import '../signers/change_model.dart' show kSwitchLabel;
 import '../signers/change_screens.dart' show followChange, kNotSwitchedYet;
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
 import 'address_left_alert.dart';
+import 'not_everyone_here.dart';
 import 'replaced_address.dart';
 
 class ReceiveScreen extends ConsumerWidget {
@@ -144,9 +145,11 @@ class ReceiveScreen extends ConsumerWidget {
       );
     }
 
+    final notEveryone = notEveryoneHere(ref);
     return ZafeScreen(
       title: 'Receive',
       children: [
+        if (notEveryone != null) NotEveryoneAlert(notEveryone),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: ConstrainedBox(
