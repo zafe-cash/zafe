@@ -18,7 +18,7 @@ import { apkCertSha256, apkUrl, apkVersion, appName, downloadUrl, isOnPlay, oldA
     <h1>Get {appName}</h1>
     <p class="dl-lead">Beta, not yet audited. Start small.</p>
 
-    {!isOnPlay && !apkUrl && <p class="dl-lead">{appName} isn’t out yet.</p>}
+    {!isOnPlay && !apkUrl && <p class="dl-lead">The new {appName} isn’t out yet.</p>}
 
     {isOnPlay && <section class="dl-option dl-play" aria-labelledby="play-title">
       <h2 id="play-title">Google Play</h2>
@@ -61,7 +61,7 @@ import { apkCertSha256, apkUrl, apkVersion, appName, downloadUrl, isOnPlay, oldA
       <h2 id="old-title">The old Zafe app</h2>
       <p>Vaults made in it open only there. Both apps can be on one phone.</p>
       <div class="hx-actions">
-        <a class="hx-link" href="/docs/old-vaults">Move your money to {appName}</a>
+        <a class="hx-link" href="/docs/old-vaults">Move your money to the new {appName}</a>
         <a class="hx-link" href={oldAppPlayUrl} target="_blank" rel="noopener noreferrer">Old app on Google Play</a>
         <a class="hx-link" href={oldAppReleaseUrl} target="_blank" rel="noopener noreferrer">Old app’s APK</a>
       </div>
