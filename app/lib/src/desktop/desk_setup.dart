@@ -238,24 +238,9 @@ extension _DeskSetup on _SetupScreenState {
                 ),
                 if (isCreator && link != null && !gone) ...[
                   const SizedBox(height: 30),
-                  Container(
-                    width: 240,
-                    height: 240,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: d.paper,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: deskRaisedShadow(d),
-                    ),
-                    child: PrettyQrView.data(
-                      data: link,
-                      decoration: PrettyQrDecoration(
-                        shape: PrettyQrSquaresSymbol(
-                          color: d.paperInk,
-                          rounding: 0.3,
-                        ),
-                      ),
-                    ),
+                  DeskQrCard(
+                    data: link,
+                    semanticsLabel: 'QR code of the invite',
                   ),
                   const SizedBox(height: 20),
                   _CopyInvite(

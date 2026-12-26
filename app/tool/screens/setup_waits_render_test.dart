@@ -66,6 +66,10 @@ const _waits = {
 List<Override> _setup(KeysWait wait) =>
     deskWith(notifier: () => _WaitingVault(_Waiting(wait)));
 
+List<Override> _invite() => deskWith(
+  notifier: () => SetupVault(setupProgress(members: const [me, maya])),
+);
+
 List<Override> _receive(Future<List<String>> Function() missing) => [
   ...deskWith(),
   vaultAddressProvider.overrideWith(
@@ -183,6 +187,7 @@ void main() {
   testWidgets('phone', (tester) async {
     const setup = SetupScreen(vaultId: vaultId);
     await _shootPhone(tester, {
+      '0-invite': (_invite, setup, null),
       for (final MapEntry(key: name, value: wait) in _waits.entries)
         name: (() => _setup(wait), setup, _match),
       '6-aside': (() => _setup(_waits['2-signed']!), setup, _aside),
@@ -193,6 +198,7 @@ void main() {
 
   testWidgets('computer', (tester) async {
     await shootDesk(tester, 'setup-waits', [
+      const DeskShot('0-invite', _invite, path: '/setup'),
       for (final MapEntry(key: name, value: wait) in _waits.entries)
         DeskShot(name, () => _setup(wait), path: '/setup', act: _match),
       DeskShot(

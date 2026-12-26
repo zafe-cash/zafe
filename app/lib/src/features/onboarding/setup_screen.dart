@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../signers/safety_words.dart';
@@ -20,8 +19,8 @@ import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_confirm.dart';
+import '../../core/widgets/scan_qr.dart';
 import '../../core/widgets/app_icon.dart';
-import '../../core/widgets/dot_qr_shape.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
@@ -490,20 +489,10 @@ class _InviteCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Container(
-            width: 220,
-            height: 220,
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: colors.surface.qrCode,
-              borderRadius: BorderRadius.circular(AppRadii.large),
-            ),
-            child: PrettyQrView.data(
-              data: link,
-              decoration: const PrettyQrDecoration(
-                shape: DotQrShape(color: Color(0xFF0C0C0C)),
-              ),
-            ),
+          ScanQr(
+            data: link,
+            size: 240,
+            semanticsLabel: 'QR code of the invite',
           ),
           const SizedBox(height: AppSpacing.sm),
           Row(
@@ -836,7 +825,7 @@ class CreatingKeysScreen extends StatelessWidget {
                         AppIcon(
                           ready ? AppIcons.check : AppIcons.loader,
                           size: 24,
-                          color: ready ? colors.icon.value : colors.icon.accent,
+                          color: colors.icon.accent,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
