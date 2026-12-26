@@ -34,6 +34,13 @@ void main() {
     await settleDesk(tester);
     expect(find.text(kPublicVaultNote), findsOneWidget);
     expect(find.text('Spending limit'), findsOneWidget);
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .focusNode
+          .hasPrimaryFocus,
+      isTrue,
+    );
     expect(find.text('Over the limit, goes out after'), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'Grants');
     await tester.tap(find.byType(DeskSwitch));

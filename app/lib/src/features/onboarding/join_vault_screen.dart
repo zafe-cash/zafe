@@ -53,6 +53,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
   final _focus = FocusNode();
   final _myName = TextEditingController();
   final _myNameFocus = FocusNode();
+  final _deskJoinButton = GlobalKey<DeskActionButtonState>();
   rust.InviteInfo? _info;
   bool _fromLink = false;
 

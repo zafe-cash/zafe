@@ -155,6 +155,9 @@ extension _DeskExport on _ExportScreenState {
             autofocus: i == 0,
             invalid: _answers[i].text.trim().isNotEmpty && !_matches(i),
             onChanged: (_) => _deskSet(() {}),
+            onSubmitted: (_) => i < 2
+                ? _focus[i + 1].requestFocus()
+                : _deskCreate.currentState?.run(),
           ),
           if (_answers[i].text.trim().isNotEmpty && !_matches(i))
             DeskNote(
@@ -169,6 +172,7 @@ extension _DeskExport on _ExportScreenState {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             DeskActionButton(
+              key: _deskCreate,
               alignStart: true,
               label: 'Create backup',
               busyLabel: _writing ? 'Encrypting...' : null,

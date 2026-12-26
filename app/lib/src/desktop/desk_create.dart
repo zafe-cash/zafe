@@ -26,6 +26,7 @@ extension _DeskCreate on _CreateVaultScreenState {
             autofocus: true,
             hint: 'e.g. Grants committee',
             onChanged: (_) => _deskRefresh(),
+            onSubmitted: (_) => _myNameFocus.requestFocus(),
           ),
           const DeskLabel('Your name'),
           DeskInput(

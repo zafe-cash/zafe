@@ -253,6 +253,11 @@ class _DeskInputState extends State<DeskInput> {
   void initState() {
     super.initState();
     _focus.addListener(_changed);
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   void _changed() {
@@ -292,7 +297,6 @@ class _DeskInputState extends State<DeskInput> {
             child: TextField(
               controller: widget.controller,
               focusNode: _focus,
-              autofocus: widget.autofocus,
               enabled: widget.enabled,
               obscureText: widget.obscure,
               obscuringCharacter: '●',

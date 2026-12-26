@@ -72,6 +72,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   }();
   final _answers = [for (var i = 0; i < 3; i++) TextEditingController()];
   final _focus = [for (var i = 0; i < 3; i++) FocusNode()];
+  final _deskCreate = GlobalKey<DeskActionButtonState>();
 
   bool _showWords = true;
   rust.ExportedBackup? _done;

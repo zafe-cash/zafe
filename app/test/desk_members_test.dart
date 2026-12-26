@@ -437,6 +437,40 @@ void main() {
     expect(find.text('Encrypting...'), findsNothing);
   });
 
+  desk('the backup check starts in word one and Enter carries it through', (
+    tester,
+  ) async {
+    await pumpDesk(
+      tester,
+      overrides: signersWith(asksPassword: true),
+      path: '/export',
+    );
+    final words = [
+      for (final tile in find.byType(Text).evaluate())
+        if ((tile.widget as Text).data case final text?
+            when RegExp(r'^[a-z]{3,8}$').hasMatch(text))
+          text,
+    ];
+    await press(tester, 'I saved them');
+    final asked = [
+      for (final label in find.textContaining(RegExp(r'^Word \d+$')).evaluate())
+        int.parse((label.widget as Text).data!.split(' ').last),
+    ];
+    for (final (i, n) in asked.indexed) {
+      final field = find.byType(EditableText).at(i);
+      expect(
+        tester.widget<EditableText>(field).focusNode.hasPrimaryFocus,
+        isTrue,
+        reason: 'word $n',
+      );
+      await tester.enterText(field, words[n - 1]);
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settleDesk(tester);
+    }
+    expect(find.text('Export'), findsWidgets);
+  });
+
   desk('Esc leaves the backup from any step', (tester) async {
     final router = await pumpDesk(
       tester,

@@ -81,6 +81,7 @@ extension _DeskJoin on _JoinVaultScreenState {
               focusNode: _myNameFocus,
               autofocus: true,
               hint: kOthersSeeIt,
+              onSubmitted: (_) => _deskJoinButton.currentState?.run(),
               inputFormatters: [
                 MemberNames.ownName,
                 LengthLimitingTextInputFormatter(MemberNames.maxLength),
@@ -91,6 +92,7 @@ extension _DeskJoin on _JoinVaultScreenState {
           Align(
             alignment: Alignment.centerLeft,
             child: DeskActionButton(
+              key: _deskJoinButton,
               alignStart: true,
               label: info == null ? 'Join vault' : 'Join ${info.name}',
               large: true,

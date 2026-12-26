@@ -680,7 +680,7 @@ class DeskActionButtonState extends State<DeskActionButton> {
   String? _error;
 
   Future<void> run() async {
-    if (_busy || _done || _asking) return;
+    if (_busy || _done || _asking || !widget.enabled) return;
     final gate = widget.afterSeen ? SeenGate.read(context) : null;
     if (gate != null && !gate.readyToCommit()) return gate.showRest();
     if (widget.ask case final ask?) {
