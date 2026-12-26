@@ -48,6 +48,7 @@ import '../../providers/proposals_provider.dart';
 import '../../core/privacy/amount_display.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../providers/vault_address_provider.dart';
+import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../home/server_trust.dart' show hiddenActivityProvider;
 import '../payments/payment_page.dart' show HiddenActivityCard;
@@ -537,6 +538,13 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
   }
 
+  String? get _from {
+    final vault = ref.read(vaultProvider);
+    return vault.vaults.length < 2
+        ? null
+        : ref.read(activeVaultNameProvider) ?? vault.summary?.name;
+  }
+
   Future<void> _proposeOnce() async {
     _refuseOwn();
     final reviewed = _vaultKey;
@@ -546,7 +554,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     if (!await confirmUnlock(
       context,
       ref,
-      reason: 'Propose and approve this payment',
+      reason: _from == null
+          ? 'Propose and approve this payment'
+          : 'Propose and approve this payment from $_from',
       action: 'Propose',
       act: proposeAct(payments, shown, ref.read(chainClockProvider)),
     )) {
@@ -1390,6 +1400,10 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                                   );
                                 },
                               ),
+                              if (_from case final from?) ...[
+                                DetailRow(label: 'From', value: from),
+                                const DetailDivider(),
+                              ],
                               DetailRow(
                                 label: 'Approvals',
                                 value:

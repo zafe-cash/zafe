@@ -179,7 +179,7 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
         ).check ==
         FundsCheck.short;
     final current = vaults.where((v) => v.id == _vaultId).firstOrNull;
-    if (!_picked && current != null && short(current)) {
+    if (!_picked && !_confirmed && current != null && short(current)) {
       _vaultId = vaults.where((v) => !short(v)).firstOrNull?.id ?? _vaultId;
     }
     final tooMany = _request.payments.length > kMaxRecipients;

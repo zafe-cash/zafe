@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -233,13 +234,19 @@ Future<void> shareReceipt(BuildContext context, Receipt receipt) async {
   } catch (_) {
     file = null;
   }
-  await SharePlus.instance.share(
-    ShareParams(
-      text: text,
-      files: file == null ? null : [file],
-      sharePositionOrigin: origin,
-    ),
-  );
+  try {
+    await SharePlus.instance.share(
+      ShareParams(
+        text: text,
+        files: file == null ? null : [file],
+        sharePositionOrigin: origin,
+      ),
+    );
+  } finally {
+    if (file != null) {
+      unawaited(File(file.path).delete().then<void>((_) {}, onError: (_) {}));
+    }
+  }
 }
 
 Rect? shareOrigin(BuildContext context) {
