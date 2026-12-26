@@ -15,7 +15,10 @@ extension _DeskPlan on _ChangePlanState {
           now == '$threshold of $n' ? 'Still $now' : '$now → $threshold of $n',
         ),
       ],
-      line: 'Nothing changes until $now approve.',
+      line: [
+        ?fewerToSend(summary.threshold, threshold),
+        'Nothing changes until $now approve.',
+      ].join('. '),
     );
   }
 
@@ -109,6 +112,8 @@ extension _DeskPlan on _ChangePlanState {
             ),
           ),
           if (preview != null) const ReadingLine(offersServer: true),
+          if (fewerToSend(summary.threshold, k) case final fewer?)
+            _DeskWarning(fewer),
           if (found.hasError && preview == null) ...[
             const SizedBox(height: 10),
             _DeskWithAction(

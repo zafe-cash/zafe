@@ -233,6 +233,17 @@ final _pages = [
     preview: previewWith(everyone: true, stuckAtOld: [stuckAfter()]),
   ),
   _Page(
+    'proposing a member change that is all clear',
+    '/signers/change',
+    'Propose',
+    () => [
+      find.text('The vault gets a new address'),
+      find.text('No new payments from approval until it has moved.'),
+      find.text('Each signer saves a new backup before approving.'),
+    ],
+    preview: previewWith(),
+  ),
+  _Page(
     'turning the policy off',
     '/spending-policy/change/p1',
     'Approve turning it off',

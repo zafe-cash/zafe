@@ -251,10 +251,12 @@ String? fewerNeeded(rust.MemberChangeInfo c) {
   final settled =
       c.stage == rust.MemberChangeStage.done ||
       c.stage == rust.MemberChangeStage.takenBack;
-  if (settled || c.newThreshold >= c.oldThreshold) return null;
-  final signers = c.newThreshold == 1 ? 'signer' : 'signers';
-  return 'Only ${c.newThreshold} $signers will be needed to send, down from ${c.oldThreshold}';
+  return settled ? null : fewerToSend(c.oldThreshold, c.newThreshold);
 }
+
+String? fewerToSend(int before, int after) => after >= before
+    ? null
+    : 'Only $after ${after == 1 ? 'signer' : 'signers'} will be needed to send, down from $before';
 
 String stillSigners(ChangeInput input) {
   final leaving = input.change.leaving;

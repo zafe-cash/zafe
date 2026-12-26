@@ -4,16 +4,22 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/layout/mobile/seen_gate.dart';
+import 'package:zafe/src/core/widgets/app_button.dart';
+import 'package:zafe/src/desktop/desktop_kit.dart' show DeskHover;
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/change_model.dart';
 import 'package:zafe/src/features/signers/change_screens.dart';
 import 'package:zafe/src/rust/api/members.dart' as members;
+import 'package:zafe/src/rust/api/vault.dart' show VaultSummary;
 
 import 'support/desktop.dart';
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
 const _fewer = 'Only 2 signers will be needed to send, down from 3';
+
+const _fifth =
+    '7d10aa4be2c94f61835b0c6de7f8192a3b4c5d6e7f8091a2b3c4d5e6f7081929';
 
 class _Reasons extends FakeAuthenticator {
   _Reasons(super.calls);
@@ -24,6 +30,18 @@ class _Reasons extends FakeAuthenticator {
     seen.add(reason);
     return super.authenticate(reason);
   }
+}
+
+class _ThreeOfFive extends FakeVaultState {
+  @override
+  VaultSummary get summary => const VaultSummary(
+    vaultId: vaultId,
+    name: 'Grants',
+    network: 'main',
+    threshold: 3,
+    members: [me, maya, ravi, nina, _fifth],
+    birthdayHeight: 2,
+  );
 }
 
 members.MemberChangeInfo _change({
@@ -68,6 +86,7 @@ void main() {
     String location, {
     Size size = const Size(600, 2800),
     double textScale = 1,
+    FakeVaultState? vault,
   }) async {
     final calls = <String>[];
     final reasons = _Reasons(calls);
@@ -79,6 +98,7 @@ void main() {
       routes: {
         '/signers/change/:id': (GoRouterState s) =>
             ChangeScreen(id: s.pathParameters['id']!),
+        '/signers/change': (_) => const ChangePlanScreen(leaving: [ravi]),
         '/home': (_) => HomeView(onRefresh: () async {}),
       },
       overrides: [
@@ -86,6 +106,7 @@ void main() {
           items: [],
           calls: calls,
           changes: false,
+          vault: vault,
           authenticator: reasons,
         ),
         ...homeOverrides(),
@@ -180,4 +201,47 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  for (final (name, size) in [
+    ('phone', const Size(600, 2800)),
+    ('computer', const Size(1280, 1800)),
+  ]) {
+    testWidgets('the proposer is told too, $name', (tester) async {
+      if (name == 'computer') onLinux();
+      try {
+        final reasons = await open(
+          tester,
+          '/signers/change',
+          size: size,
+          vault: _ThreeOfFive(),
+        );
+        expect(shownText(tester), contains('3 of 4'));
+        expect(shownText(tester), isNot(contains('will be needed to send')));
+        await tester.tap(
+          name == 'computer'
+              ? find.byWidgetPredicate(
+                  (w) => w is DeskHover && w.semanticsLabel == 'Fewer',
+                )
+              : find
+                    .descendant(
+                      of: find.byType(ChangePlanScreen),
+                      matching: find.byType(AppButton),
+                    )
+                    .first,
+        );
+        await settleTaps(tester);
+        final line = find.textContaining(_fewer);
+        expect(line, findsOneWidget);
+        expect(
+          find.ancestor(of: line, matching: find.byType(MustSee)),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Propose').last);
+        await settleTaps(tester);
+        expect(reasons.seen.single, contains(_fewer));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 }

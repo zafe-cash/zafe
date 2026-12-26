@@ -709,10 +709,13 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       : null;
 
   Future<void> _propose(int threshold) async {
+    final before = ref.read(vaultProvider).summary?.threshold ?? threshold;
+    final fewer = fewerToSend(before, threshold);
     if (!await confirmUnlock(
       context,
       ref,
-      reason: 'Propose this change of signers',
+      reason:
+          'Propose this change of signers${fewer == null ? '' : '. $fewer'}',
       action: 'Propose',
       act: _planAct(threshold),
     )) {
@@ -909,6 +912,10 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             ),
           ),
         ),
+        if (fewerToSend(summary.threshold, k) case final fewer?) ...[
+          const SizedBox(height: AppSpacing.s),
+          AlertCard(fewer),
+        ],
         if (k != summary.threshold || n != summary.members.length) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -966,11 +973,14 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         ],
         const SizedBox(height: AppSpacing.md),
         for (final (i, point) in points.indexed)
-          PointRow(
-            icon: point.icon,
-            title: point.title,
-            body: point.body,
-            last: i == points.length - 1,
+          MustSee(
+            what: point,
+            child: PointRow(
+              icon: point.icon,
+              title: point.title,
+              body: point.body,
+              last: i == points.length - 1,
+            ),
           ),
       ],
     );
