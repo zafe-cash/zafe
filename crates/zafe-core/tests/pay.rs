@@ -36,7 +36,8 @@ use zafe_core::{
         VaultMaterial,
     },
     payments::{
-        send_ready, vault_address, Cancelled, Desk, IfPaidTwice, PayError, PaymentStatus, SendResult, Shown,
+        send_ready, vault_address, Cancelled, Desk, IfPaidTwice, PayError, PaymentStatus,
+        SendResult, Shown,
     },
     relay_client::{set_relay_alias, RelayClient},
     vault::{PayeeTerms, Purpose, VaultEvent, VaultState},
