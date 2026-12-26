@@ -147,6 +147,9 @@ either. The ones that lose money when broken:
 - **A joiner's name leaves only after their person confirmed the proposer's words**, to the proposer and
   the members the proposer's signed description names (`join::say_my_name`); names from others are dropped.
 - An invite is a bearer credential until membership is locked.
+- **Once this device's setup signature goes out, its key is never deleted by leaving** (`setup::vault_may_exist`,
+  written before the send): the others may hold a vault that needs it. Leaving only sets it aside, and
+  "checking" or "couldn't check" never counts as everyone having the vault (docs/app-notes.md "Leaving a setup").
 
 - **Setup** (`node::setup::setup_step`, one step per call): key records, then signatures over the
   descriptor, then the first log entry, then the log key. Whatever a message covers is on disk before it

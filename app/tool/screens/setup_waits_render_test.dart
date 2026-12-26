@@ -58,7 +58,8 @@ const _waits = {
     wrong: [maya],
     mayExist: true,
   ),
-  '4-gone': KeysWait(vaultId: vaultId, mayExist: true, isGone: true),
+  '4-gone-before': KeysWait(vaultId: vaultId, isGone: true),
+  '4-gone-signed': KeysWait(vaultId: vaultId, mayExist: true, isGone: true),
   '5-offline': KeysWait(vaultId: vaultId, mayExist: true, problem: 'offline'),
 };
 
@@ -70,12 +71,16 @@ List<Override> _receive(Future<List<String>> Function() missing) => [
   vaultAddressProvider.overrideWith(
     () => FakeAddress(const AsyncData(fullAddress)),
   ),
-  signersWithoutVaultProvider.overrideWith((ref) => missing()),
+  everyoneSeenProvider.overrideWith((ref, id) async => false),
+  signersWithoutVaultProvider.overrideWith(
+    (ref) async => (vaultId: vaultId, signers: await missing()),
+  ),
 ];
 
 final _receives = {
   '7-receive-one': () => _receive(() async => [ravi]),
   '8-receive-two': () => _receive(() async => [maya, ravi]),
+  '9-receive-checking': () => _receive(() => Completer<List<String>>().future),
   '9-receive-unknown': () => _receive(() async => throw StateError('offline')),
 };
 

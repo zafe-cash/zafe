@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -212,6 +214,17 @@ void main() {
     testWidgets('an unanswered check is no all clear', (tester) async {
       await shows(tester, null);
       expect(find.textContaining('couldn\'t check'), findsOneWidget);
+    });
+
+    testWidgets('a check still running is no all clear', (tester) async {
+      FakeApi.holdWithoutVault = Completer<void>();
+      addTearDown(() => FakeApi.holdWithoutVault = null);
+      await shows(tester, const []);
+      expect(find.text('Don\'t pay in yet'), findsOneWidget);
+      expect(find.textContaining('Checking that every'), findsOneWidget);
+      FakeApi.holdWithoutVault!.complete();
+      await settleTaps(tester);
+      expect(find.text('Don\'t pay in yet'), findsNothing);
     });
 
     testWidgets('once seen, nobody is named again', (tester) async {

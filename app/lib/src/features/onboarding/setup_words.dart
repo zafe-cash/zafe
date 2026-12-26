@@ -47,10 +47,11 @@ KeysWords keysWaitWords({
   if (isGone) {
     return (
       title: 'This setup is no longer on the server',
-      body:
-          'Call the others. If they have this vault, nobody should pay in: '
-          '$thisDevice isn\'t part of it yet. If they don\'t, start a new one '
-          'together.',
+      body: mayExist
+          ? 'Call the others. If they have this vault, nobody should pay in: '
+                'it hasn\'t reached $thisDevice. If they don\'t, start a new one '
+                'together.'
+          : 'Nobody has this vault. Start a new one together.',
     );
   }
   if (wrong.isNotEmpty) {

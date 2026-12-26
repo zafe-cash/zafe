@@ -533,6 +533,7 @@ Future<void> settleTaps(WidgetTester tester) async {
 class FakeApi implements RustLibApi {
   static final checks = <String, payees_api.PayeeCheck>{};
   static List<String>? withoutVault = const [];
+  static Completer<void>? holdWithoutVault;
 
   @override
   Future<bool> crateApiVaultVaultMayExist({required String stateDir}) async =>
@@ -542,7 +543,10 @@ class FakeApi implements RustLibApi {
   Future<List<String>> crateApiVaultSignersWithoutVault({
     required List<int> seeds,
     required List<int> material,
-  }) async => withoutVault ?? (throw StateError('no answer'));
+  }) async {
+    await holdWithoutVault?.future;
+    return withoutVault ?? (throw StateError('no answer'));
+  }
 
   @override
   List<payees_api.PayeeCheck> crateApiPayeesCheckPayees({

@@ -10,21 +10,36 @@ import 'vault_provider.dart';
 
 const _askAgain = Duration(seconds: 15);
 
-final signersWithoutVaultProvider = FutureProvider.autoDispose<List<String>>((
+typedef WithoutVault = ({String? vaultId, List<String> signers});
+
+Set<String> _othersIn(VaultState vault) => {
+  for (final m in vault.summary?.members ?? const <String>[])
+    if (m != vault.myKeyHex) m,
+};
+
+Future<Set<String>> _seenIn(String id) async => {
+  ...?(await SharedPreferences.getInstance()).getStringList(haveVaultKey(id)),
+};
+
+final everyoneSeenProvider = FutureProvider.autoDispose.family<bool, String>((
+  ref,
+  id,
+) async {
+  ref.watch(vaultProvider.select((v) => v.vaultKey));
+  final others = _othersIn(ref.read(vaultProvider));
+  return (await _seenIn(id)).containsAll(others);
+});
+
+final signersWithoutVaultProvider = FutureProvider.autoDispose<WithoutVault>((
   ref,
 ) async {
   ref.watch(vaultProvider.select((v) => v.vaultKey));
   final vault = ref.read(vaultProvider);
   final id = vault.activeId;
-  final members = vault.summary?.members;
-  if (id == null || members == null) return const [];
-  final others = {
-    for (final m in members)
-      if (m != vault.myKeyHex) m,
-  };
-  final prefs = await SharedPreferences.getInstance();
-  final seen = {...?prefs.getStringList(haveVaultKey(id))};
-  if (seen.containsAll(others)) return const [];
+  final others = _othersIn(vault);
+  if (id == null || others.isEmpty) return (vaultId: id, signers: <String>[]);
+  final seen = await _seenIn(id);
+  if (seen.containsAll(others)) return (vaultId: id, signers: <String>[]);
 
   final again = Timer(_askAgain, ref.invalidateSelf);
   ref.onDispose(again.cancel);
@@ -44,10 +59,14 @@ final signersWithoutVaultProvider = FutureProvider.autoDispose<List<String>>((
   }
   final here = {...seen, ...others.difference(missing)};
   if (here.length > seen.length) {
+    final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(haveVaultKey(id), [...here]);
   }
-  return [
-    for (final m in others)
-      if (!here.contains(m)) m,
-  ];
+  return (
+    vaultId: id,
+    signers: [
+      for (final m in others)
+        if (!here.contains(m)) m,
+    ],
+  );
 }, retry: (_, _) => null);
