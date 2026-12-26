@@ -589,6 +589,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `pageTransitionsTheme` and always slides. Large desktop art draws with
   `RenderingStrategy.raster` under `RasterScale` (`DeskRasterArt`, `WelcomeArt(raster:)`):
   Impeller has no picture cache, so vector art redrawn per frame made transitions lag.
+  Desktop gradients go through `GradientFill` / `paintGradient` (`gradient_fill.dart`, pinned by
+  a test), never `BoxDecoration(gradient:)`: Impeller's desktop shader multiplies pixels at 16
+  bits on some drivers (llvmpipe: VMs, no GPU), so a wide gradient turned solid after ~60 px.
   Test desktop builds locally before pushing (Linux under WSLg: `docs/app-notes.md`).
 - **Payment drafts** (`features/send/payment_drafts.dart`): one per stored vault, in memory only, never
   written to disk; the composer writes every change through (`_deskKeep`), since a sidebar click calls
