@@ -53,7 +53,6 @@ class _Api extends FakeApi {
         network: 'main',
         threshold: 2,
         members: const [],
-        birthdayHeight: 2,
       );
 }
 

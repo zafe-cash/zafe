@@ -127,16 +127,10 @@ fn set_up(phones: &mut [Phone], policy: Option<SpendingPolicy>) {
         policy,
     };
     let seeds = phones[0].seeds.clone();
-    let invite = vault::create_vault(relay, server(), seeds, "Grants".into(), terms, None).unwrap();
+    let invite = vault::create_vault(relay, seeds, "Grants".into(), terms, None).unwrap();
     for phone in &phones[1..] {
         phone.here();
-        vault::join_vault(
-            server(),
-            "regtest".into(),
-            phone.seeds.clone(),
-            invite.clone(),
-        )
-        .unwrap();
+        vault::join_vault("regtest".into(), phone.seeds.clone(), invite.clone()).unwrap();
     }
     let mut words = vec![None; phones.len()];
     for _ in 0..20 {

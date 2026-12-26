@@ -74,7 +74,6 @@ async fn a_phone_that_read_a_large_history_in_parts_still_reads_it_a_day_later()
     let member = &world.members[0];
     let vault = member.material.descriptor.vault().unwrap();
     let network = ZafeNetwork::from_name("regtest").unwrap();
-    let birthday = member.material.descriptor.birthday_height;
     let sizes = world
         .chain
         .clone()
@@ -88,15 +87,7 @@ async fn a_phone_that_read_a_large_history_in_parts_still_reads_it_a_day_later()
     let mut answers = Vec::new();
     for round in 0..8u64 {
         let now = NOW + round * 25 * 400;
-        let read = read_chain(
-            &mut server,
-            network,
-            &[&vault],
-            birthday,
-            &member.files,
-            now,
-        )
-        .await;
+        let read = read_chain(&mut server, network, &[&vault], &member.files, now).await;
         world.chain.fund(&world.address, &[ZEC / 10]);
         world.chain.mine(399);
         world
@@ -112,16 +103,9 @@ async fn a_phone_that_read_a_large_history_in_parts_still_reads_it_a_day_later()
     world
         .chain
         .set(|node| node.later_secs = 8 * 25 * 400 + 24 * 3600);
-    let after = read_chain(
-        &mut server,
-        network,
-        &[&vault],
-        birthday,
-        &member.files,
-        now,
-    )
-    .await
-    .map(|view| view.history.coins.len());
+    let after = read_chain(&mut server, network, &[&vault], &member.files, now)
+        .await
+        .map(|view| view.history.coins.len());
     assert!(
         after.is_ok(),
         "in parts: {answers:?}; a day later: {after:?}"
@@ -136,8 +120,7 @@ async fn read_at(
 ) -> Result<zafe_core::chain_access::ChainView, zafe_core::chain_access::ChainError> {
     let vault = member.material.descriptor.vault().unwrap();
     let network = ZafeNetwork::from_name("regtest").unwrap();
-    let birthday = member.material.descriptor.birthday_height;
-    read_chain(server, network, &[&vault], birthday, files, now).await
+    read_chain(server, network, &[&vault], files, now).await
 }
 
 #[tokio::test]

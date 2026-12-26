@@ -97,7 +97,6 @@ class _State extends VaultState {
     network: 'test',
     threshold: 2,
     members: [_me, _bob, _cara],
-    birthdayHeight: 2,
   );
 
   @override

@@ -344,7 +344,7 @@ fn what_was_written_before_the_policy_identifier_is_refused_by_its_version() {
         UnsupportedVersion {
             format: Format::VaultMaterial,
             found: 4,
-            supported: 5
+            supported: 6
         }
     );
     assert_eq!(
@@ -352,7 +352,7 @@ fn what_was_written_before_the_policy_identifier_is_refused_by_its_version() {
         UnsupportedVersion {
             format: Format::ViewMaterial,
             found: 2,
-            supported: 4
+            supported: 5
         }
     );
     assert_eq!(
@@ -360,7 +360,7 @@ fn what_was_written_before_the_policy_identifier_is_refused_by_its_version() {
         VaultError::UnsupportedVersion(UnsupportedVersion {
             format: Format::VaultEvent,
             found: 15,
-            supported: 17
+            supported: 18
         })
     );
     for (format, found) in [

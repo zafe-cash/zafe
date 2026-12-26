@@ -88,7 +88,6 @@ class FakeVaultState extends VaultState {
     network: 'main',
     threshold: 2,
     members: members3,
-    birthdayHeight: 2,
   );
 
   @override
@@ -115,7 +114,6 @@ class ThreeOfFiveState extends FakeVaultState {
     network: 'main',
     threshold: 3,
     members: [me, maya, ravi, nina, _fifth],
-    birthdayHeight: 2,
   );
 }
 

@@ -59,6 +59,10 @@ pub const NEARLY_FULL_PERCENT: u64 = 90;
 
 pub const YOUNG_MAILBOX_DAYS: i64 = 30;
 
+pub const FILLING_UP_PERCENT: u64 = 70;
+
+pub const UNFINISHED_RESTORE_SECS: u64 = 3600;
+
 pub const DELIVERY_RETENTION_SECS: u64 = 30 * 24 * 3600;
 
 pub const MAX_MEMBERS: u16 = 64;
@@ -95,6 +99,8 @@ pub struct Relay {
     per_key: Option<Arc<Buckets<[u8; 32]>>>,
     per_ip: Option<Arc<Buckets<std::net::IpAddr>>>,
     creates_per_ip: Option<Arc<Buckets<std::net::IpAddr>>>,
+    young_bytes_per_ip: Option<Arc<Buckets<std::net::IpAddr>>>,
+    young_bytes_per_site: Option<Arc<Buckets<std::net::IpAddr>>>,
     client_ip_header: Option<String>,
     limits: Limits,
     quotas: Quotas,
@@ -234,7 +240,8 @@ CREATE TABLE IF NOT EXISTS mailboxes (
     vault_id BLOB,
     last_seen_day INTEGER NOT NULL DEFAULT 0,
     created_day INTEGER NOT NULL DEFAULT 0,
-    shared INTEGER NOT NULL DEFAULT 0
+    shared INTEGER NOT NULL DEFAULT 0,
+    restored_bytes INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS members (
     mailbox BLOB NOT NULL,
@@ -355,8 +362,11 @@ impl Relay {
             |r| r.get(0),
         )?;
         match found {
-            7..=9 => migrate_from_v9(&conn)?,
-            10 => {}
+            7..=9 => {
+                migrate_from_v9(&conn)?;
+                count_restored(&conn)?;
+            }
+            10 | 11 => count_restored(&conn)?,
             0 if !has_tables => {}
             _ => version::check(version::Format::RelayDb, found)?,
         }
@@ -369,6 +379,8 @@ impl Relay {
             per_key: None,
             per_ip: None,
             creates_per_ip: None,
+            young_bytes_per_ip: None,
+            young_bytes_per_site: None,
             client_ip_header: None,
             limits: Limits::none(),
             quotas: Quotas::none(),
@@ -377,14 +389,15 @@ impl Relay {
             names: Arc::new([]),
             waiters: Arc::new(Waiters::new(
                 wait::DEFAULT_WAITS_PER_KEY,
+                wait::DEFAULT_WAITS_PER_ADDRESS,
                 wait::DEFAULT_WAITS_TOTAL,
             )),
             pushes: Arc::new(push::Pushes::default()),
         })
     }
 
-    pub fn with_wait_caps(mut self, per_key: usize, total: usize) -> Self {
-        self.waiters = Arc::new(Waiters::new(per_key, total));
+    pub fn with_wait_caps(mut self, per_key: usize, per_address: usize, total: usize) -> Self {
+        self.waiters = Arc::new(Waiters::new(per_key, per_address, total));
         self
     }
 
@@ -404,15 +417,82 @@ impl Relay {
         self
     }
 
-    fn nearly_full(&self, db: &Connection) -> Result<bool, RelayError> {
+    fn percent_full(&self, db: &Connection) -> Result<u64, RelayError> {
         let Some(cap) = self.quotas.db_bytes else {
-            return Ok(false);
+            return Ok(0);
         };
         let pages: i64 = db.pragma_query_value(None, "page_count", |r| r.get(0))?;
         let free: i64 = db.pragma_query_value(None, "freelist_count", |r| r.get(0))?;
         let page: i64 = db.pragma_query_value(None, "page_size", |r| r.get(0))?;
         let used = (pages - free).max(0) as u64 * page.max(0) as u64;
-        Ok(used.saturating_mul(100) >= cap.saturating_mul(NEARLY_FULL_PERCENT))
+        Ok(used.saturating_mul(100) / cap.max(1))
+    }
+
+    fn nearly_full(&self, db: &Connection) -> Result<bool, RelayError> {
+        Ok(self.percent_full(db)? >= NEARLY_FULL_PERCENT)
+    }
+
+    pub fn filling_up(&self) -> Result<Option<u64>, RelayError> {
+        let db = self.db.lock().expect("lock");
+        Ok(Some(self.percent_full(&db)?).filter(|percent| *percent >= FILLING_UP_PERCENT))
+    }
+
+    fn age_in_days(&self, mb: &MailboxRow) -> i64 {
+        self.today() - mb.created_day
+    }
+
+    fn allowance(
+        &self,
+        mb: &MailboxRow,
+        cap: Option<u64>,
+        monthly: Option<u64>,
+        restored: u64,
+    ) -> Option<u64> {
+        let Some(monthly) = monthly.filter(|_| self.create_token.is_none()) else {
+            return cap;
+        };
+        let months = 1 + self.age_in_days(mb).max(0) as u64 / YOUNG_MAILBOX_DAYS as u64;
+        let earned = monthly.saturating_mul(months).saturating_add(restored);
+        Some(cap.map_or(earned, |cap| cap.min(earned)))
+    }
+
+    fn charge_young_bytes(
+        &self,
+        ip: Option<std::net::IpAddr>,
+        bytes: usize,
+    ) -> Result<(), RelayError> {
+        if self.create_token.is_some() {
+            return Ok(());
+        }
+        let site = ip.and_then(limits::site_of);
+        for (buckets, from) in [
+            (&self.young_bytes_per_ip, ip),
+            (&self.young_bytes_per_site, site),
+        ] {
+            if let (Some(buckets), Some(from)) = (buckets, from) {
+                buckets
+                    .take_many(from, bytes as u64, self.now())
+                    .map_err(RelayError::RateLimited)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn charge_write(
+        &self,
+        ip: Option<std::net::IpAddr>,
+        mb: &MailboxRow,
+        bytes: usize,
+    ) -> Result<(), RelayError> {
+        match self.age_in_days(mb) < YOUNG_MAILBOX_DAYS {
+            true => self.charge_young_bytes(ip, bytes),
+            false => Ok(()),
+        }
+    }
+
+    fn may_take_over(&self, mb: &MailboxRow) -> bool {
+        let is_unfinished = !mb.sealed && mb.join_token_hash == [0; 32];
+        is_unfinished && self.now().saturating_sub(mb.issued_at) >= UNFINISHED_RESTORE_SECS
     }
 
     fn check_room_for_creation(&self) -> Result<(), RelayError> {
@@ -424,7 +504,7 @@ impl Relay {
     }
 
     fn check_room_for_write(&self, db: &Connection, mb: &MailboxRow) -> Result<(), RelayError> {
-        if self.today() - mb.created_day < YOUNG_MAILBOX_DAYS && self.nearly_full(db)? {
+        if self.age_in_days(mb) < YOUNG_MAILBOX_DAYS && self.nearly_full(db)? {
             return Err(RelayError::QuotaExceeded(Quota::Relay));
         }
         Ok(())
@@ -469,6 +549,12 @@ impl Relay {
         self.per_key = limits.per_key.map(|r| Arc::new(Buckets::new(r)));
         self.per_ip = limits.per_ip.map(|r| Arc::new(Buckets::new(r)));
         self.creates_per_ip = limits.creates_per_ip.map(|r| Arc::new(Buckets::daily(r)));
+        self.young_bytes_per_ip = limits
+            .young_bytes_per_ip
+            .map(|r| Arc::new(Buckets::daily(r)));
+        self.young_bytes_per_site = limits
+            .young_bytes_per_ip
+            .map(|r| Arc::new(Buckets::daily(r.times(limits::CLIENTS_PER_SITE))));
         self.client_ip_header = limits.client_ip_header.clone();
         self.limits = limits;
         self
@@ -563,6 +649,10 @@ impl Relay {
         }
         if let Some(b) = &self.creates_per_ip {
             b.prune(self.now());
+        }
+        let young = [&self.young_bytes_per_ip, &self.young_bytes_per_site];
+        for buckets in young.into_iter().flatten() {
+            buckets.prune(self.now());
         }
         let cutoff = self.now().saturating_sub(DELIVERY_RETENTION_SECS) as i64;
         let mut deleted = 0;
@@ -781,6 +871,17 @@ fn migrate_from_v9(conn: &Connection) -> Result<(), RelayError> {
     Ok(())
 }
 
+fn count_restored(conn: &Connection) -> Result<(), RelayError> {
+    conn.execute_batch(
+        "BEGIN;
+         ALTER TABLE mailboxes ADD COLUMN restored_bytes INTEGER NOT NULL DEFAULT 0;
+         UPDATE mailboxes SET restored_bytes = log_bytes;
+         PRAGMA user_version = 12;
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
 fn count_log(tx: &Connection, mailbox: &[u8], author: &[u8], len: usize) -> Result<(), RelayError> {
     tx.execute(
         "INSERT INTO log_counts (mailbox, author, bytes) VALUES (?1, ?2, ?3)
@@ -834,6 +935,7 @@ fn uncount(tx: &Connection, gone: &[Gone]) -> Result<(), RelayError> {
 fn check_delivery_quotas(
     tx: &Connection,
     quotas: &Quotas,
+    delivery_bytes: Option<u64>,
     mailbox: &MailboxId,
     sender: &[u8; 32],
     recipients: &[[u8; 32]],
@@ -862,7 +964,7 @@ fn check_delivery_quotas(
             }
         }
     }
-    if let Some(cap) = quotas.delivery_bytes {
+    if let Some(cap) = delivery_bytes {
         let adding = len.saturating_mul(recipients.len() as u64);
         let charged = readers::charged_sender(tx, mailbox, sender)?;
         let (total, mine): (i64, i64) = tx.query_row(
@@ -903,6 +1005,7 @@ struct MailboxRow {
     last_seen_day: i64,
     created_day: i64,
     shared: bool,
+    restored_bytes: u64,
 }
 
 fn arr32(v: Vec<u8>) -> Result<[u8; 32], RelayError> {
@@ -913,7 +1016,7 @@ fn mailbox(db: &Connection, id: &MailboxId) -> Result<MailboxRow, RelayError> {
     let row = db
         .query_row(
             "SELECT creator, join_token_hash, max_members, sealed, threshold, created_at,
-                    vault_id, last_seen_day, shared, created_day
+                    vault_id, last_seen_day, shared, created_day, restored_bytes
              FROM mailboxes WHERE id = ?1",
             params![&id[..]],
             |r| {
@@ -931,13 +1034,14 @@ fn mailbox(db: &Connection, id: &MailboxId) -> Result<MailboxRow, RelayError> {
                         r.get::<_, i64>(7)?,
                         r.get::<_, i64>(8)?,
                         r.get::<_, i64>(9)?,
+                        r.get::<_, i64>(10)?,
                     ),
                 ))
             },
         )
         .optional()?
         .ok_or(RelayError::NotFound)?;
-    let (row, (vault_id, last_seen_day, shared, created_day)) = row;
+    let (row, (vault_id, last_seen_day, shared, created_day, restored_bytes)) = row;
     Ok(MailboxRow {
         creator: arr32(row.0)?,
         join_token_hash: arr32(row.1)?,
@@ -951,6 +1055,7 @@ fn mailbox(db: &Connection, id: &MailboxId) -> Result<MailboxRow, RelayError> {
         last_seen_day,
         created_day,
         shared: shared != 0,
+        restored_bytes: u64::try_from(restored_bytes).unwrap_or(0),
     })
 }
 
@@ -1309,7 +1414,7 @@ async fn reseed(
     let exists = {
         let db = relay.db.lock().expect("lock");
         match mailbox(&db, &p.mailbox) {
-            Ok(_) => true,
+            Ok(mb) => !takes_over(&relay, &db, p, &mb, &signer)?,
             Err(RelayError::NotFound) => false,
             Err(e) => return Err(e),
         }
@@ -1321,7 +1426,14 @@ async fn reseed(
 
     let mut db = relay.db.lock().expect("lock");
     let tx = db.transaction()?;
-    let stored_vault = match mailbox(&tx, &p.mailbox) {
+    let mut found = mailbox(&tx, &p.mailbox);
+    if let Ok(mb) = &found {
+        if !exists && takes_over(&relay, &tx, p, mb, &signer)? {
+            delete_mailbox(&tx, &p.mailbox)?;
+            found = Err(RelayError::NotFound);
+        }
+    }
+    let stored_vault = match found {
         Err(RelayError::NotFound) if exists => return Err(RelayError::NotFound),
         Err(RelayError::NotFound) => {
             tx.execute(
@@ -1428,9 +1540,10 @@ async fn reseed(
         head = *hash;
     }
     tx.execute(
-        "UPDATE mailboxes SET log_bytes = ?2 WHERE id = ?1",
-        params![&p.mailbox[..], used],
+        "UPDATE mailboxes SET log_bytes = ?2, restored_bytes = ?2, created_at = ?3 WHERE id = ?1",
+        params![&p.mailbox[..], used, relay.now() as i64],
     )?;
+    relay.charge_young_bytes(ip, batch.iter().map(Vec::len).sum())?;
     if let (None, Some(v)) = (stored_vault, vault) {
         tx.execute(
             "UPDATE mailboxes SET vault_id = ?2 WHERE id = ?1",
@@ -1452,6 +1565,18 @@ async fn reseed(
         open,
         restored: true,
     })
+}
+
+fn takes_over(
+    relay: &Relay,
+    db: &Connection,
+    p: &Reseed,
+    mb: &MailboxRow,
+    signer: &[u8; 32],
+) -> Result<bool, RelayError> {
+    Ok(mb.creator != *signer
+        && relay.may_take_over(mb)
+        && member(db, &p.mailbox, signer)?.is_some())
 }
 
 async fn mailboxes(State(relay): State<Relay>, body: Bytes) -> RelayResult {
@@ -1506,7 +1631,11 @@ async fn forget_push(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     ok(&())
 }
 
-async fn post_envelope(State(relay): State<Relay>, body: Bytes) -> RelayResult {
+async fn post_envelope(
+    State(relay): State<Relay>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
+    body: Bytes,
+) -> RelayResult {
     let req = verified::<PostEnvelope>(&relay, &body)?;
     let body = &req.payload.envelope;
     if body.len() > zafe_proto::relay::MAX_ENTRY_BYTES {
@@ -1520,6 +1649,9 @@ async fn post_envelope(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     envelope
         .verify(&req.signer)
         .map_err(|_| RelayError::Unauthenticated)?;
+    if h.seq / 1_000_000 > relay.now().saturating_add(2 * MAX_REQUEST_SKEW_SECS) {
+        return Err(RelayError::Stale);
+    }
     let mut db = relay.db.lock().expect("lock");
     let tx = db.transaction()?;
     let mb = mailbox(&tx, &h.mailbox)?;
@@ -1571,11 +1703,18 @@ async fn post_envelope(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     check_delivery_quotas(
         &tx,
         &relay.quotas,
+        relay.allowance(
+            &mb,
+            relay.quotas.delivery_bytes,
+            relay.quotas.young_bytes,
+            0,
+        ),
         &h.mailbox,
         &sender,
         &recipients,
         body.len(),
     )?;
+    relay.charge_write(ip, &mb, body.len().saturating_mul(recipients.len()))?;
     if from_member {
         relay.touch(&tx, &h.mailbox, &mb, &sender)?;
     }
@@ -1727,7 +1866,11 @@ async fn inbox_ack(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     ok(&InboxAckResponse { deleted })
 }
 
-async fn log_append_labelled(State(relay): State<Relay>, body: Bytes) -> RelayResult {
+async fn log_append_labelled(
+    State(relay): State<Relay>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
+    body: Bytes,
+) -> RelayResult {
     let req = verified::<LabelledAppend>(&relay, &body)?;
     relay.check_fresh(req.payload.timestamp)?;
     if req.payload.entry.len() > zafe_proto::relay::MAX_ENTRY_BYTES {
@@ -1743,6 +1886,7 @@ async fn log_append_labelled(State(relay): State<Relay>, body: Bytes) -> RelayRe
     let hash = entry.hash().map_err(|_| RelayError::BadRequest)?;
     append_entry(
         &relay,
+        ip,
         &req.payload.mailbox,
         &entry,
         hash,
@@ -1753,6 +1897,7 @@ async fn log_append_labelled(State(relay): State<Relay>, body: Bytes) -> RelayRe
 
 fn append_entry(
     relay: &Relay,
+    ip: Option<std::net::IpAddr>,
     label: &MailboxId,
     entry: &LogEntry,
     hash: [u8; 32],
@@ -1793,7 +1938,11 @@ fn append_entry(
         return Err(RelayError::Forbidden);
     }
     relay.check_room_for_write(&tx, &mb)?;
-    if let Some(cap) = relay.quotas.log_bytes {
+    let (cap, monthly) = (relay.quotas.log_bytes, relay.quotas.young_bytes);
+    let whole = relay.allowance(&mb, cap, monthly, mb.restored_bytes);
+    let half = |cap: Option<u64>| cap.map(quota::author_log_cap);
+    let each = relay.allowance(&mb, half(cap), half(monthly), mb.restored_bytes);
+    if whole.or(each).is_some() {
         let (used, mine): (i64, i64) = tx.query_row(
             "SELECT (SELECT log_bytes FROM mailboxes WHERE id = ?1),
                     (SELECT COALESCE(SUM(bytes), 0) FROM log_counts
@@ -1801,13 +1950,15 @@ fn append_entry(
             params![&label[..], &h.author[..]],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        let adding = bytes.len() as u64;
-        if (used.max(0) as u64).saturating_add(adding) > cap
-            || (mine.max(0) as u64).saturating_add(adding) > quota::author_log_cap(cap)
-        {
+        let is_over = |had: i64, cap: Option<u64>| {
+            let after = (had.max(0) as u64).saturating_add(bytes.len() as u64);
+            cap.is_some_and(|cap| after > cap)
+        };
+        if is_over(used, whole) || is_over(mine, each) {
             return Err(RelayError::QuotaExceeded(Quota::Log));
         }
     }
+    relay.charge_write(ip, &mb, bytes.len())?;
     tx.execute(
         "INSERT INTO log_entries (mailbox, idx, entry, hash) VALUES (?1, ?2, ?3, ?4)",
         params![&label[..], len, bytes, &hash[..]],
@@ -1910,7 +2061,11 @@ fn activity(
     })
 }
 
-async fn wait(State(relay): State<Relay>, body: Bytes) -> RelayResult {
+async fn wait(
+    State(relay): State<Relay>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
+    body: Bytes,
+) -> RelayResult {
     let req = verified::<WaitRequest>(&relay, &body)?;
     relay.check_fresh(req.payload.timestamp)?;
     let p = &req.payload;
@@ -1924,7 +2079,7 @@ async fn wait(State(relay): State<Relay>, body: Bytes) -> RelayResult {
     }
     let _slot = relay
         .waiters
-        .acquire(who)
+        .acquire(who, ip)
         .ok_or(RelayError::RateLimited(wait::WAIT_RETRY_SECS))?;
     loop {
         let woken = tokio::time::timeout_at(deadline, signals.changed())

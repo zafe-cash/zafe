@@ -74,7 +74,6 @@ class _State extends VaultState {
     network: 'test',
     threshold: 2,
     members: ['a', 'b', 'c'],
-    birthdayHeight: 2,
   );
 }
 

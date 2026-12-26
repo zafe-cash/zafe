@@ -22,7 +22,7 @@ pub fn serve(rt: &tokio::runtime::Runtime, router: axum::Router) -> String {
 pub async fn two_member_vault(relay: &RelayClient) -> (Vec<Identity>, VaultMaterial) {
     let mut rng = StdRng::seed_from_u64(31);
     let ids: Vec<Identity> = (0..2).map(|_| Identity::generate(&mut rng)).collect();
-    let terms = Terms::new(&ZafeNetwork::from_name("regtest").unwrap(), 2);
+    let terms = Terms::new(&ZafeNetwork::from_name("regtest").unwrap());
     let invite = create_vault(relay, &ids[0], "Watch", 2, 2, terms, &mut rng)
         .await
         .unwrap();

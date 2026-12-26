@@ -353,7 +353,6 @@ class _NineState extends FakeVaultState {
     network: 'main',
     threshold: 5,
     members: _nine,
-    birthdayHeight: 2,
   );
 }
 
