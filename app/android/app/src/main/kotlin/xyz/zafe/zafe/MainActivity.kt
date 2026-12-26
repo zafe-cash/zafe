@@ -143,6 +143,10 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun unlock(reason: String, result: MethodChannel.Result) {
+        if (supportFragmentManager.isStateSaved) {
+            result.success("systemCanceled")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val prompt = BiometricPrompt(
                 this,
