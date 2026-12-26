@@ -1041,7 +1041,8 @@ Learned while studying it:
   cash.zafe.app` first).
 - **Two apps on one phone** (2026-12-26): Android gives a link that two apps verified for to the one installed
   last, without asking (AOSP `DomainVerificationService.filterToLastFirstInstalled`), but only among apps
-  whose filter matches the path. So the apps claim different exact paths on the same host. `zcash:` is claimed
+  whose filter matches the path. So the apps claim different exact paths on the same host. Seen on Android 14 with the
+  released 0.1.33 beside a debug build of this app (`pm set-app-links` stood in for the certificate). `zcash:` is claimed
   by both on purpose: Android asks. The launcher icon is the same mark on a turquoise tile
   (`#51DDD2`; `scripts/brand/brand.py` `LAUNCHER_*`); themed icons look the same, so the name tells them apart.
   Computers: no old desktop build was ever released, so `cash.zafe.Zafe*`, the installer ids and the data
