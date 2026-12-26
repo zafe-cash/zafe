@@ -52,6 +52,8 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     _checkIdle();
   }
 
+  void _promptPassed() => _lastInput = widget.now();
+
   bool _onKey(KeyEvent _) {
     _touched();
     return false;
@@ -126,6 +128,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     unawaited(_readTopResumed());
     if (isDesktopPlatform) {
       HardwareKeyboard.instance.addHandler(_onKey);
+      DeviceAuth.passed.addListener(_promptPassed);
       _power.setMethodCallHandler(_onPowerCall);
       _idleTimer = Timer.periodic(
         const Duration(seconds: 15),
@@ -153,6 +156,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     _idleTimer?.cancel();
     if (_idleTimer != null) {
       HardwareKeyboard.instance.removeHandler(_onKey);
+      DeviceAuth.passed.removeListener(_promptPassed);
       _power.setMethodCallHandler(null);
     }
     super.dispose();

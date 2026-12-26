@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/config/docs_links.dart';
 import 'package:zafe/src/core/storage/old_vault.dart';
+import 'package:zafe/src/core/storage/stored_invite.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart';
@@ -51,6 +52,19 @@ void main() {
     }
     for (final text in ['zafe-invite-v5:00', 'zafe-join-v2:00', 'hello']) {
       expect(oldCodeMessage(text), isNull, reason: text);
+    }
+  });
+
+  test('a stored invite names its vault, link or not, and an old one none', () {
+    for (final text in [
+      'zafe-invite-v5:00ff',
+      'cash.zafe.app://invite?invite=zafe-invite-v5:00ff',
+      'zafe-join-v2:00ff',
+    ]) {
+      expect(nameInInvite(text), 'Grants', reason: text);
+    }
+    for (final text in [null, '', 'https://zafe.cash/join#zafe-invite-v3:00']) {
+      expect(nameInInvite(text), isNull, reason: text);
     }
   });
 

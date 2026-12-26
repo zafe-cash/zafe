@@ -39,6 +39,8 @@ import '../../providers/member_names_provider.dart';
 import '../home/rename_sheet.dart' show showRenameSignerSheet;
 import '../../core/widgets/mobile/zafe_detail.dart'
     show SignerRow, SignerTag, SignerTile;
+import '../../core/layout/mobile/mobile_top_nav.dart';
+import '../../desktop/desk_onboarding.dart' show DeskBackChip, DeskEscape;
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/gradient_fill.dart';
 import 'setup_words.dart';
@@ -90,7 +92,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final notifier = ref.read(vaultProvider.notifier);
     final hasConfirmed = await notifier.hasConfirmedWords(id);
     if (!mounted) return;
-    if (hasConfirmed) unawaited(_confirm());
+    if (hasConfirmed) {
+      _isSlow = ref.read(vaultProvider).waits.containsKey(id);
+      unawaited(_confirm());
+    }
     unawaited(_refresh(first: true));
   }
 
@@ -185,7 +190,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Future<void> _abandon({bool differ = false}) async {
     final id = _id;
     if (_leaving || id == null) return;
-    if (_mayExist) return _setAside();
+    if (_mayExist) return unawaited(context.push('/vaults'));
     final go = await showAppConfirm(
       context,
       title: differ ? 'Different words in "$_name"?' : 'Abandon "$_name"?',
@@ -206,18 +211,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       case SetupLeft.finished:
         await openFinished(context, ref, _id!);
       case SetupLeft.mayExist:
-        setState(() => _leaving = false);
+        setState(() {
+          _leaving = false;
+          _isSlow = true;
+        });
         unawaited(_confirm());
-        await _setAside();
-      case SetupLeft.gone || SetupLeft.kept:
+      case SetupLeft.gone:
         context.go(ref.read(vaultProvider).landing);
     }
-  }
-
-  Future<void> _setAside() async {
-    final id = _id;
-    if (id == null) return;
-    await setSetupAside(context, ref, vaultId: id, name: _name);
   }
 
   bool _confirming = false;
@@ -297,7 +298,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final info = vault.inviteInfo;
     final membership = vault.membership;
     if (info == null || vault.activeId != _id) return const SizedBox.shrink();
-    if (isDesktopPlatform) return _desk(vault);
+    final back = wayOutOfWaiting(context, ref);
+    if (isDesktopPlatform) return _desk(vault, back);
 
     final sealed = membership?.sealed ?? false;
     final isCreator = membership?.isCreator ?? false;
@@ -305,14 +307,21 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final words = membership?.safetyNumber;
 
     if (_keysReady || _confirming) {
-      return CreatingKeysScreen(
-        ready: _keysReady,
-        words: _waitWords(vault),
-        isSetAside: _mayExist,
-        onReady: () {
-          if (mounted) context.go('/backup-prompt');
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !_keysReady) back?.call();
         },
-        onAbandon: _leaving ? null : () => unawaited(_abandon()),
+        child: CreatingKeysScreen(
+          ready: _keysReady,
+          words: _waitWords(vault),
+          mayExist: _mayExist,
+          onBack: back,
+          onReady: () {
+            if (mounted) context.go('/backup-prompt');
+          },
+          onAbandon: _leaving ? null : () => unawaited(_abandon()),
+        ),
       );
     }
 
@@ -351,11 +360,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !sealed && !_gone) _cancel(creator: isCreator);
+        if (didPop) return;
+        if (back != null) return back();
+        if (!sealed && !_gone) _cancel(creator: isCreator);
       },
       child: ZafeScreen(
         title: info.name,
-        showBack: false,
+        showBack: back != null,
+        onBack: back,
         pinAtLargeText: namesBelow,
         commits: namesBelow,
         bottom: bottom,
@@ -768,11 +780,13 @@ class CreatingKeysScreen extends StatelessWidget {
     this.ready = false,
     this.onReady,
     this.words,
-    this.isSetAside = false,
+    this.mayExist = false,
+    this.onBack,
   });
 
   final KeysWords? words;
-  final bool isSetAside;
+  final bool mayExist;
+  final VoidCallback? onBack;
 
   final bool ready;
   final VoidCallback? onReady;
@@ -850,7 +864,9 @@ class CreatingKeysScreen extends StatelessWidget {
                           expand: true,
                           variant: AppButtonVariant.ghost,
                           onPressed: ready ? null : onAbandon,
-                          child: Text(isSetAside ? kSetAside : 'Abandon setup'),
+                          child: Text(
+                            mayExist ? kManageVaults : 'Abandon setup',
+                          ),
                         ),
                       ],
                     ),
@@ -859,6 +875,13 @@ class CreatingKeysScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (onBack != null && !ready)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: MobileTopNav.back(title: '', onBack: onBack),
+              ),
+            ),
         ],
       ),
     );

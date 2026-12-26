@@ -135,7 +135,7 @@ class TwoVaultsState extends FakeVaultState {
       StoredVault(
         id: id,
         identity: Uint8List(32),
-        invite: 'zafe-v2:abc',
+        invite: 'zafe-invite-v4:abc',
         material: Uint8List.fromList(material),
       ),
   ];
@@ -714,7 +714,13 @@ class FakeApi implements RustLibApi {
 
   @override
   rust.InviteInfo crateApiVaultParseInvite({required String invite}) {
-    if (!invite.startsWith('zafe')) throw StateError('not an invite');
+    if (!invite.trim().startsWith('zafe-invite-v')) {
+      throw const ZafeError(
+        kind: ZafeErrorKind.invalidInput,
+        message: 'not an invite',
+        endpoint: ZafeEndpoint.relay,
+      );
+    }
     return rust.InviteInfo(
       vaultId: vaultId,
       name: 'Grants',

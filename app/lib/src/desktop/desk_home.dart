@@ -20,6 +20,8 @@ import '../features/home/home_model.dart';
 import '../features/home/home_parts.dart' show receiveLabel;
 import '../features/home/home_screen.dart' show CountUp, isOffline;
 import '../features/home/needs_you.dart';
+import '../features/onboarding/leave_setup.dart' show openVault;
+import '../features/vaults/waiting_vaults.dart' show waitingVaults;
 import '../features/home/server_trust.dart';
 import '../features/home/unapproved_spend.dart';
 import '../features/payments/payment_input.dart';

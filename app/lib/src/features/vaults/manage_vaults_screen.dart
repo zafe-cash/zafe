@@ -60,6 +60,9 @@ class ManageVaultsScreen extends ConsumerWidget {
     );
     return ZafeScreen(
       title: 'Vaults',
+      onBack: () => context.canPop()
+          ? context.pop()
+          : context.go(ref.read(vaultProvider).landing),
       bottom: AppButton(
         expand: true,
         variant: AppButtonVariant.secondary,

@@ -13,7 +13,7 @@ class SetupState extends FakeVaultState {
   Uint8List? get material => null;
 
   @override
-  String? get invite => 'zafe-invite-abc';
+  String? get invite => 'zafe-invite-v4:abc';
 
   @override
   rust.VaultSummary? get summary => null;

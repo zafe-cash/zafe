@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../features/signers/safety_words.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/zafe_secure_store.dart';
+import '../features/onboarding/leave_setup.dart' show offerUnfinished;
 import '../core/theme/app_theme.dart';
 import '../features/settings/relay_picker.dart';
 import '../features/settings/zcash_server_screen.dart' show endpointHost;
@@ -545,8 +546,12 @@ class _DeskLinkScreenState extends ConsumerState<DeskLinkScreen> {
           .read(vaultProvider.notifier)
           .addLinkedVault(vaultId: linked, identity: info.seeds, view: view);
       id = ref.read(vaultProvider).activeId ?? linked;
-    } on StateError {
+    } on KeyIsHere {
       _fail('This computer is already a signer of that vault.');
+      return;
+    } on UnfinishedHere catch (e) {
+      _fail('This computer has an unfinished setup of this vault.');
+      if (mounted) await offerUnfinished(context, ref, e.vaultId);
       return;
     } catch (e) {
       _fail(deskLinkProblem(e));

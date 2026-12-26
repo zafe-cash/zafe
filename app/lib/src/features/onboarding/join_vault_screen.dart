@@ -91,7 +91,7 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
     final invite = extractInvite(text);
     if (invite == null) return null;
     try {
-      if (invite.startsWith('zafe-join-v')) {
+      if (isJoinInvite(invite)) {
         final info = rust_members.readJoinInvite(invite: invite);
         return rust.InviteInfo(
           vaultId: info.vaultId,
@@ -174,12 +174,12 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
   Future<void> _join() async {
     final invite = extractInvite(_invite.text) ?? _invite.text;
     final vaults = ref.read(vaultProvider.notifier);
-    if (invite.trim().startsWith('zafe-join-v')) {
+    if (isJoinInvite(invite)) {
       await vaults.joinChange(invite, myName: _myName.text);
     } else {
       await vaults.joinVault(invite, myName: _myName.text);
     }
-    if (mounted) context.go('/setup');
+    if (mounted) context.go(ref.read(vaultProvider).landing);
   }
 
   Widget _inviteActions() => Row(

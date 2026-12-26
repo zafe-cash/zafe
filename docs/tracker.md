@@ -188,10 +188,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] A linked computer notifies and says where to act; several payments go to the phone as one request; drafts live
       in memory until proposed or discarded; search, selectable text, shortcuts in tooltips (2026-12-26,
       `bonsai-desk4`, critique round 2). Not run on Windows or macOS.
-- [x] A setup whose signature went out is never deleted: **Set aside** keeps the key and the vault shows by itself
+- [x] A setup whose signature went out is never deleted by leaving: the key stays and the vault shows by itself
       when it is finished; Receive names the signers whose app never opened the vault (2026-12-26, security
       review 11b, `tests/setup.rs`, `test/leaving_a_setup_test.dart`).
-- [ ] A setup put aside is kept and looked for once a minute for good; the app has no way to delete it.
+- [x] An unfinished setup or join is one of the vaults: other vaults stay in reach, it goes on behind them, and
+      Manage vaults deletes it behind the unlock and a warning (review 12b).
 - [ ] Lock when the computer sleeps: the Linux, Windows and macOS parts were never compiled or run against a real
       sleep. The check on the first move after waking needs none of them and is tested.
 - [ ] Computer: setups, joins and drafts waiting on the phone don't light the tray dot (`actionableCount` skips them).

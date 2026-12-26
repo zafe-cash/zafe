@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/notifications/vault_watch.dart';
 import 'package:zafe/src/rust/api/error.dart';
 
@@ -13,6 +16,7 @@ import 'package:zafe/src/notifications/notice_route.dart';
 import 'package:zafe/src/notifications/notices.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' show MoneyOut;
 
 import 'support/stored_phone.dart';
@@ -102,6 +106,36 @@ void main() {
     await check();
     expect(phone.api.checked, isNotEmpty);
     expect(phone.api.store[key], anyOf(before, newer));
+  });
+
+  test('a join left behind lights the dot when its words are here', () async {
+    await phone.holdVaults();
+    await ZafeSecureStore.instance.add(
+      id: 'joining',
+      identity: Uint8List(32),
+      invite: 'zafe-join-v2:00',
+    );
+    await check();
+    expect((await VaultSummaries.read('joining')).actionable, 0);
+    phone.api.joinWords = 'one two three';
+    addTearDown(() => phone.api.joinWords = null);
+    await check();
+    expect(await VaultSummaries.anyWaiting(['joining']), isTrue);
+  });
+
+  test('a restart leaves an unfinished join and opens the vault', () async {
+    await phone.holdVaults(prefs: {kActiveVaultKey: 'joining'});
+    await ZafeSecureStore.instance.add(
+      id: 'joining',
+      identity: Uint8List(32),
+      invite: 'zafe-join-v2:00',
+    );
+    final app = await phone.launch();
+    addTearDown(app.dispose);
+    expect(app.read(vaultProvider).activeId, newVaultId);
+    expect(app.read(vaultProvider).vaults, hasLength(2));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(kActiveVaultKey), newVaultId);
   });
 
   test('the system log never names a vault', () async {

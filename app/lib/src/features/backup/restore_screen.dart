@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/docs_links.dart';
+import '../onboarding/leave_setup.dart' show offerUnfinished;
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/storage/member_names.dart';
@@ -105,6 +106,11 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       final present = everyVaultId(ref.read(vaultProvider).vaults);
       final v = await _open(_data!, _pass.text, present);
       final notifier = ref.read(vaultProvider.notifier);
+      final here = vaultWithId(ref.read(vaultProvider).vaults, v.vaultId);
+      if (here != null && !here.usable) {
+        if (mounted) await offerUnfinished(context, ref, here.id);
+        throw const ActionCancelled();
+      }
       if (v.alreadyHere) {
         throw UserFacingError('"${v.name}" is already on $thisDevice.');
       }

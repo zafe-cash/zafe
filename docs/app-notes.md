@@ -136,9 +136,15 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
 
 - Core writes `setup-may-exist` in the setup's folder just before this device's signature goes out (the creator: just
   before the vault's first log entry). Unreadable counts as written. Before it, leaving deletes the setup. After it, the
-  key may count for a vault the others have, so the only way out is **Set aside** (`StoredVault.isAside`).
-- `unfinishedSetupsProvider` looks again at start, on resume and every minute, for setups set aside or left with
-  confirmed words. The background watch only notifies; it never writes keys.
+  key may count for a vault the others have, so leaving never deletes it. Only **Remove
+  from this phone** (or computer) in Manage vaults does, behind the unlock, a warning of what it costs and one last look for the finished vault
+  (`deleteSetup`).
+- An unfinished setup or join is an ordinary vault: in the switcher, Manage vaults and Home, with what it waits for
+  (`SetupWait`). With another vault here, every waiting page has a way back (`wayOutOfWaiting`), and a start opens the
+  vault used last, not the unfinished one (`vaultToOpen`).
+- `unfinishedSetupsProvider` steps every one that isn't open at start, on resume and every 20 seconds
+  (`lookAtWaiting`), so it finishes behind another vault; safety words and a finished vault set the call dot. It never
+  confirms words by itself. The background watch only notifies; it never writes keys.
 - A member takes the vault once the creator's log holds the vault this device built, whatever another member sent it.
 - `signersWithoutVault` (Receive's **Don't pay in yet**) counts a signer as having the vault once their app wrote in the
   log or left a signed note there. A failed check is "couldn't check", never "all here".

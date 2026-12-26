@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/layout/mobile/app_mobile_sheet.dart';
 import '../../core/privacy/amount_display.dart';
+import '../../core/storage/stored_invite.dart';
 import '../../core/storage/vault_summaries.dart';
 import '../../core/storage/zafe_secure_store.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,6 +13,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../providers/privacy_mode_provider.dart';
+import '../../providers/setup_wait.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault.dart' as rust;
@@ -137,10 +139,21 @@ class _VaultSwitcher extends ConsumerWidget {
 
 String vaultDisplayName(StoredVault v, String? localName) {
   if (localName != null && localName.isNotEmpty) return localName;
-  if (storedSummary(v) case final s?) return s.name;
-  if (v.invite != null) return rust.parseInvite(invite: v.invite!).name;
-  return 'Vault';
+  return readableSummary(v)?.name ?? nameInInvite(v.invite) ?? kUnnamedVault;
 }
+
+rust.VaultSummary? readableSummary(StoredVault v) {
+  try {
+    return storedSummary(v);
+  } catch (_) {
+    return null;
+  }
+}
+
+String? waitingLine(StoredVault v, VaultState state) =>
+    v.usable && state.waits[v.id]?.stage != SetupStage.ready
+    ? null
+    : (state.waits[v.id] ?? const SetupWait.unknown()).line;
 
 class VaultRow extends ConsumerWidget {
   const VaultRow({
@@ -163,8 +176,11 @@ class VaultRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final hide = ref.watch(privacyModeProvider);
-    final live = ref.watch(vaultProvider).balances[vault.id]?.totalZat;
-    final summary = storedSummary(vault);
+    final state = ref.watch(vaultProvider);
+    final live = state.balances[vault.id]?.totalZat;
+    final summary = readableSummary(vault);
+    final waitsFor = waitingLine(vault, state);
+    final asks = waitsFor != null && (state.waits[vault.id]?.asks ?? false);
     final name = vaultDisplayName(vault, localName);
     return AppTappable(
       onTap: onTap,
@@ -177,8 +193,8 @@ class VaultRow extends ConsumerWidget {
             final info = snap.data;
             final balance = live ?? info?.balanceZat;
             final parts = [
-              if (!vault.ready)
-                'Setting up'
+              if (waitsFor != null)
+                waitsFor
               else if (balance != null)
                 amountWithTicker(
                   ZecAmount.fromZatoshi(balance).balance.amountText,
@@ -231,10 +247,14 @@ class VaultRow extends ConsumerWidget {
                         const SizedBox(height: 2),
                         Text(
                           parts.join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: waitsFor == null ? 1 : null,
+                          overflow: waitsFor == null
+                              ? TextOverflow.ellipsis
+                              : null,
                           style: AppTypography.labelMedium.copyWith(
-                            color: colors.text.secondary,
+                            color: asks
+                                ? colors.text.brand
+                                : colors.text.secondary,
                           ),
                         ),
                       ],
