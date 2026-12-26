@@ -42,8 +42,12 @@ mine() {
   fail "the server did not reach height $((before + $1))"
 }
 fund() {
-  for _ in 1 2 3 4; do ths faucet "$1" --amount "$2" >/dev/null && return 0; done
-  fail "the faucet didn't pay $1"
+  for _ in $(seq 10); do
+    ths faucet "$1" --amount "$2" >/dev/null 2>"$WORK/faucet" && return 0
+    grep -q "is pending" "$WORK/faucet" || break
+  done
+  cat "$WORK/faucet" >&2
+  fail "the faucet did not pay $1"
 }
 mine_to() { local now; now=$(tip); [[ "$1" -gt "$now" ]] && mine $(($1 - now)); return 0; }
 expect() { [[ "$2" == "$3" ]] || fail "$1: got '$2', want '$3'"; echo "$1: $2"; }
