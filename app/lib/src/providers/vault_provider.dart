@@ -553,6 +553,7 @@ class VaultNotifier extends Notifier<VaultState> {
               expiryDays: prefs.getInt(expiryDaysKey(id)) ?? 7,
               relayUrl: info.relayUrl,
               createToken: await _store.setupCreateToken(id),
+              policy: info.policy,
             ),
           );
       try {
@@ -900,8 +901,10 @@ class CreatePrefill {
     required this.expiryDays,
     this.relayUrl,
     this.createToken,
+    this.policy,
   });
 
+  final rust.SpendingPolicy? policy;
   final String name;
   final int threshold;
   final int members;

@@ -1,3 +1,4 @@
+import '../send/send_screen.dart' show zecDecimal;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -123,6 +124,9 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
   String? _relayUrl;
   String? _createToken;
 
+  final _windowKey = GlobalKey();
+  final _limitKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -141,6 +145,12 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
       }
       _relayUrl = prefill.relayUrl;
       _createToken = prefill.createToken;
+      if (prefill.policy case final policy?) {
+        _policyOn = true;
+        _limit.text = zecDecimal(policy.limitZat);
+        _period = policy.periodDays;
+        _delay = policy.delayDays;
+      }
       _more =
           _relayUrl != null &&
           _relayUrl != ref.read(endpointsProvider).relayUrl;

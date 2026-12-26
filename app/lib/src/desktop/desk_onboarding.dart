@@ -8,6 +8,7 @@ import 'package:vector_graphics/vector_graphics_compat.dart'
 
 import '../core/theme/app_theme.dart';
 import '../core/widgets/raster_scale.dart';
+import 'desk_scene.dart' show kDeskShort;
 import 'desktop_kit.dart';
 import 'gradient_fill.dart';
 import 'desktop_page.dart';
@@ -22,6 +23,7 @@ class DeskSplit extends StatelessWidget {
     this.panelWidth = 440,
     this.showBack = true,
     this.muted = false,
+    this.foot,
   });
 
   final String art;
@@ -31,6 +33,7 @@ class DeskSplit extends StatelessWidget {
   final double panelWidth;
   final bool showBack;
   final bool muted;
+  final Widget? foot;
 
   @override
   Widget build(BuildContext context) {
@@ -94,17 +97,38 @@ class DeskSplit extends StatelessWidget {
                   top: 0,
                   bottom: 0,
                   width: panelWidth,
-                  child: SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: box.maxHeight),
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 48),
-                          child: child,
+                  child: switch (foot) {
+                    null => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: box.maxHeight),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 48),
+                            child: child,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    final foot => Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Flexible(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.only(top: 48, bottom: 8),
+                            child: child,
+                          ),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: 14,
+                            bottom: box.maxHeight < kDeskShort ? 24 : 48,
+                          ),
+                          child: foot,
+                        ),
+                      ],
+                    ),
+                  },
                 ),
                 if (showBack)
                   Positioned(
