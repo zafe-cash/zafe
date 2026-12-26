@@ -165,7 +165,10 @@ void main() {
       ['Needs 1 more approval', 'Goes out $out', 'Cancelling'],
     );
     expect(items[1].ring, isNotNull);
-    expect(items[2].detail, 'Q1 grants · can still go out $out');
+    expect(
+      items[2].detail,
+      'To u1k3v8m…f6d8s0a · "Q1 grants" · can still go out $out',
+    );
   });
 
   test('policy: scheduled and my pending change are in progress', () {
@@ -243,7 +246,10 @@ void main() {
       settled: at,
     );
     expect(recentTitle(cancelled, me: me, names: names), 'Cancelled by Ravi');
-    expect(recentDetail(cancelled), 'Q1 grants · ${momentOf(at)}');
+    expect(
+      recentDetail(cancelled),
+      'To u1k3v8m…f6d8s0a · "Q1 grants"\n${momentOf(at)}',
+    );
     expect(
       recentTitle(
         pay('s', stage: rust.ProposalStage.stopped),

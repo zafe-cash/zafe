@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/formatting/member_label.dart';
+import 'package:zafe/src/core/formatting/quoted_message.dart';
 import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/features/home/server_trust.dart';
@@ -137,7 +138,7 @@ final _pages = [
     'a request with a long message to one of its payees',
     '/proposal/a',
     'Approve',
-    () => [find.text(longMessage)],
+    () => [find.text(quotedMessage(longMessage)!)],
     items: [
       pay(
         'a',

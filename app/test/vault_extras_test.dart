@@ -313,7 +313,8 @@ void main() {
     expect(shown, contains('Paid before'));
     expect(shown, contains('Paid once, Fri, Dec 18'));
     expect(shown, isNot(contains('Not paid yet')));
-    await tester.tap(find.text('Q1 grants'));
+    expect(find.text('"Q1 grants"'), findsOneWidget);
+    await tester.tap(find.textContaining('To u1k3v8m…f6d8s0a'));
     await settleTaps(tester);
     expect(
       tester.widget<TextField>(find.byType(TextField).first).controller!.text,

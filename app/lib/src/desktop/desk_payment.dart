@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/home/reading_line.dart';
+import '../core/formatting/quoted_message.dart';
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/formatting/zec_amount.dart';
@@ -502,11 +503,8 @@ class _Payees extends ConsumerWidget {
                 address: x.address,
                 isMuted: isMuted,
                 notes: [
-                  if (many && x.memo.isNotEmpty)
-                    Text(
-                      x.memo,
-                      style: DesktopType.body.copyWith(color: d.ink),
-                    ),
+                  if (quotedMessage(x.memo) case final said? when many)
+                    Text(said, style: DesktopType.body.copyWith(color: d.ink)),
                   if (many)
                     DeskPayeeLine.among(
                       payees,
