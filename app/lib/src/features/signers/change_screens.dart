@@ -97,6 +97,13 @@ ChangeInput changeInputOf(
     vaultName:
         of(activeVaultNameProvider) ?? vault.summary?.name ?? 'the vault',
     isWatching: !vault.canSign,
+    hasNextBackup:
+        change.action == rust.MemberChangeAction.saveAndBackUp &&
+        ((read
+                    ? ref.read(nextBackupProvider(change.id))
+                    : ref.watch(nextBackupProvider(change.id)))
+                .value ??
+            false),
   );
 }
 
@@ -1444,7 +1451,6 @@ class ChangeScreen extends ConsumerStatefulWidget {
 
 class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   String? _note;
-  bool _backedUp = false;
 
   @override
   void initState() {
@@ -1509,12 +1515,12 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   }
 
   Future<void> _backUp() async {
-    if (!_backedUp) {
+    if (!await _actions.hasNextBackup(widget.id)) {
       await _actions.saveNext(widget.id);
       if (!mounted) return;
       await context.push('/export');
-      if (!await _actions.backedUp()) throw const ActionCancelled();
-      if (mounted) setState(() => _backedUp = true);
+      if (!await _actions.backedUp(widget.id)) throw const ActionCancelled();
+      if (mounted) ref.invalidate(nextBackupProvider(widget.id));
     }
     await _actions.ready(widget.id);
   }
@@ -1754,7 +1760,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       );
     }
     final input = changeInputOf(ref, c);
-    final model = changePage(input, backedUp: _backedUp);
+    final model = changePage(input);
     final names = ref.watch(signerNamesProvider);
     final vault = ref.watch(vaultProvider);
     final me = vault.myKeyHex;

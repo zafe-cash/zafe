@@ -53,6 +53,7 @@ Future<List<String>> _open(
   bool followed = true,
   rust.MemberChangePreview Function(List<String>, int, int)? previewOf,
   bool isBackedUp = true,
+  Set<String> keptBackups = const {},
   bool inEffect = true,
   List<String> over = const [],
   PastChangeStore? past,
@@ -83,6 +84,7 @@ Future<List<String>> _open(
         followed: followed,
         previewOf: previewOf,
         isBackedUp: isBackedUp,
+        keptBackups: keptBackups,
         past: past,
         next: next,
       ),
@@ -448,6 +450,29 @@ void main() {
     await tester.tap(find.text('SAVE BACKUP'));
     await settleTaps(tester);
     expect(calls, ['save next', 'ready']);
+  });
+
+  testWidgets('back up: a saved backup is remembered when the page reopens', (
+    tester,
+  ) async {
+    final c = change(
+      'c1',
+      proposer: maya,
+      action: rust.MemberChangeAction.saveAndBackUp,
+      joiners: [joiner(confirmed: true)],
+    );
+    final calls = await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [c],
+      keptBackups: {'c1'},
+    );
+    expect(shownText(tester), contains('Backup saved'));
+    expect(shownText(tester), contains('Finish tells the other signers.'));
+    expect(find.text('Back up now'), findsNothing);
+    await tester.tap(find.text('Finish'));
+    await settleTaps(tester);
+    expect(calls, ['ready']);
   });
 
   testWidgets('back up: leaving the export without a backup signs nothing', (
