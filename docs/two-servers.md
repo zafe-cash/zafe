@@ -14,6 +14,10 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
 listing and signing key ([releasing.md](releasing.md)). The old one, `xyz.zafe.zafe`, stays in the store and
 gets its fixes from `old-vaults`. Nobody is updated from one to the other.
 
+**The old testnet is closed** (user, 2026-12-27): `relay-testnet` and `backup-testnet` are stopped on the
+machine, with a last backup in `/var/backups/zafe-relay/testnet`. The volume stays. A deploy of the old
+testnet starts it again, so step 4 needs another way to give Caddy its networks. The old mainnet keeps running.
+
 ## Before anything
 
 1. **Owner: pick the name.** It is the one line in `infra/relay/bonsai/name.txt`; testnet gets

@@ -898,7 +898,7 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   code is in the tag `mainnet-v0.1.31`, and old vaults open in the old app (branch `old-vaults`). Don't bring back DKG, nonces, signing
   rounds, one-tap pools or seat repair.
 - **Two apps, two lines** ([docs/two-servers.md](docs/two-servers.md), [docs/releasing.md](docs/releasing.md)):
-  this app is `cash.zafe.app` ("Zafe 2"); the released FROST app is `xyz.zafe.zafe`, built from `old-vaults`.
+  this app is `cash.zafe.app` ("Zafe"); the released FROST app is `xyz.zafe.zafe`, built from `old-vaults`.
   They share no key, storage, server, tag, signing key or link. **The old app owns `zafe://`,
   `zafe-testnet://` and `https://<host>/join` and `/move` for good; this one owns `cash.zafe.app://`,
   `/invite` and `/move-server`.** Two apps verified for one path make Android open the last one installed, silently, so never

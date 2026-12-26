@@ -153,7 +153,7 @@ jobs:
             fi
             cat "$RUNNER_TEMP/whatsnew/whatsnew-en-US"
             echo
-            echo "Zafe 2 $v for **Zcash mainnet** (ZEC), **beta for early users**. The code has not had"
+            echo "Zafe $v for **Zcash mainnet** (ZEC), **beta for early users**. The code has not had"
             echo "its external security audit yet: only use money you can afford to lose."
             echo
             echo "**A separate app.** It installs beside the old Zafe and can't open its vaults:"
@@ -207,7 +207,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: app-mainnet-v${{ steps.version.outputs.name }}
-          name: Zafe 2 ${{ steps.version.outputs.name }} (mainnet beta)
+          name: Zafe ${{ steps.version.outputs.name }} (mainnet beta)
           body_path: dist/notes.md
           prerelease: true
           files: |

@@ -7,7 +7,7 @@ store listing, and the tag alone decides which one is built.
 |---|---|---|
 | Branch | `main` | `old-vaults` |
 | Package | `cash.zafe.app`, `cash.zafe.app.testnet` | `xyz.zafe.zafe`, `xyz.zafe.zafe.testnet` |
-| Name | Zafe 2, Zafe 2 Testnet | Zafe, Zafe Testnet |
+| Name | Zafe, Zafe Testnet (turquoise icon) | Zafe, Zafe Testnet |
 | Versions | 2.0.0 and up (the workflows refuse lower) | 0.1.x |
 | Testnet tag | `app-v2.0.0` | `v0.1.x` |
 | Mainnet tag | `app-mainnet-v2.0.0` | `mainnet-v0.1.x` |
@@ -38,7 +38,7 @@ Nothing below exists yet. In this order:
    `android-release` allows only `v*` and `mainnet-v*`. `ZAFE_LINK_HOST` and `ZAFE_TESTNET_LINK_HOST` stay.
 4. **Certificate.** Set the repository variable `ZAFE_APP_CERT_SHA256` to the upload key's SHA-256
    (`keytool -list -v -keystore zafe2-upload.jks`). Don't touch `ZAFE_ANDROID_CERT_SHA256`.
-5. **Play Console.** Create the app "Zafe 2" with its own listing and answers. Upload the first bundle to
+5. **Play Console.** Create the app "Zafe" with its own listing and answers. Upload the first bundle to
    internal testing by hand: the API can't make a new app's first release. A package name can never be changed.
 6. **Play access.** Give both service accounts access to the new app: the uploader only to testing tracks, the
    other to production. In the GitHub environment `play-production` allow the branch `old-vaults` next to
@@ -50,7 +50,7 @@ Nothing below exists yet. In this order:
 9. **DNS.** Nothing for links: both apps use `zafe.cash` and `testnet.zafe.cash`. The new server needs its two
    records ([two-servers.md](two-servers.md), step 5).
 10. **Old listing.** Once the new app is out, say in the old app's store text that new vaults are made in
-   Zafe 2. Don't unpublish it: people need it to move their money.
+   the new app. Don't unpublish it: people need it to move their money.
 
 ## Each release
 
@@ -70,7 +70,7 @@ secret after 60 s (`kSecretClipboardLifetime`). Tap **I saved it** once it is pa
 repaired. A CLI member can be the co-signer (`zafe vault join` takes the raw
 `zafe-invite-v…` text, not the link). `release-mainnet.yml`
 refuses a commit that has no `app-v*` tag. The testnet app installs next to the mainnet one
-as "Zafe 2 Testnet" (`cash.zafe.app.testnet`) and shows amounts in TAZ. Its release notes
+as "Zafe Testnet" (`cash.zafe.app.testnet`) and shows amounts in TAZ. Its release notes
 tell testers they need testnet coins and link [Fauzec](https://fauzec.com/) (1 TAZ per
 address every 24 h, a Turnstile check; paid an Ironwood vault on 2026-10-27). The Valar
 faucet has paid nobody since 2026-10-23

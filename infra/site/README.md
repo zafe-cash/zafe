@@ -37,7 +37,7 @@ their phone screens are the app's own renders (`assets.py`).
 - **Zafe installed:** the link opens the app on its Join screen (Android App Links, iOS
   Universal Links). The browser never loads the page.
 - **Not installed:** `/invite` names the app the invite is for, links to its download, and offers
-  "Open in Zafe 2" (`cash.zafe.app://invite?invite=…`) and "Copy invite" for after the install.
+  "Open in Zafe" (`cash.zafe.app://invite?invite=…`) and "Copy invite" for after the install.
 
 The invite sits in the URL **fragment**, so the web server and any CDN never receive it.
 The page reads it in the browser, moves it to tab-scoped `sessionStorage` and removes it

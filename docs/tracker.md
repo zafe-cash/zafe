@@ -312,7 +312,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       which still shows the old headline.
 - [ ] `/showcase`, the home page's "Your share is on this phone" art and the store text still tell the
       FROST story.
-- [x] A separate new app (user decision 2026-12-26, branch `bonsai-phone4`): `cash.zafe.app`, "Zafe 2", its own
+- [x] A separate new app (user decision 2026-12-26, branch `bonsai-phone4`): `cash.zafe.app`, "Zafe" (user, 2026-12-27; was "Zafe 2"), its own
       links, icon tile, release tags and certificates; the old app and its server stay until people have moved
       their money. The pages an update over the old app would have needed are gone; old invites and
       backups get one sentence, and Restore links the move-out guide.
@@ -325,11 +325,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       unchecked, and so is Vizor's Send with Private queries on (its own vault moves stop then). Gemini
       withdraws to unified addresses; only the press quotes it on these (December 2026). No wallet app has paid a vault for real yet;
       the library Zodl's SDK pins (`zcash_client_backend` 0.26.0) paid one in a test wallet.
-- [ ] A small update of the old app (branch `old-vaults`), once the new one is out: a line and a button to Zafe 2
+- [ ] A small update of the old app (branch `old-vaults`), once the new one is out: a line and a button to the new app
       on **Move your money out** and on "No new vaults for now", and the same answer when it scans an
       `/invite` link, `cash.zafe.app://` or `zafe-invite-v5`. Its label could become "Zafe (old)".
-- [ ] When the old app is retired: decide whether "Zafe 2" becomes "Zafe" (an update can change the name, never the
-      package).
 - [ ] The new app's launch splash still has the dark tile, unlike its icon.
 - [ ] **(you)** The new server: pick its name, then steps 3 to 7 of `two-servers.md`. Don't merge `bonsai`
       into `main` before them.

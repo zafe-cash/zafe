@@ -44,7 +44,7 @@ android {
 
     defaultConfig {
         applicationId = if (zafeTestnet) "cash.zafe.app.testnet" else "cash.zafe.app"
-        manifestPlaceholders["zafeAppLabel"] = if (zafeTestnet) "Zafe 2 Testnet" else "Zafe 2"
+        manifestPlaceholders["zafeAppLabel"] = if (zafeTestnet) "Zafe Testnet" else "Zafe"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

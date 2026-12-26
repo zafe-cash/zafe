@@ -1,6 +1,6 @@
 const repo = 'https://github.com/zafe-cash/zafe';
 
-export const appName = 'Zafe 2';
+export const appName = 'Zafe';
 export const appNameTestnet = `${appName} Testnet`;
 export const appScheme = 'cash.zafe.app';
 

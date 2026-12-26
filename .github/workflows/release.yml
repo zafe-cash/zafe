@@ -126,7 +126,7 @@ jobs:
           cert=$(grep -m1 'SHA-256 digest' dist/certs.txt | sed 's/.*: //')
           size=$(du -h "dist/$apk" | cut -f1)
           {
-            echo "Zafe 2 Testnet $v for **Zcash testnet** (TAZ). Testnet only: don't use real funds."
+            echo "Zafe Testnet $v for **Zcash testnet** (TAZ). Testnet only: don't use real funds."
             echo
             echo "**Install (Android 7+, arm64):** download \`$apk\` on the phone, open it and allow"
             echo "installing from your browser or files app when Android asks."
@@ -149,7 +149,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: app-v${{ steps.version.outputs.name }}
-          name: Zafe 2 Testnet ${{ steps.version.outputs.name }}
+          name: Zafe Testnet ${{ steps.version.outputs.name }}
           body_path: dist/notes.md
           prerelease: true
           files: |

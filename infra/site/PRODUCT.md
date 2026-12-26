@@ -42,7 +42,7 @@ enough members (one tap after a phone unlock), and sent automatically.
 
 ## Capabilities and Constraints
 
-- Android: Google Play (`cash.zafe.app`, "Zafe 2"; the old app `xyz.zafe.zafe` keeps its own listing) and a direct APK from GitHub
+- Android: Google Play (`cash.zafe.app`, "Zafe"; the old app `xyz.zafe.zafe` keeps its own listing) and a direct APK from GitHub
   Releases (arm64, Android 7+, a SHA-256 file and a fixed signing certificate). iOS not yet (waitlist).
 - Zcash mainnet, **beta**: no external security audit yet ("only use money you can afford to lose").
   A testnet build exists. Members must update together before network upgrades (NU7, 2026-11-05).

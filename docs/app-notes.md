@@ -42,7 +42,7 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   each frame's build, with a transparent nav colour; test: `android_system_bars_test.dart`. Android 15+ ignores
   bar colours.
 - **Testnet is a separate Android app**: `ZAFE_NETWORK=test` builds get
-  `applicationId cash.zafe.app.testnet` and the label "Zafe 2 Testnet" (`build.gradle.kts`
+  `applicationId cash.zafe.app.testnet` and the label "Zafe Testnet" (`build.gradle.kts`
   reads the dart-define; the manifest label is `${zafeAppLabel}`), so it installs next to
   the mainnet app and can't update it. Mainnet and regtest/dev builds stay
   `cash.zafe.app` (the harness and `adb` commands use that). The site's
