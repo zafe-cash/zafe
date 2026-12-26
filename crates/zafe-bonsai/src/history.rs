@@ -99,6 +99,12 @@ pub struct History {
     spenders: BTreeMap<CoinId, ([u8; 32], u32)>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OnlyWithout {
+    pub transactions: Vec<TxId>,
+    pub coins: Vec<CoinId>,
+}
+
 mod id_bytes {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use zcash_protocol::TxId;
@@ -400,6 +406,11 @@ fn body_of(script: &[u8]) -> Option<Vec<u8>> {
         .map(|input| input.body().to_vec())
 }
 
+pub fn id_of(bytes: &[u8]) -> Option<TxId> {
+    let transaction = Transaction::read_and_validate_v7(bytes).ok()?;
+    Some(transaction.txid())
+}
+
 fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<(Read, Transaction), NotOurs> {
     let mut unread = &entry.bytes[..];
     let transaction = Transaction::read_and_validate_v7(&mut unread)
@@ -522,6 +533,7 @@ impl History {
             .iter()
             .filter(|movement| movement.outflow > 0)
             .map(|movement| Left {
+                id: movement.id,
                 height: movement.at_least_at(window),
                 amount: movement.outflow,
                 waited: movement.waited,
@@ -553,6 +565,30 @@ impl History {
 
     pub fn mined_at(&self, id: &TxId) -> Option<u32> {
         self.mined.get(id.as_ref()).copied()
+    }
+
+    pub fn only_without(&self, id: &TxId, coins: &[CoinId]) -> OnlyWithout {
+        let mut found = OnlyWithout::default();
+        let mut unread = coins.to_vec();
+        while let Some(coin) = unread.pop() {
+            let Some((spender, _)) = self.spenders.get(&coin) else {
+                continue;
+            };
+            let by = TxId::from_bytes(*spender);
+            if by == *id || found.transactions.contains(&by) {
+                continue;
+            }
+            found.transactions.push(by);
+            let paid = self.received.iter().map(|coin| coin.id);
+            unread.extend(paid.filter(|coin| coin.txid == *spender));
+        }
+        let from_them = |coin: &CoinId| {
+            let by = TxId::from_bytes(coin.txid);
+            found.transactions.contains(&by)
+        };
+        let received = self.received.iter().map(|coin| coin.id);
+        found.coins = received.filter(from_them).collect();
+        found
     }
 
     pub fn spent_elsewhere(&self, id: &TxId, coins: &[CoinId]) -> Option<u32> {

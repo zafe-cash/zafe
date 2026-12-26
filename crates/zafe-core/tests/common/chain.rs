@@ -4,14 +4,14 @@ use zafe_bonsai::{
     approve::{approve, finish},
     chain::{Chain, Tip},
     check::{Intent, View},
-    history::{read_history, Mined, NotOurs, SetAside},
+    history::{id_of, read_history, Mined, NotOurs, SetAside},
     keys::MemberSeed,
     payment::{propose_payment, Coin, Payee, Timing},
     rules::RuleBook,
     signed::check_every_input,
     spending::CoinId,
     vault::Vault,
-    Pczt,
+    Pczt, TxId,
 };
 use zafe_core::{
     chain_access::{ChainServer, SendError, ServerTip},
@@ -33,6 +33,7 @@ pub struct Node {
     pub mined: Vec<(u32, Vec<u8>)>,
     pub mempool: Vec<Vec<u8>>,
     pub offered: usize,
+    pub asked: usize,
     pub swallows: bool,
     pub hides: Vec<usize>,
     pub shift: u64,
@@ -249,6 +250,7 @@ pub fn spend_signed_by_strangers(coin: CoinId, payees: &[(&str, u64)]) -> Vec<u8
             rules: &RuleBook::new([1; 32], None),
             left: &[],
             live: &[],
+            ended: &[],
             window: WINDOW,
         };
         approve(&view, &proposal.pczt, Intent::Pay(&payees), &[], seed).unwrap()
@@ -315,6 +317,19 @@ impl ChainServer for TestChain {
         Ok(NOW + u64::from(height))
     }
 
+    async fn mined_at(&mut self, id: &TxId) -> Result<Option<u32>, ServerError> {
+        let mut node = self.0.lock().unwrap();
+        node.asked += 1;
+        if node.is_down {
+            return Err(down());
+        }
+        let mined = node.mined.iter();
+        Ok(mined
+            .filter(|(_, bytes)| Transaction::read_and_validate_v7(&bytes[..]).is_ok())
+            .find(|(_, bytes)| read(bytes).txid() == *id)
+            .map(|(height, _)| *height))
+    }
+
     async fn send(&mut self, bytes: &[u8]) -> Result<(), SendError> {
         let mut node = self.0.lock().unwrap();
         if node.is_down {
@@ -344,8 +359,14 @@ impl ChainServer for TestChain {
                 "transaction rejected because another transaction in the mempool has already spent some of its inputs",
             );
         }
-        let known: Vec<Vec<u8>> = node.mined.iter().map(|(_, bytes)| bytes.clone()).collect();
-        if has_false_signatures(&transaction, &[known, node.mempool.clone()].concat()) {
+        let mined = node.mined.iter().map(|(_, bytes)| bytes.clone());
+        let known: Vec<Vec<u8>> = mined.chain(node.mempool.iter().cloned()).collect();
+        let ids: Vec<TxId> = known.iter().filter_map(|bytes| id_of(bytes)).collect();
+        let exists = |(txid, _): &([u8; 32], u32)| ids.iter().any(|id| id.as_ref() == txid);
+        if !wanted.iter().all(exists) {
+            return refuse("missing inputs");
+        }
+        if has_false_signatures(&transaction, &known) {
             return refuse("invalid script signature");
         }
         node.mempool.push(bytes.to_vec());

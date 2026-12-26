@@ -23,7 +23,14 @@ fn total_over(period: Period, left: &[Left], live: &[Live], coins: &[u8], outflo
         coins: &coins,
         outflow,
     };
-    period_total(left, live, &this, &person(11), (TIP, KnownTo(TIP)), period)
+    period_total(
+        left,
+        (live, &[]),
+        &this,
+        &person(11),
+        (TIP, KnownTo(TIP)),
+        period,
+    )
 }
 
 #[test]
@@ -88,6 +95,7 @@ fn a_later_payment_that_shares_a_coin_adds_nothing_but_the_larger() {
 
 fn left(height: u32, amount: u64) -> Left {
     Left {
+        id: TxId::from_bytes([0; 32]),
         height,
         amount,
         waited: false,
@@ -329,7 +337,7 @@ proptest! {
 
     #[test]
     fn a_longer_period_never_lets_more_out(entries in prop::collection::vec((0u32..120_000, 0u64..1000, any::<bool>()), 0..20), payments in some_payments(6), outflow in 0u64..1000, limit in 0u64..5000) {
-        let left: Vec<_> = entries.iter().map(|(ago, amount, waited)| Left { height: TIP - ago, amount: *amount, waited: *waited }).collect();
+        let left: Vec<_> = entries.iter().map(|(ago, amount, waited)| Left { id: TxId::from_bytes([0; 32]), height: TIP - ago, amount: *amount, waited: *waited }).collect();
         let live = as_live(&payments);
         let allows = |period| total_over(period, &left, &live, &[20], outflow) <= limit;
         prop_assert!(!allows(Period::SevenDays) || allows(Period::OneDay));
@@ -354,7 +362,7 @@ proptest! {
 
     #[test]
     fn amounts_never_wrap(amounts in prop::collection::vec(any::<u64>(), 1..5)) {
-        let left: Vec<_> = amounts.iter().map(|amount| Left { height: TIP, amount: *amount, waited: false }).collect();
+        let left: Vec<_> = amounts.iter().map(|amount| Left { id: TxId::from_bytes([0; 32]), height: TIP, amount: *amount, waited: false }).collect();
         let expected = amounts.iter().fold(0u64, |sum, amount| sum.saturating_add(*amount));
         prop_assert_eq!(total(&left, &[], &[1], 0), expected);
     }

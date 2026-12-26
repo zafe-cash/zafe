@@ -185,3 +185,74 @@ async fn public_testnet_lightwalletd_over_tls() {
     let height = lightwalletd::latest_height(&mut client).await.expect("tip");
     assert!(height > 3_000_000, "testnet tip {height}");
 }
+
+#[tokio::test]
+#[ignore = "needs internet"]
+async fn two_operators_agree_on_a_mined_transaction() {
+    use zafe_bonsai::TxId;
+    use zcash_client_backend::proto::service::BlockId;
+
+    let mut first = lightwalletd::connect("https://zec.rocks:443")
+        .await
+        .unwrap();
+    let mut second = lightwalletd::connect("https://rpc.fastz.cash:443")
+        .await
+        .unwrap();
+    let tip = lightwalletd::latest_height(&mut first).await.unwrap();
+    let mut found = None;
+    for height in (tip - 60..tip - 40).rev() {
+        let block = first
+            .get_block(BlockId {
+                height: u64::from(height),
+                hash: Vec::new(),
+            })
+            .await
+            .unwrap()
+            .into_inner();
+        if let Some(transaction) = block.vtx.first() {
+            let id: [u8; 32] = transaction.txid.clone().try_into().unwrap();
+            found = Some((TxId::from_bytes(id), height));
+            break;
+        }
+    }
+    let (id, height) = found.expect("a transaction in twenty blocks");
+    let unknown = TxId::from_bytes([7; 32]);
+    for server in [&mut first, &mut second] {
+        assert_eq!(
+            lightwalletd::mined_at(server, &id).await.unwrap(),
+            Some(height)
+        );
+        assert_eq!(
+            lightwalletd::mined_at(server, &unknown).await.unwrap(),
+            None
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs internet"]
+async fn two_operators_list_the_coins_of_an_address_like_ours() {
+    use zafe_bonsai::{keys::MemberSeed, vault::Vault};
+    use zcash_client_backend::proto::service::GetAddressUtxosArg;
+    use zcash_protocol::consensus::NetworkType;
+
+    let keys = [201, 202].map(|number| {
+        MemberSeed::new([number; 64])
+            .member_key(NetworkType::Main, 0)
+            .unwrap()
+    });
+    let address = Vault::new(NetworkType::Main, 0, 2, keys.to_vec())
+        .unwrap()
+        .address();
+    for server in ["https://zec.rocks:443", "https://rpc.fastz.cash:443"] {
+        let mut client = lightwalletd::connect(server).await.unwrap();
+        let asked = GetAddressUtxosArg {
+            addresses: vec![address.clone()],
+            start_height: 0,
+            max_entries: 0,
+        };
+        let coins = client.get_address_utxos(asked).await;
+        let coins = coins.unwrap_or_else(|status| panic!("{server}: {status}"));
+        assert_eq!(coins.into_inner().address_utxos, [], "{server}");
+    }
+}

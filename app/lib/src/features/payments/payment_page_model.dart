@@ -167,6 +167,8 @@ class PaymentPageInput {
     this.cancelFailed,
     this.replacesOld,
     this.cancelFirst,
+    this.maySendTwiceUntil,
+    this.asksASecond = false,
     this.hideAmounts = false,
     this.earlier,
     this.isServerDown = false,
@@ -195,6 +197,8 @@ class PaymentPageInput {
   final CancelFailure? cancelFailed;
   final bool? replacesOld;
   final String? cancelFirst;
+  final int? maySendTwiceUntil;
+  final bool asksASecond;
   final bool hideAmounts;
 
   String amount(BigInt zat) =>
@@ -364,11 +368,47 @@ String? _againNote(PaymentPageInput input) => switch (input.replacesOld) {
   _ => null,
 };
 
+String waitsForTheFirst(
+  ChainClock? clock,
+  int until, {
+  required bool asksASecond,
+}) => clock == null || clock.reached(until)
+    ? kTakeBackTheOther
+    : 'Zafe can\'t rule out that both go out. You can propose this after ${clock.day(until)}${asksASecond ? ', or once a second Zcash server confirms the cancel' : ''}.';
+
+const kTakeBackTheOther =
+    'Zafe can\'t rule out that it was sent. Cancel the payment that holds its money, then propose this.';
+
 String _againAfter(PaymentPageInput input, String cancelling) {
+  if (input.maySendTwiceUntil case final until?) {
+    return '${input.describe(cancelling)} may still go out. ${waitsForTheFirst(input.clock, until, asksASecond: input.asksASecond)}';
+  }
   final other = input.find(cancelling);
   final needsPhone =
       other != null && other.cancelSigners.length < other.threshold;
   return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s device' : ''}. You can propose again once that confirms.';
+}
+
+const kServersDiffer = 'Zcash servers disagree';
+const kSecondShowsItSent =
+    'Another Zcash server shows this payment as sent. Don\'t pay it again. Pick another Zcash server to compare.';
+const kSecondDoesntShowIt =
+    'Another Zcash server doesn\'t show this payment. Ask who you paid, or pick another Zcash server to compare.';
+
+String? _joined(List<String> lines) => lines.isEmpty ? null : lines.join(' ');
+
+String? cancelDoubt(PaymentPageInput input) {
+  final p = input.proposal;
+  final clock = input.clock;
+  final day = clock == null || clock.reached(p.expiryHeight)
+      ? ''
+      : clock.day(p.expiryHeight);
+  return switch (p.serverDoubt) {
+    null => null,
+    rust.ServerDoubt.oneServer =>
+      'If that server is wrong, the payment could still go out${day.isEmpty ? '' : ' until $day'}.',
+    rust.ServerDoubt.secondDiffers => kSecondShowsItSent,
+  };
 }
 
 PaymentPageModel _atOldAddress(PaymentPageInput input) {
@@ -703,10 +743,16 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       final at = p.settledTimeSecs;
       return PaymentPageModel(
         title: 'Cancelled',
-        nextTitle: 'It can\'t go out',
-        nextBody: at == null || at == BigInt.zero
-            ? null
-            : 'Cancelled ${momentOfSeconds(at)}.',
+        nextTitle: switch (p.serverDoubt) {
+          null => 'It can\'t go out',
+          rust.ServerDoubt.oneServer => 'One Zcash server confirmed it',
+          rust.ServerDoubt.secondDiffers => kServersDiffer,
+        },
+        nextBody: _joined([
+          if (at != null && at != BigInt.zero)
+            'Cancelled ${momentOfSeconds(at)}.',
+          ?cancelDoubt(input),
+        ]),
         icon: AppIcons.cross,
         struck: true,
         alert: p.nobodyAskedToCancel
@@ -798,6 +844,8 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
                 '${input.amount(p.totalZat)} went out',
                 'The cancel was too late, or another app sent it. ${_ask(input, now: false)}',
               )
+            : p.serverDoubt == rust.ServerDoubt.secondDiffers
+            ? const PageAlert(kServersDiffer, kSecondDoesntShowIt)
             : null,
       );
   }
@@ -1327,6 +1375,8 @@ RequestModel requestModel(
         line: switch (review.detail) {
           rust.RefusalDetail.rival when review.rival != null =>
             '${input.describe(review.rival!)} was approved first. $again',
+          rust.RefusalDetail.maySendTwice when review.rival != null =>
+            '${input.describe(review.rival!)} pays the same address and may still go out. $again',
           rust.RefusalDetail.overTheLimit => 'It is over the limit now. $again',
           rust.RefusalDetail.policyChanged => 'The limit changed. $again',
           rust.RefusalDetail.tooLate =>

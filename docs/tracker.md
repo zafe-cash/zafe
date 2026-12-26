@@ -78,6 +78,17 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Screens for a spend that isn't proven (2026-12-26, phone and computer): `unprovenWords` in `server_trust.dart`
       puts it with the other server warnings on Home and Status, with another Zcash server to pick. No notification.
       A history that doesn't add up (`badChainData`) leads to another server too.
+- [x] Review 12a (2026-12-26): a cancel only one Zcash server shows as mined can't get a payee paid twice or pass the
+      limit ([spec](bonsai-spec.md#a-payment-that-ended-because-another-was-mined)). A second server of another operator is
+      sent the cancels and asked about them. Tests in `tests/sent_twice.rs` and `zafe-bonsai/src/tests/ended.rs`.
+- [ ] **Before real money: compare the vault's unspent coins with a second operator** (`GetAddressUtxos`, one request
+      per address per day). It would show deposits a server left out or invented, and payments it hides. Recommended.
+      Two live mainnet operators accept the request for an address of ours with no money (`tests/tls.rs`,
+      `two_operators_list_the_coins_of_an_address_like_ours`, 2026-12-26); try a funded one first. The second learns the address, which it already does from the transaction IDs.
+- [ ] Before real money: find a second operator for the test network, and try `second_server` with a real cancel. Two
+      live mainnet operators already agree on a mined transaction and on an unknown ID (`tests/tls.rs`, 2026-12-26).
+- [ ] A new member can propose a payment the others refuse with "may still go out": they don't have the earlier
+      vault's log. Its words tell them to propose again; only an earlier member can.
 - [ ] Before launch: delete the secret `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again (it is for
       testing; [how](../infra/relay/README.md#the-new-server-bonsai)).
 - [ ] Known and left (review 10): "Get history again" stops when one member's note disagrees, true or not. Leaving

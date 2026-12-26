@@ -53,7 +53,6 @@ import 'home_model.dart';
 import 'home_parts.dart';
 import '../proposals/activity_feed.dart';
 import '../../providers/other_vaults_waiting_provider.dart';
-import '../../providers/unproven_spends_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../link/link_records.dart' show clockTime, computerName, shortDay;
@@ -258,7 +257,7 @@ class HomeView extends ConsumerWidget {
     );
     final trouble = ref.watch(clockTroubleProvider);
     final hidden = ref.watch(hiddenActivityProvider);
-    final unproven = ref.watch(unprovenSpendsProvider).isNotEmpty;
+    final unproven = serverMayBeWrong(ref);
     final notYet = notASignerYet(ref);
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final tor = ref.watch(torProvider);

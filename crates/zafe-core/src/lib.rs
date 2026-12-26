@@ -26,6 +26,7 @@ pub mod price;
 pub mod reading;
 pub mod relay_client;
 pub mod sas;
+pub mod second_server;
 pub mod state_dir;
 pub mod tor;
 pub mod update;

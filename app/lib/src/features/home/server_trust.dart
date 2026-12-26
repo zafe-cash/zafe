@@ -23,7 +23,13 @@ import '../../providers/unproven_spends_provider.dart';
 import '../../rust/api/members.dart' as rust_members;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../policy/policy_words.dart' show shownDelayDays;
-import '../payments/payment_page_model.dart' show joinAnd, joinOr;
+import '../payments/payment_page_model.dart'
+    show
+        joinAnd,
+        joinOr,
+        kSecondDoesntShowIt,
+        kSecondShowsItSent,
+        kServersDiffer;
 import '../payments/payment_widgets.dart';
 
 const kPaused = 'Paying and approving are paused';
@@ -178,13 +184,37 @@ UnprovenWords? unprovenWords(List<rust.UnprovenSpendInfo> spends) {
   return (title: title, body: body, txId: latest.txId);
 }
 
+typedef DisagreementWords = ({String title, String body});
+
+DisagreementWords? disagreementWords(List<rust.ProposalInfo> payments) {
+  for (final p in payments) {
+    if (p.serverDoubt != rust.ServerDoubt.secondDiffers) continue;
+    final body = p.stage == rust.ProposalStage.sent
+        ? kSecondDoesntShowIt
+        : kSecondShowsItSent;
+    return (title: kServersDiffer, body: body);
+  }
+  return null;
+}
+
+bool serverMayBeWrong(WidgetRef ref) =>
+    ref.watch(unprovenSpendsProvider).isNotEmpty ||
+    ref.watch(
+      proposalsProvider.select((p) => disagreementWords(p.items) != null),
+    );
+
 typedef TrustNews = ({String key, String title, String body});
 
 List<TrustNews> trustNews(WidgetRef ref) {
   final trouble = ref.watch(clockTroubleProvider);
   final hidden = ref.watch(hiddenActivityProvider);
   final unproven = unprovenWords(ref.watch(unprovenSpendsProvider));
+  final differs = disagreementWords(
+    ref.watch(proposalsProvider.select((p) => p.items)),
+  );
   return [
+    if (differs != null)
+      (key: 'differs', title: differs.title, body: differs.body),
     if (trouble != null)
       (
         key: 'trouble',

@@ -172,7 +172,7 @@ The app has no copy of the chain. What a server says about it falls into three g
 | The server says | What the app does |
 |---|---|
 | One of the vault's coins was spent | It checks the signatures of every input against the vaults that own the coins (`Verdict::on`, the same check as for our own finished payments). Only then is it a spend (`ProvenSpend`) |
-| A payment k signers signed is mined | It can't tell a mined one from a signed one. It shows as paid. A wrong answer delays a payment, it doesn't move money |
+| A payment k signers signed is mined | It can't tell a mined one from a signed one. A payment it calls sent that isn't yet: the payee waits, and it can still go out later. A **cancel** it calls mined that isn't: the cancelled payment can still go out, so what replaces it must not be able to go out beside it (next section) |
 | Money arrived, or nothing did | It can't check that. It never uses an invented coin in a way that costs money: the network refuses such a payment |
 
 **A spend that isn't proven** (`History.unproven`) is told to the person and does nothing else. It ends no
@@ -202,6 +202,72 @@ payment that spends it fail at the network; and show a new member's vault as in 
 (anyone could do that with a real coin). It ends or frees nothing, and it is gone with the server: the whole history is read again when
 the server changes. A deposit hidden from a phone without the earlier logs can keep it from
 telling about old coins until an honest server shows it.
+
+### A payment that ended because another was mined
+
+A server can keep a cancel (or a move to new signers) to itself, show it as mined, and later send the payment
+that was cancelled. (Review 12a: it could send that one and the one made in its place, 16 ZEC for 8 under a limit
+of 10.) Two layers answer this.
+
+**1. By construction** (`spending::Ended`, `Facts::ended`). A payment that lost its coins to another transaction,
+isn't surely past its expiry (+ 30 blocks) and has k approvals, or this phone's, may still go out. A coin that one
+of its own coins became (what the cancel or the move paid, and change from that) exists only if it did *not* go
+out. So a transaction that spends such a coin can never be mined beside it: the network refuses one of the two.
+
+- **Same payee**: a new payment to an address the ended one pays must spend such a coin (`Refusal::MaySendTwice`).
+  It doesn't matter which of the two was proposed first.
+- **The limit**: the ended payment still counts for its period, unless the new one spends such a coin. Then only the
+  larger of the two counts. It never counts beside what took its place.
+- The proposer's app adds the coin, whatever its size, next to the others. The approvers' apps check it.
+- **No such coin left** (spent, or held by another payment): over the limit the new payment waits, as any other. To
+  the same payee it can't be proposed until the ended one is surely past its expiry or a second server confirms
+  (layer 2). Every other payment goes on.
+- **Nobody can block others with it**: an ended payment only matters with k approvals or this phone's own. It holds
+  no coins.
+- **Member changes**: payments of the earlier vault count the same way for those who were there. A new member doesn't
+  have the earlier log: they can propose without the coin, and the others refuse it.
+- **A cancel at the earlier address** pays that address back. A payment from the new one can't spend that coin: move
+  the money over first (the late-money card), then its descendant counts.
+- **A called-off change**: the app can't make a withheld move impossible. If it is mined later, the money is at the
+  new address, which every member who stays controls, and the payments made since are void: they spend coins the
+  call-off returned. Every phone follows the move then.
+
+**A payment that ran out while a server hid it** (`Facts::ran_out_unseen`): it had k approvals, it is past its time
+and one of its coins still looks unspent. A new payment to the same address has to spend one of its coins, if one is
+free. It doesn't count to the limit.
+
+**2. A second server of another operator** (`second_server`). After each read the app sends the kept cancels to it,
+and asks it for single transactions by ID (`GetTransaction`): the cancel, move or payment that ended something. If it
+doesn't show a cancel, it asks for the cancelled payment too.
+
+- What it proves: that a second operator says the same. The bytes must hash to the ID, but the height is that
+  server's word. It is not proof of work, and two operators can be wrong together.
+- An answer counts once that block is 30 deep. It lifts only the same-payee rule and the words on the page. The limit
+  keeps counting.
+- What it learns: the IDs, so the vault's address and that these payments belong together, and the IP address unless Tor
+  is on. It is reached through the same Tor route, and not at all when Tor can't connect.
+- It never holds anything up: it is asked after the screen has its data, for a minute at most, 8 cancels and 16
+  questions at a time (each at most one more), each at most once per 75 seconds. Down or behind means "one server confirmed it".
+- Only with a server from the app's list. Someone with their own server isn't sent to another operator without being
+  asked. The test network has one operator, regtest none. There, layer 1 stands alone.
+- If the second shows the cancelled payment as sent, or doesn't show a payment that is 30 blocks deep on the first,
+  Home and Status say that the servers disagree.
+
+**Rejected**, so nobody tries them again:
+
+- *Skip the rule for a payment proposed before the cancel.* Log order is the proposer's to pick: propose first,
+  cancel after, and both go out. The cost of having no exception is one new proposal.
+- *Hold all of the vault's money until the first payment expires.* One cancel would freeze a vault for a week.
+- *Require the coin for every new payment.* It would block payments to others that are safe beside it.
+- *Lift the limit too once a second server confirms.* That is still only somebody's word, and the limit is the
+  protection against a thief with k keys.
+- *Require the second server.* A server that is down, or your own server, would then stop payments.
+- *Read the whole history from two servers.* Twice the traffic, and it answers more than was asked.
+- *Take the server's height for "surely past".* A server that jumps ahead would end the wait (tested with 30,000 blocks).
+
+**What remains**: a payment falsely shown as sent, sent after its period ended, counts in the wrong period. A payment the
+app never knew was approved (its log entry withheld by the vault's server too) can't be counted. Deposits left out and
+invented ones are the same on both servers' word, see the tracker.
 
 ### Two heights
 
@@ -249,6 +315,8 @@ So an app holds two heights, with a type each, and every question uses one of th
 - A member who cancels before k approvals stops the payment in every app. If fewer than k cancel
   signatures exist, the next phones that open add theirs by themselves. This is the same for the proposer: a
   waiting payment is never only taken back.
+- A mined cancel is the server's word until the payment is surely past its expiry: see
+  [A payment that ended](#a-payment-that-ended-because-another-was-mined).
 - Until the cancel is mined, the payment keeps its coins. A new payment that needs them, or that pays the same
   address, is refused: the cancel would win and the new payment would be lost. Finishing the cancel takes no
   more members than approving the new payment.

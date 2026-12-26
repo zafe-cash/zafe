@@ -136,6 +136,16 @@ StatusWords statusWords(
   if (hidden != null) {
     return StatusWords(title: kMayHide, body: hidden, hidden: hidden);
   }
+  final differs = disagreementWords(
+    ref.watch(proposalsProvider.select((p) => p.items)),
+  );
+  if (differs != null) {
+    return StatusWords(
+      title: differs.title,
+      body: differs.body,
+      offersServer: true,
+    );
+  }
   final unproven = unprovenWords(ref.watch(unprovenSpendsProvider));
   if (unproven != null) {
     return StatusWords(

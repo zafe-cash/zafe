@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     path::Path,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -926,7 +927,6 @@ struct Gone {
 }
 
 fn uncount(tx: &Connection, gone: &[Gone]) -> Result<(), RelayError> {
-    use std::collections::BTreeMap;
     type Pair<'a> = (&'a [u8], &'a [u8], &'a [u8]);
     let mut pairs: BTreeMap<Pair, (i64, i64)> = BTreeMap::new();
     let mut mailboxes: BTreeMap<&[u8], i64> = BTreeMap::new();
@@ -1688,32 +1688,35 @@ fn same_entries(
 }
 
 fn cut_log(tx: &Connection, id: &MailboxId, len: u64) -> Result<(), RelayError> {
-    let cut: Vec<Vec<u8>> = {
+    let by_author = {
         let mut stmt =
             tx.prepare("SELECT entry FROM log_entries WHERE mailbox = ?1 AND idx >= ?2")?;
-        let rows = stmt.query_map(params![&id[..], len as i64], |r| r.get(0))?;
-        rows.collect::<Result<_, _>>()?
+        let mut rows = stmt.query(params![&id[..], len as i64])?;
+        let mut by_author: BTreeMap<[u8; 32], i64> = BTreeMap::new();
+        while let Some(row) = rows.next()? {
+            let entry = row.get_ref(0)?.as_blob().map_err(|_| RelayError::Storage)?;
+            let author = LogEntry::from_bytes(entry)
+                .map_err(|_| RelayError::Storage)?
+                .header
+                .author;
+            *by_author.entry(author).or_default() += entry.len() as i64;
+        }
+        by_author
     };
     tx.execute(
         "DELETE FROM log_entries WHERE mailbox = ?1 AND idx >= ?2",
         params![&id[..], len as i64],
     )?;
-    let mut bytes = 0;
-    for entry in cut {
-        let author = LogEntry::from_bytes(&entry)
-            .map_err(|_| RelayError::Storage)?
-            .header
-            .author;
+    for (author, bytes) in &by_author {
         tx.execute(
             "UPDATE log_counts SET bytes = bytes - ?3 WHERE mailbox = ?1 AND author = ?2",
-            params![&id[..], &author[..], entry.len() as i64],
+            params![&id[..], &author[..], bytes],
         )?;
-        bytes += entry.len() as i64;
     }
     tx.execute(
         "UPDATE mailboxes SET log_bytes = log_bytes - ?2, restored_bytes = restored_bytes - ?2,
              vault_id = CASE WHEN ?3 = 0 THEN NULL ELSE vault_id END WHERE id = ?1",
-        params![&id[..], bytes, len as i64],
+        params![&id[..], by_author.values().sum::<i64>(), len as i64],
     )?;
     Ok(())
 }

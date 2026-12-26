@@ -4,6 +4,7 @@ import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../rust/api/members.dart' as rust;
+import '../../rust/api/vault_ops.dart' as rust_ops;
 import '../onboarding/setup_words.dart' show loseOneLoseAll;
 import '../payments/payment_page_model.dart' show joinAnd, zecText;
 import '../policy/policy_words.dart' show kOneCantStopChange, stopsWhen;
@@ -664,6 +665,14 @@ rust.MemberChangeAction _actionSeen(ChangeInput input) {
       : rust.MemberChangeAction.waitForOthers;
 }
 
+String _nothingMoved(rust_ops.ServerDoubt? doubt) => switch (doubt) {
+  null => 'Nothing moved.',
+  rust_ops.ServerDoubt.oneServer =>
+    'Only one Zcash server confirmed that. If it\'s wrong, the money could still move to the new address.',
+  rust_ops.ServerDoubt.secondDiffers =>
+    'Another Zcash server shows the money moving to the new address. Pick another Zcash server to compare.',
+};
+
 ChangePageModel changePage(ChangeInput input) {
   final backedUp = input.hasNextBackup;
   final c = input.change;
@@ -869,9 +878,11 @@ ChangePageModel changePage(ChangeInput input) {
     return ChangePageModel(
       headline: stillSigners(input),
       sub:
-          '${called ? '$k of $n cancelled the change.' : 'The change didn\'t go through.'} Nothing moved.${elsewhere ? ' Another change was approved.' : ''}',
+          '${called ? '$k of $n cancelled the change.' : 'The change didn\'t go through.'} ${_nothingMoved(c.serverDoubt)}${elsewhere ? ' Another change was approved.' : ''}',
       cardTitle: called
-          ? 'Cancelled: nothing moved'
+          ? c.serverDoubt == null
+                ? 'Cancelled: nothing moved'
+                : 'Cancelled'
           : 'Not finished: nothing moved',
       cardDetail: headline,
       whose: stillWhose,

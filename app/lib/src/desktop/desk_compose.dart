@@ -930,7 +930,11 @@ extension _DeskCompose on _SendScreenState {
     Widget strip(Widget child) =>
         Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
     if (quote.cancelFirst case final first?) {
-      final (title, body) = _cancelFirstWords(first, payments);
+      final (title, body) = _cancelFirstWords(
+        first,
+        payments,
+        maySendTwiceUntil: quote.maySendTwiceUntil,
+      );
       return [
         strip(
           DeskNext(

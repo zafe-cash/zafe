@@ -34,6 +34,7 @@ import '../rust/api/vault.dart' as rust_vault;
 import '../rust/api/vault_log.dart' as rust_log;
 import '../rust/api/vault_ops.dart' as rust;
 import '../rust/frb_generated.dart';
+import '../providers/second_server.dart';
 import '../providers/setup_step.dart';
 import '../providers/vault_reads.dart';
 import 'check_lock.dart';
@@ -820,6 +821,10 @@ Future<void> _checkVault(
     } catch (e) {
       debugPrint('late coins read failed: ${describeError(e)}');
     }
+    await askASecondServer(
+      source,
+      lightwalletdUrl: lightwalletdUrl,
+    ).timeout(_chainReadTimeout, onTimeout: () => false);
     if (view != null) return;
     try {
       await registerChangeRooms(

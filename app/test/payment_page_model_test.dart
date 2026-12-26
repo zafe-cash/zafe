@@ -483,6 +483,67 @@ void main() {
     expect(m.buttons, const [PageButton(PageAct.proposeAgain, _quiet)]);
   });
 
+  test('a cancel claims no more than the servers showed', () {
+    PaymentPageModel page(rust.ServerDoubt? doubt, {bool isPast = false}) =>
+        paymentPage(
+          inputOf(
+            pay(
+              'a',
+              stage: rust.ProposalStage.cancelled,
+              settled: now,
+              doubt: doubt,
+            ),
+            clock: isPast
+                ? clockAt(expires.add(const Duration(days: 1)))
+                : null,
+          ),
+        );
+    final one = page(rust.ServerDoubt.oneServer);
+    expect(one.title, 'Cancelled');
+    expect(one.nextTitle, 'One Zcash server confirmed it');
+    expect(
+      one.nextBody,
+      endsWith('the payment could still go out until ${dayOf(expires)}.'),
+    );
+    final late = page(rust.ServerDoubt.oneServer, isPast: true);
+    expect(late.nextBody, endsWith('the payment could still go out.'));
+    final differs = page(rust.ServerDoubt.secondDiffers);
+    expect(differs.nextTitle, kServersDiffer);
+    expect(differs.nextBody, endsWith(kSecondShowsItSent));
+    expect(page(null).nextTitle, 'It can\'t go out');
+  });
+
+  test('a sent payment another server lacks says so', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          stage: rust.ProposalStage.sent,
+          settled: now,
+          doubt: rust.ServerDoubt.secondDiffers,
+        ),
+      ),
+    );
+    expect(m.alert!.title, kServersDiffer);
+  });
+
+  test('paying again says until when the first may still go out', () {
+    final clock = clockAt(now);
+    final until = heightAt(expires);
+    expect(
+      waitsForTheFirst(clock, until, asksASecond: true),
+      'Zafe can\'t rule out that both go out. You can propose this after ${dayOf(expires)}, or once a second Zcash server confirms the cancel.',
+    );
+    expect(
+      waitsForTheFirst(clock, until, asksASecond: false),
+      endsWith('after ${dayOf(expires)}.'),
+    );
+    expect(
+      waitsForTheFirst(clock, clock.height, asksASecond: true),
+      kTakeBackTheOther,
+    );
+  });
+
   test('a cancel that waits for days says since when, not 15 minutes', () {
     final asked = now.subtract(const Duration(days: 2));
     final m = paymentPage(

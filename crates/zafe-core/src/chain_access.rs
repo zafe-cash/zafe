@@ -21,6 +21,7 @@ use crate::{
     lightwalletd::{self, ServerError},
     net::NetFailure,
     network::ZafeNetwork,
+    second_server::SecondWords,
     state_dir,
 };
 
@@ -122,6 +123,11 @@ pub trait ChainServer: Send {
     fn block_time(&mut self, height: u32) -> impl Future<Output = Result<u64, ServerError>> + Send;
 
     fn send(&mut self, transaction: &[u8]) -> impl Future<Output = Result<(), SendError>> + Send;
+
+    fn mined_at(
+        &mut self,
+        id: &TxId,
+    ) -> impl Future<Output = Result<Option<u32>, ServerError>> + Send;
 }
 
 pub struct Lightwalletd {
@@ -199,6 +205,10 @@ impl ChainServer for Lightwalletd {
         };
         let answer = lightwalletd::send_transaction(self.client()?, request).await?;
         read_answer(answer.error_code, answer.error_message)
+    }
+
+    async fn mined_at(&mut self, id: &TxId) -> Result<Option<u32>, ServerError> {
+        lightwalletd::mined_at(self.client()?, id).await
     }
 }
 
@@ -362,6 +372,20 @@ impl VaultFiles {
         self.write(state_dir::CHANGES_SEEN, Format::ChangesSeen, seen)
     }
 
+    pub fn second_words(&self) -> Result<SecondWords, ChainError> {
+        Ok(self
+            .read(state_dir::SECOND_WORDS, Format::SecondWords)
+            .unwrap_or_else(|error| {
+                tracing::warn!("asking the second server again: {error}");
+                None
+            })
+            .unwrap_or_default())
+    }
+
+    pub(crate) fn keep_second_words(&self, words: &SecondWords) -> Result<(), ChainError> {
+        self.write(state_dir::SECOND_WORDS, Format::SecondWords, words)
+    }
+
     pub fn moves_seen(&self) -> Result<BTreeMap<[u8; 32], u32>, ChainError> {
         Ok(self
             .read(state_dir::MOVES_SEEN, Format::ChangesSeen)?
@@ -464,6 +488,7 @@ pub struct Unchecked {
 
 #[derive(Clone, Debug)]
 pub struct ChainView {
+    pub server: String,
     pub chain: Chain<ZafeNetwork>,
     pub tip: Tip,
     pub history: History,
@@ -503,6 +528,7 @@ impl ChainView {
 
     pub fn nothing_known(network: ZafeNetwork) -> Self {
         Self {
+            server: String::new(),
             chain: Chain::new(network, None),
             tip: Tip {
                 height: 0,
@@ -556,6 +582,7 @@ pub fn chain_from_copy(
         return Ok(None);
     };
     Ok(Some(ChainView {
+        server: copy.server,
         chain: Chain::new(network, None),
         tip: Tip {
             height: copy.height,
@@ -1040,6 +1067,7 @@ pub async fn read_chain<S: ChainServer>(
         false => surely_reached.min(read_to),
     };
     Ok(ChainView {
+        server: name,
         chain: Chain::new(network, announced_upgrade),
         tip,
         history,
@@ -1128,6 +1156,10 @@ mod tests {
     impl ChainServer for Quiet {
         fn name(&self) -> String {
             "quiet".into()
+        }
+
+        async fn mined_at(&mut self, _: &TxId) -> Result<Option<u32>, ServerError> {
+            Ok(None)
         }
 
         async fn tip(&mut self) -> Result<ServerTip, ServerError> {

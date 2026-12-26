@@ -18,6 +18,7 @@ use zafe_core::{
     node::{self, NodeError},
     overview::{Overview, PaymentView, Spender, Stage},
     payments::{self, Cancelled, PayError, SendResult, Shown, TermsBefore},
+    second_server::Backing,
     vault::{PayeeTerms, Step, StepKind},
 };
 
@@ -98,6 +99,14 @@ impl Viewing {
         match self {
             Viewing::Member(seat) => seat.contact(),
             Viewing::Linked(seat) => seat.contact(),
+        }
+    }
+
+    fn ask_second_server(&self, lightwalletd_url: &str, second: &str) -> Result<bool, ZafeError> {
+        let seen = self.recent_overview(lightwalletd_url)?;
+        match self {
+            Viewing::Member(seat) => seat.ask_second_server(&seen, second),
+            Viewing::Linked(seat) => seat.ask_second_server(&seen, second),
         }
     }
 
@@ -195,6 +204,7 @@ pub enum RefusalDetail {
     PolicyChanged,
     TooLate,
     Rival,
+    MaySendTwice,
     Other,
 }
 
@@ -276,6 +286,22 @@ pub struct ProposalInfo {
     pub is_at_the_old_address: bool,
     pub still_held: Option<StillHeld>,
     pub may_go_out_until_height: Option<u32>,
+    pub server_doubt: Option<ServerDoubt>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerDoubt {
+    OneServer,
+    SecondDiffers,
+}
+
+#[frb(ignore)]
+pub(crate) fn doubt_of(backing: Backing) -> Option<ServerDoubt> {
+    match backing {
+        Backing::Settled => None,
+        Backing::OneServer => Some(ServerDoubt::OneServer),
+        Backing::SecondDiffers => Some(ServerDoubt::SecondDiffers),
+    }
 }
 
 pub struct StillHeld {
@@ -303,6 +329,7 @@ pub struct PaymentQuote {
     pub competes_with: Vec<String>,
     pub replaces: Vec<String>,
     pub cancel_first: Option<String>,
+    pub may_send_twice_until: Option<u32>,
     pub change_zat: Option<u64>,
 }
 
@@ -542,6 +569,7 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
         is_at_the_old_address: payment.is_at_an_earlier_address,
         still_held: None,
         may_go_out_until_height: None,
+        server_doubt: None,
         id,
     }
 }
@@ -620,6 +648,7 @@ fn proposals_in(seen: &Seen, me: [u8; 32]) -> Vec<ProposalInfo> {
                 until_height: held.until,
             }),
             may_go_out_until_height: seen.may_go_out_until(&payment.id),
+            server_doubt: seen.doubt(&payment.id),
             ..info_of(payment, me)
         })
         .collect()
@@ -671,7 +700,10 @@ pub fn sent_before_in(seen: &Seen, me: [u8; 32]) -> SentBefore {
     };
     for before in seen.sent_before() {
         match before {
-            Before::Logged(logged) => sent.payments.push(past_payment(&logged, me)),
+            Before::Logged(logged) => {
+                let doubt = read_id(&logged.id).ok().and_then(|id| seen.doubt(&id));
+                sent.payments.push(past_payment(&logged, me, doubt));
+            }
             Before::Unlogged {
                 id,
                 left,
@@ -690,7 +722,7 @@ pub fn sent_before_in(seen: &Seen, me: [u8; 32]) -> SentBefore {
     sent
 }
 
-fn past_payment(logged: &Logged, me: [u8; 32]) -> PastPayment {
+fn past_payment(logged: &Logged, me: [u8; 32], doubt: Option<ServerDoubt>) -> PastPayment {
     let all = |keys: &[[u8; 32]]| keys.iter().map(hex::encode).collect();
     let is_cancelled = logged.kind == PastKind::Cancelled;
     let mined = logged.mined.to_string();
@@ -741,6 +773,7 @@ fn past_payment(logged: &Logged, me: [u8; 32]) -> PastPayment {
             is_at_the_old_address: true,
             still_held: None,
             may_go_out_until_height: None,
+            server_doubt: doubt,
         },
     }
 }
@@ -926,6 +959,20 @@ pub fn quote_payment(
                     competes_with: Vec::new(),
                     replaces: Vec::new(),
                     cancel_first: Some(blocking.to_string()),
+                    may_send_twice_until: None,
+                    change_zat: None,
+                })
+            }
+            Err(PayError::MaySendTwice { payment, until }) => {
+                return Ok(PaymentQuote {
+                    fee_zat: 0,
+                    sends_at_height: None,
+                    approve_by_height: None,
+                    counted_zat: 0,
+                    competes_with: Vec::new(),
+                    replaces: Vec::new(),
+                    cancel_first: Some(payment.to_string()),
+                    may_send_twice_until: Some(until),
                     change_zat: None,
                 })
             }
@@ -945,6 +992,7 @@ pub fn quote_payment(
                 .collect(),
             replaces: replaces.iter().map(ToString::to_string).collect(),
             cancel_first: None,
+            may_send_twice_until: None,
             change_zat: Some(quote.change),
         })
     })
@@ -1183,6 +1231,16 @@ pub fn confirm_height(
         .confirm_height(&lightwalletd_url, &second_url)
 }
 
+pub fn ask_second_server(
+    source: VaultSource,
+    lightwalletd_url: String,
+    second_url: String,
+) -> Result<bool, ZafeError> {
+    source
+        .viewing()?
+        .ask_second_server(&lightwalletd_url, &second_url)
+}
+
 pub enum UnprovenReason {
     NotSignedByTheVault,
     CantTell,
@@ -1337,7 +1395,7 @@ fn review_of(checked: Result<Checked, PayError>) -> Result<ReviewInfo, ZafeError
             refusal: strongest(&refusals).map(|refusal| reason_of(refusal.kind())),
             detail: strongest(&refusals).map(detail_of),
             rival: refusals.iter().find_map(|refusal| match refusal {
-                Refusal::CoinHeld(rival) => Some(rival.to_string()),
+                Refusal::CoinHeld(rival) | Refusal::MaySendTwice(rival) => Some(rival.to_string()),
                 _ => None,
             }),
             fee_zat: 0,
@@ -1376,6 +1434,7 @@ fn detail_of(refusal: &Refusal) -> RefusalDetail {
         Refusal::MustNotWait | Refusal::WaitTooLong => RefusalDetail::PolicyChanged,
         Refusal::TooLateToSign | Refusal::Expired => RefusalDetail::TooLate,
         Refusal::CoinHeld(_) => RefusalDetail::Rival,
+        Refusal::MaySendTwice(_) => RefusalDetail::MaySendTwice,
         _ => RefusalDetail::Other,
     }
 }

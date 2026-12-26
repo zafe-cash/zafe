@@ -36,7 +36,7 @@ use crate::{
     chain::{Chain, Tip, BLOCKS_PER_HOUR},
     keys::MemberId,
     rules::{self, Delay, TimeError},
-    spending::{CoinId, Holds, Live},
+    spending::{CoinId, Ended, Holds, Live},
     vault::Vault,
 };
 
@@ -880,7 +880,7 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     coins: &[Coin],
     holds: &Holds<'_>,
     replaces: &[TxId],
-    instead_of: &[TxId],
+    instead_of: &[Ended],
     payees: &[Payee],
     timing: &Timing,
 ) -> Result<Vec<Coin>, PaymentError> {
@@ -888,15 +888,17 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     let targets = read_payees(chain.params(), &[vault], payees, timing.tip, expiry)?;
     let mut free = holds.free(coins, replaces);
     free.sort_by(|a, b| b.value.cmp(&a.value).then(a.id.cmp(&b.id)));
-    let replaced = [replaces, instead_of].concat();
-    let chosen = one_coin_of_each(&free, holds.live, &replaced)?;
+    let chosen = one_coin_of_each(&free, holds.live, replaces, instead_of)?;
+    let is_replaced = |payment: &Live| {
+        replaces.contains(&payment.id) || instead_of.iter().any(|other| other.id == payment.id)
+    };
     free.retain(|coin| !chosen.iter().any(|other| other.id == coin.id));
     let free = worth_moving(chain, vault, &free, timing.tip.height.saturating_add(1))?;
     let unclaimed: Vec<Coin> = free
         .iter()
         .filter(|coin| {
             !holds.live.iter().any(|payment| {
-                !replaced.contains(&payment.id)
+                !is_replaced(payment)
                     && payment.can_be_mined(holds.known_to)
                     && payment.coins.contains(&coin.id)
             })
@@ -969,21 +971,30 @@ fn one_coin_of_each(
     free: &[Coin],
     live: &[Live],
     replaces: &[TxId],
+    instead_of: &[Ended],
 ) -> Result<Vec<Coin>, PaymentError> {
     let mut chosen: Vec<Coin> = Vec::new();
+    let mut add_one_of =
+        |id: TxId, rules_it_out: &dyn Fn(&CoinId) -> bool| -> Result<(), PaymentError> {
+            if chosen.iter().any(|coin| rules_it_out(&coin.id)) {
+                return Ok(());
+            }
+            let coin = free
+                .iter()
+                .find(|coin| rules_it_out(&coin.id))
+                .ok_or(PaymentError::NothingToReplace(id))?;
+            chosen.push(*coin);
+            Ok(())
+        };
     for id in replaces {
         let replaced = live
             .iter()
             .find(|payment| payment.id == *id)
             .ok_or(PaymentError::NothingToReplace(*id))?;
-        if chosen.iter().any(|coin| replaced.coins.contains(&coin.id)) {
-            continue;
-        }
-        let coin = free
-            .iter()
-            .find(|coin| replaced.coins.contains(&coin.id))
-            .ok_or(PaymentError::NothingToReplace(*id))?;
-        chosen.push(*coin);
+        add_one_of(*id, &|coin| replaced.coins.contains(coin))?;
+    }
+    for ended in instead_of {
+        add_one_of(ended.id, &|coin| ended.is_ruled_out_by(&[*coin]))?;
     }
     Ok(chosen)
 }

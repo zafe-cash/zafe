@@ -28,6 +28,11 @@ import Shot from '../../components/Shot.astro';
     it for the vault’s payments by address, so it learns the vault’s address, and your IP address unless
     you use Tor. Change it in <strong>Settings</strong>, <strong>Zcash server</strong>.
   </p>
+  <p>
+    One server could show a cancel that never happened. So Zafe also sends cancels to a second server, run by
+    someone else, and asks it whether it shows the same payments and cancels. That server can find the vault’s address
+    from them. With a server of your own, Zafe asks no other.
+  </p>
 
   <h2>Zafe’s server or another</h2>
   <ul>

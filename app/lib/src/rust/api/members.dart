@@ -586,6 +586,7 @@ class MemberChangeInfo {
   final bool isPutAway;
   final bool canTakeBack;
   final MemberChangeAction action;
+  final ServerDoubt? serverDoubt;
 
   const MemberChangeInfo({
     required this.id,
@@ -623,6 +624,7 @@ class MemberChangeInfo {
     required this.isPutAway,
     required this.canTakeBack,
     required this.action,
+    this.serverDoubt,
   });
 
   @override
@@ -661,7 +663,8 @@ class MemberChangeInfo {
       followsAtHeight.hashCode ^
       isPutAway.hashCode ^
       canTakeBack.hashCode ^
-      action.hashCode;
+      action.hashCode ^
+      serverDoubt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -702,7 +705,8 @@ class MemberChangeInfo {
           followsAtHeight == other.followsAtHeight &&
           isPutAway == other.isPutAway &&
           canTakeBack == other.canTakeBack &&
-          action == other.action;
+          action == other.action &&
+          serverDoubt == other.serverDoubt;
 }
 
 class MemberChangePreview {

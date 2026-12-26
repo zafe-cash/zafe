@@ -24,6 +24,8 @@ import '../payments/payment_widgets.dart';
 import 'paid_before_list.dart';
 import 'payment_drafts.dart';
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
+import '../../core/config/lightwalletd_presets.dart';
+import '../../providers/endpoints_provider.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -1128,8 +1130,21 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   (String, String) _cancelFirstWords(
     String first,
-    List<rust.PaymentInput> payments,
-  ) {
+    List<rust.PaymentInput> payments, {
+    int? maySendTwiceUntil,
+  }) {
+    if (maySendTwiceUntil != null) {
+      return (
+        '${_describe(first)} may still go out',
+        waitsForTheFirst(
+          ref.read(chainClockProvider),
+          maySendTwiceUntil,
+          asksASecond:
+              secondServerFor(ref.read(endpointsProvider).lightwalletdUrl) !=
+              null,
+        ),
+      );
+    }
     final blocking = _known(first);
     final same =
         blocking != null &&
@@ -1311,6 +1326,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                               final (title, body) = _cancelFirstWords(
                                 first,
                                 payments,
+                                maySendTwiceUntil: quote.maySendTwiceUntil,
                               );
                               return Padding(
                                 padding: const EdgeInsets.only(

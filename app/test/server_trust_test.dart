@@ -9,6 +9,8 @@ import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/reading_line.dart';
 import 'package:zafe/src/features/home/server_trust.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
+import 'package:zafe/src/features/payments/payment_page_model.dart'
+    show kSecondDoesntShowIt, kSecondShowsItSent;
 import 'package:zafe/src/features/signers/signers_screen.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -184,6 +186,48 @@ void main() {
         kTestnetLightwalletdPresets.first.url,
         kTestnetLightwalletdPresets,
       ),
+      isNull,
+    );
+  });
+
+  test('no second server is asked beside your own or the only operator', () {
+    const presets = kMainnetLightwalletdPresets;
+    expect(
+      secondServerFor(presets.first.url, presets),
+      serverToCheckWith(presets.first.url, presets)!.url,
+    );
+    expect(secondServerFor('https://mine:443', presets), isNull);
+    expect(
+      secondServerFor(
+        kTestnetLightwalletdPresets.first.url,
+        kTestnetLightwalletdPresets,
+      ),
+      isNull,
+    );
+  });
+
+  test('servers that disagree are named whatever the payment\'s state', () {
+    const differs = rust.ServerDoubt.secondDiffers;
+    expect(
+      disagreementWords([
+        pay('a', stage: rust.ProposalStage.cancelled, doubt: differs),
+      ])!.body,
+      kSecondShowsItSent,
+    );
+    expect(
+      disagreementWords([
+        pay('a', stage: rust.ProposalStage.sent, doubt: differs),
+      ])!.body,
+      kSecondDoesntShowIt,
+    );
+    expect(
+      disagreementWords([
+        pay(
+          'a',
+          stage: rust.ProposalStage.cancelled,
+          doubt: rust.ServerDoubt.oneServer,
+        ),
+      ]),
       isNull,
     );
   });

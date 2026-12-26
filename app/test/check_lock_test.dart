@@ -11,12 +11,15 @@ void main() {
 
   test('a check that arrives mid-check makes the running one repeat', () async {
     final runs = <String?>[];
+    final started = Completer<void>();
     final first = Completer<void>();
     final running = CheckLock(dir).run('a', (skip) async {
       runs.add(skip);
-      if (runs.length == 1) await first.future;
+      if (runs.length > 1) return;
+      started.complete();
+      await first.future;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await started.future;
     await CheckLock(dir).run('a', (_) async => runs.add('second'));
     await CheckLock(dir).run('a', (_) async => runs.add('third'));
     first.complete();
@@ -28,12 +31,15 @@ void main() {
 
   test('requests with different skips repeat without skipping', () async {
     final runs = <String?>[];
+    final started = Completer<void>();
     final first = Completer<void>();
     final running = CheckLock(dir).run('a', (skip) async {
       runs.add(skip);
-      if (runs.length == 1) await first.future;
+      if (runs.length > 1) return;
+      started.complete();
+      await first.future;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await started.future;
     await CheckLock(dir).run('a', (_) async {});
     await CheckLock(dir).run(null, (_) async {});
     first.complete();

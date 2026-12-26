@@ -19,6 +19,7 @@ use crate::{
     payees::PayeeBook,
     payments::{Desk, PayError, PaymentStatus},
     reading::Reading,
+    second_server::Backing,
     vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
 };
 
@@ -581,6 +582,7 @@ pub struct ChangeView {
     pub can_follow: bool,
     pub follows_at: Option<u32>,
     pub was_called_off: bool,
+    pub backing: Backing,
     pub is_put_away: bool,
     pub can_take_back: bool,
     pub action: ChangeAction,
@@ -809,6 +811,7 @@ fn change_view(
                 .is_some_and(|at| desk.chain().known_to().covers(at)),
         follows_at: desk.follows_at(change),
         was_called_off: desk.was_called_off(change),
+        backing: desk.backing_of_change(change),
         is_put_away: desk.is_put_away(&change.id),
         can_take_back: change.author == me
             && !change.taken_back

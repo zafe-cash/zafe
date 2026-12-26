@@ -196,6 +196,13 @@ either. The ones that lose money when broken:
 - **A payment with k approvals or mine counts until it is mined, proven spent or surely over** (`Facts::stands`,
   `Live.stands`), whatever the server shows of its coins. `is_possible` (coins seen) is only for payments others
   proposed.
+- **"Mined" is one server's word** (spec "A payment that ended because another was mined"): a payment with k
+  approvals or mine that lost its coins is `spending::Ended`, not gone, until `is_surely_past`. A new one to the
+  same payee must spend a coin that exists only if the first didn't go out (`Refusal::MaySendTwice`), and the limit
+  counts both unless it does. Planner and check read the same `Facts::ended`; never lift it by log order (a proposer
+  picks that) or the server's height. `second_server` asks another operator by transaction ID: a hint that lifts the
+  same-payee rule and the words, never the limit, never awaited by a tap, none for a custom server
+  (`secondServerFor`). `TestChain::send` refuses missing inputs like a real node; keep it so.
 - **Only `ChainView::is_surely_past` ends a cancel**: `send_kept`, `back_cancels` and `cancel` never
   forget or skip one by a server's height or history. `check_cancel` judges it against the payment
   (`Cancels`), not the tip. `refused: None` means a server took it.

@@ -84,8 +84,10 @@ rust.ProposalInfo pay(
   num holds = 100,
   List<rust.PaymentInfo>? payments,
   int? mayGoOutUntil,
+  rust.ServerDoubt? doubt,
   int threshold = 2,
 }) => rust.ProposalInfo(
+  serverDoubt: doubt,
   mayGoOutUntilHeight: mayGoOutUntil,
   id: id,
   author: author,

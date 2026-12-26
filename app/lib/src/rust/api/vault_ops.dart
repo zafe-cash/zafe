@@ -10,9 +10,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'payees.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `acting_seat`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `declines`, `detail_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `overview`, `past_payment`, `payees`, `person`, `policy_change_id`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `reload_history`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
+// These functions are ignored because they are not marked as `pub`: `acting_seat`, `ask_second_server`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `declines`, `detail_of`, `doubt_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `overview`, `past_payment`, `payees`, `person`, `policy_change_id`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `reload_history`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Viewing`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `sent_before_in`
 
 Future<String> vaultAddress({
@@ -217,6 +217,16 @@ Future<int> confirmHeight({
   required String lightwalletdUrl,
   required String secondUrl,
 }) => RustLib.instance.api.crateApiVaultOpsConfirmHeight(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+  secondUrl: secondUrl,
+);
+
+Future<bool> askSecondServer({
+  required VaultSource source,
+  required String lightwalletdUrl,
+  required String secondUrl,
+}) => RustLib.instance.api.crateApiVaultOpsAskSecondServer(
   source: source,
   lightwalletdUrl: lightwalletdUrl,
   secondUrl: secondUrl,
@@ -700,6 +710,7 @@ class PaymentQuote {
   final List<String> competesWith;
   final List<String> replaces;
   final String? cancelFirst;
+  final int? maySendTwiceUntil;
   final BigInt? changeZat;
 
   const PaymentQuote({
@@ -710,6 +721,7 @@ class PaymentQuote {
     required this.competesWith,
     required this.replaces,
     this.cancelFirst,
+    this.maySendTwiceUntil,
     this.changeZat,
   });
 
@@ -722,6 +734,7 @@ class PaymentQuote {
       competesWith.hashCode ^
       replaces.hashCode ^
       cancelFirst.hashCode ^
+      maySendTwiceUntil.hashCode ^
       changeZat.hashCode;
 
   @override
@@ -736,6 +749,7 @@ class PaymentQuote {
           competesWith == other.competesWith &&
           replaces == other.replaces &&
           cancelFirst == other.cancelFirst &&
+          maySendTwiceUntil == other.maySendTwiceUntil &&
           changeZat == other.changeZat;
 }
 
@@ -905,6 +919,7 @@ class ProposalInfo {
   final bool isAtTheOldAddress;
   final StillHeld? stillHeld;
   final int? mayGoOutUntilHeight;
+  final ServerDoubt? serverDoubt;
 
   const ProposalInfo({
     required this.id,
@@ -938,6 +953,7 @@ class ProposalInfo {
     this.isAtTheOldAddress = false,
     this.stillHeld,
     this.mayGoOutUntilHeight,
+    this.serverDoubt,
   });
 
   @override
@@ -972,7 +988,8 @@ class ProposalInfo {
       nobodyAskedToCancel.hashCode ^
       isAtTheOldAddress.hashCode ^
       stillHeld.hashCode ^
-      mayGoOutUntilHeight.hashCode;
+      mayGoOutUntilHeight.hashCode ^
+      serverDoubt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1009,7 +1026,8 @@ class ProposalInfo {
           nobodyAskedToCancel == other.nobodyAskedToCancel &&
           isAtTheOldAddress == other.isAtTheOldAddress &&
           stillHeld == other.stillHeld &&
-          mayGoOutUntilHeight == other.mayGoOutUntilHeight;
+          mayGoOutUntilHeight == other.mayGoOutUntilHeight &&
+          serverDoubt == other.serverDoubt;
 }
 
 enum ProposalStage {
@@ -1112,6 +1130,7 @@ enum RefusalDetail {
   policyChanged,
   tooLate,
   rival,
+  maySendTwice,
   other,
 }
 
@@ -1185,6 +1204,8 @@ class SentBefore {
           payments == other.payments &&
           unlogged == other.unlogged;
 }
+
+enum ServerDoubt { oneServer, secondDiffers }
 
 class SetAsideInfo {
   final int height;

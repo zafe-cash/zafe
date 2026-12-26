@@ -19,7 +19,10 @@ use super::{
     names::SignerName,
     vault::{identity, material, runtime, vault_relay, SpendingPolicy},
     vault_log::claims_worth_showing,
-    vault_ops::{declines, ChangeDeclineInfo, ChangeDeclineResult, VaultSource, Viewing},
+    vault_ops::{
+        declines, doubt_of, ChangeDeclineInfo, ChangeDeclineResult, ServerDoubt, VaultSource,
+        Viewing,
+    },
 };
 use crate::desk::Seat;
 
@@ -123,6 +126,7 @@ pub struct MemberChangeInfo {
     pub is_put_away: bool,
     pub can_take_back: bool,
     pub action: MemberChangeAction,
+    pub server_doubt: Option<ServerDoubt>,
 }
 
 pub struct MemberChangeProposed {
@@ -273,6 +277,10 @@ pub fn member_change_info(view: ChangeView) -> MemberChangeInfo {
         can_follow: view.can_follow,
         follows_at_height: view.follows_at,
         is_put_away: view.is_put_away,
+        server_doubt: match view.was_called_off {
+            true => doubt_of(view.backing),
+            false => None,
+        },
         can_take_back: view.can_take_back,
         action: match view.action {
             ChangeAction::Nothing => MemberChangeAction::Nothing,

@@ -19,7 +19,8 @@ import '../features/home/server_trust.dart'
         hiddenActivityProvider,
         kBehind,
         kCheckServer,
-        kDontApproveYet;
+        kDontApproveYet,
+        serverMayBeWrong;
 import '../features/signers/join_change_screen.dart' show notASignerYet;
 import '../providers/chain_clock_provider.dart';
 import '../features/home/sync_status_screen.dart' show currentSyncFailure;
@@ -29,7 +30,6 @@ import '../providers/device_lock_provider.dart';
 import '../providers/other_vaults_waiting_provider.dart';
 import '../providers/tor_provider.dart';
 import '../providers/vault_names_provider.dart';
-import '../providers/unproven_spends_provider.dart';
 import '../providers/vault_provider.dart';
 import 'desk_scene.dart' show deskIsShort;
 import 'desk_unlinked.dart';
@@ -656,7 +656,7 @@ DeskSyncState deskSyncState(WidgetRef ref) {
   } else if (hides) {
     label = kDontApproveYet;
     warns = true;
-  } else if (ref.watch(unprovenSpendsProvider).isNotEmpty) {
+  } else if (serverMayBeWrong(ref)) {
     label = kCheckServer;
     warns = true;
   } else if (vault.syncing) {

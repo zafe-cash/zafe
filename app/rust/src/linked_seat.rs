@@ -20,7 +20,10 @@ use crate::{
         linked::{reading, view, view_relay},
         vault::{identity, runtime},
     },
-    desk::{compare_heights, files_dir, forget, now_on, recent, remember, turn, Key},
+    desk::{
+        compare_heights, files_dir, forget, hear_a_second_server, now_on, recent, remember, turn,
+        Key,
+    },
     seen::Seen,
 };
 
@@ -132,6 +135,11 @@ impl LinkedSeat {
 
     pub fn contact(&self) -> Result<Option<Contact>, ZafeError> {
         Ok(Contact::kept(&self.files)?)
+    }
+
+    pub fn ask_second_server(&self, seen: &Seen, second_url: &str) -> Result<bool, ZafeError> {
+        let network = &self.view.descriptor.network;
+        hear_a_second_server(self.key, network, &self.files, seen.wanted(), second_url)
     }
 
     pub fn confirm_height(

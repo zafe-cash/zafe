@@ -150,13 +150,17 @@ void main() {
     return kept?.backedUp ?? false;
   }
 
-  Future<void> copy(WidgetTester tester, {required Finder until}) async {
-    await tester.tap(find.text('Copy as text'));
+  Future<void> settleUntil(WidgetTester tester, Finder shown) async {
     final waited = Stopwatch()..start();
     do {
       await settle(tester);
-    } while (until.evaluate().isEmpty && waited.elapsed.inSeconds < 20);
-    expect(until, findsOneWidget);
+    } while (shown.evaluate().isEmpty && waited.elapsed.inSeconds < 20);
+    expect(shown, findsOneWidget);
+  }
+
+  Future<void> copy(WidgetTester tester, {required Finder until}) async {
+    await tester.tap(find.text('Copy as text'));
+    await settleUntil(tester, until);
   }
 
   testWidgets('checking the words starts at the top on a small phone', (
@@ -293,14 +297,27 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       const share = MethodChannel('dev.fluttercommunity.plus/share');
-      messenger.setMockMethodCallHandler(share, (_) async => result);
       addTearDown(() => messenger.setMockMethodCallHandler(share, null));
       await open(tester, '/settings');
       await tester.tap(find.text('SETTINGS ROUTE'));
       await settle(tester);
       await make(tester);
+      var isShared = false;
+      messenger.setMockMethodCallHandler(share, (_) async {
+        isShared = true;
+        return result;
+      });
       await tester.tap(find.text('Save or share the file'));
-      for (var i = 0; i < 4; i++) {
+      final waited = Stopwatch()..start();
+      while (!isShared && waited.elapsed.inSeconds < 20) {
+        await settle(tester);
+      }
+      expect(isShared, isTrue);
+      if (marked) {
+        await settleUntil(tester, find.text('SETTINGS ROUTE'));
+      } else if (result.contains('unavailable')) {
+        await settleUntil(tester, find.text(kDidYouSave));
+      } else {
         await settle(tester);
       }
       expect(await isMarked(tester), marked);

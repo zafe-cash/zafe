@@ -120,3 +120,15 @@ List<LightwalletdPreset> lightwalletdFallbacks(
         for (final preset in presets)
           if (preset.url != url) preset,
       ];
+
+String? secondServerFor(
+  String url, [
+  List<LightwalletdPreset> presets = kLightwalletdPresets,
+]) {
+  final own = lightwalletdPresetFor(url, presets);
+  if (own == null) return null;
+  for (final preset in presets) {
+    if (preset.operator != own.operator) return preset.url;
+  }
+  return null;
+}

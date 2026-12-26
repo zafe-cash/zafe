@@ -124,6 +124,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RelayMoveStatus dco_decode_box_autoadd_relay_move_status(dynamic raw);
 
   @protected
+  ServerDoubt dco_decode_box_autoadd_server_doubt(dynamic raw);
+
+  @protected
   SpenderInfo dco_decode_box_autoadd_spender_info(dynamic raw);
 
   @protected
@@ -456,6 +459,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RelayMoveStatus? dco_decode_opt_box_autoadd_relay_move_status(dynamic raw);
 
   @protected
+  ServerDoubt? dco_decode_opt_box_autoadd_server_doubt(dynamic raw);
+
+  @protected
   SpenderInfo? dco_decode_opt_box_autoadd_spender_info(dynamic raw);
 
   @protected
@@ -580,6 +586,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SentBefore dco_decode_sent_before(dynamic raw);
+
+  @protected
+  ServerDoubt dco_decode_server_doubt(dynamic raw);
 
   @protected
   SetAsideInfo dco_decode_set_aside_info(dynamic raw);
@@ -797,6 +806,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RelayMoveStatus sse_decode_box_autoadd_relay_move_status(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ServerDoubt sse_decode_box_autoadd_server_doubt(SseDeserializer deserializer);
 
   @protected
   SpenderInfo sse_decode_box_autoadd_spender_info(SseDeserializer deserializer);
@@ -1219,6 +1231,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ServerDoubt? sse_decode_opt_box_autoadd_server_doubt(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SpenderInfo? sse_decode_opt_box_autoadd_spender_info(
     SseDeserializer deserializer,
   );
@@ -1359,6 +1376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SentBefore sse_decode_sent_before(SseDeserializer deserializer);
+
+  @protected
+  ServerDoubt sse_decode_server_doubt(SseDeserializer deserializer);
 
   @protected
   SetAsideInfo sse_decode_set_aside_info(SseDeserializer deserializer);
@@ -1613,6 +1633,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_relay_move_status(
     RelayMoveStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_server_doubt(
+    ServerDoubt self,
     SseSerializer serializer,
   );
 
@@ -2160,6 +2186,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_server_doubt(
+    ServerDoubt? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_spender_info(
     SpenderInfo? self,
     SseSerializer serializer,
@@ -2344,6 +2376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_sent_before(SentBefore self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_server_doubt(ServerDoubt self, SseSerializer serializer);
 
   @protected
   void sse_encode_set_aside_info(SetAsideInfo self, SseSerializer serializer);

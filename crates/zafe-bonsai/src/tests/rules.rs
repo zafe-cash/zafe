@@ -91,6 +91,7 @@ fn looser_and_mixed_rules_start_after_the_old_delay() {
 
 fn spent(days_ago: u32, zec: u64) -> Left {
     Left {
+        id: crate::TxId::from_bytes([0; 32]),
         height: TIP - days_ago * BLOCKS_PER_DAY,
         amount: zec * ZEC,
         waited: false,

@@ -28,6 +28,7 @@ import 'chain_clock_provider.dart' show nowProvider;
 import 'endpoints_provider.dart';
 import 'last_seen_provider.dart';
 import 'relay_move_provider.dart';
+import 'second_server.dart';
 import 'vault_provider.dart';
 
 class SendState {
@@ -310,6 +311,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       unawaited(ref.read(vaultProvider.notifier).sync(force: false));
     }
     state = state.copyWith(items: items, loaded: true, payees: payees);
+    unawaited(_askASecondServer(vault));
     final id = vault.activeId!;
     recordInView();
     if (vault.canSign) unawaited(_recordHistoryRead(vault));
@@ -340,6 +342,22 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
         ),
       ),
     );
+  }
+
+  bool _askingASecond = false;
+
+  Future<void> _askASecondServer(VaultState vault) async {
+    if (_askingASecond) return;
+    _askingASecond = true;
+    try {
+      final isNews = await askASecondServer(
+        vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+      );
+      if (isNews && !_isOver(vault)) refreshSoon();
+    } finally {
+      _askingASecond = false;
+    }
   }
 
   Future<void> _loadFacts(VaultState vault) async {

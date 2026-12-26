@@ -465,6 +465,7 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
                 url(),
                 vec![],
                 PaymentQuote {
+                    may_send_twice_until: None,
                     change_zat: None,
                     fee_zat: 0,
                     sends_at_height: None,
@@ -521,6 +522,7 @@ fn every_call_that_takes_a_source_reads_or_refuses() {
         "sent_before_member_changes",
         "chain_clock",
         "confirm_height",
+        "ask_second_server",
         "vault_contact",
         "set_aside_transactions",
         "unproven_spends",

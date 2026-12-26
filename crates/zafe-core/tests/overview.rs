@@ -609,6 +609,7 @@ async fn spend_outside_the_log(world: &mut World, tries: Vec<PayeeTerms>) -> TxI
                 rules: &RuleBook::new([1; 32], None),
                 left: &[],
                 live: &[],
+                ended: &[],
                 window,
             };
             approve(&view, &proposal.pczt, Intent::Pay(&payees), &[], &seed).unwrap()

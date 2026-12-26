@@ -63,6 +63,10 @@ impl ChainServer for Capped {
         self.chain.block_time(height).await
     }
 
+    async fn mined_at(&mut self, id: &TxId) -> Result<Option<u32>, ServerError> {
+        self.chain.mined_at(id).await
+    }
+
     async fn send(&mut self, bytes: &[u8]) -> Result<(), SendError> {
         self.chain.send(bytes).await
     }

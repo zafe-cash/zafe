@@ -22,7 +22,7 @@ use crate::{
         Shape, Timing, WAITING_SEQUENCE,
     },
     rules::{self, Delay, Period, RuleBook, Rules},
-    spending::{CoinId, KnownTo, Left, Live},
+    spending::{CoinId, Ended, KnownTo, Left, Live},
     vault::Vault,
 };
 
@@ -166,6 +166,7 @@ pub struct World {
     pub rules: RuleBook,
     pub left: Vec<Left>,
     pub live: Vec<Live>,
+    pub ended: Vec<Ended>,
     pub past: Vec<Vault>,
     pub received: Vec<Coin>,
     pub nullifiers: Vec<[u8; 32]>,
@@ -189,6 +190,7 @@ impl World {
             nullifiers: Vec::new(),
             left: Vec::new(),
             live: Vec::new(),
+            ended: Vec::new(),
         }
     }
 
@@ -217,6 +219,7 @@ impl World {
             rules: &self.rules,
             left: &self.left,
             live: &self.live,
+            ended: &self.ended,
             window: WINDOW,
         }
     }

@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 
-const updated = '25 December 2026';
+const updated = '26 December 2026';
 ---
 
 <Base
@@ -99,6 +99,12 @@ const updated = '25 December 2026';
       downloads blocks and pending transactions and submits your vault's signed transactions.
       The server sees your IP address, when you connect and your vault's address, because the
       app asks it for that address's payments. It doesn't receive your keys.
+    </p>
+    <p>
+      If you use a server from Zafe's list, the app also asks a second one, run by someone else, whether it
+      shows the same payments and cancels, and sends your cancels to both. That server sees your IP address, unless
+      you use Tor, and the transactions it is asked about, so it can find your vault's address. If you set your own
+      server, the app asks no other.
     </p>
 
     <h3>Prices</h3>

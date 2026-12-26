@@ -34,6 +34,7 @@ pub struct CoinId {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Left {
+    pub id: TxId,
     pub height: u32,
     pub amount: u64,
     pub waited: bool,
@@ -53,6 +54,29 @@ pub struct Live {
     pub approvers: Vec<MemberId>,
     pub stays_out_of_moves: bool,
     pub stands: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ended {
+    pub id: TxId,
+    pub coins: Vec<CoinId>,
+    pub only_without_it: Vec<CoinId>,
+    pub cant_be_beside: Vec<TxId>,
+    pub outflow: u64,
+    pub payees: Vec<String>,
+    pub may_still_go_out: bool,
+}
+
+impl Ended {
+    pub fn is_ruled_out_by(&self, coins: &[CoinId]) -> bool {
+        coins
+            .iter()
+            .any(|coin| self.coins.contains(coin) || self.only_without_it.contains(coin))
+    }
+
+    pub fn pays_one_of<'a>(&self, mut payees: impl Iterator<Item = &'a str>) -> bool {
+        payees.any(|payee| self.payees.iter().any(|known| known == payee))
+    }
 }
 
 impl Live {
@@ -174,35 +198,84 @@ pub struct ThisPayment<'a> {
     pub outflow: u64,
 }
 
+#[derive(Clone, Copy)]
+struct Outgoing<'a> {
+    id: TxId,
+    coins: &'a [CoinId],
+    only_without_it: &'a [CoinId],
+    cant_be_beside: &'a [TxId],
+    amount: u64,
+}
+
+impl<'a> Outgoing<'a> {
+    fn of(id: TxId, coins: &'a [CoinId], amount: u64) -> Self {
+        Self {
+            id,
+            coins,
+            only_without_it: &[],
+            cant_be_beside: &[],
+            amount,
+        }
+    }
+
+    fn rules_out(&self, other: &Self) -> bool {
+        self.cant_be_beside.contains(&other.id)
+            || other
+                .coins
+                .iter()
+                .any(|coin| self.coins.contains(coin) || self.only_without_it.contains(coin))
+    }
+}
+
 pub fn period_total(
     left: &[Left],
-    live: &[Live],
+    (live, ended): (&[Live], &[Ended]),
     this: &ThisPayment<'_>,
     me: &MemberId,
     (height, known_to): (u32, KnownTo),
     period: Period,
 ) -> u64 {
-    let gone = left
+    let ended: Vec<&Ended> = ended
+        .iter()
+        .filter(|payment| payment.id != this.id && payment.outflow > 0)
+        .collect();
+    let (doubted, gone): (Vec<&Left>, Vec<&Left>) = left
         .iter()
         .filter(|entry| !entry.waited)
         .filter(|entry| u64::from(entry.height) + u64::from(period.blocks()) > u64::from(height))
+        .partition(|entry| {
+            ended
+                .iter()
+                .any(|payment| payment.cant_be_beside.contains(&entry.id))
+        });
+    let gone = gone
+        .iter()
         .fold(0u64, |sum, entry| sum.saturating_add(entry.amount));
-    let mut payments: Vec<(&[CoinId], u64)> = live
+    let still_live = live
         .iter()
         .filter(|payment| !payment.waits && payment.id != this.id)
+        .filter(|payment| !ended.iter().any(|other| other.id == payment.id))
         .filter(|payment| payment.counts_for(me, this.order, known_to))
-        .map(|payment| (&payment.coins[..], payment.outflow))
+        .map(|payment| Outgoing::of(payment.id, &payment.coins, payment.outflow));
+    let payments: Vec<Outgoing<'_>> = still_live
+        .chain(ended.iter().map(|payment| Outgoing {
+            only_without_it: &payment.only_without_it,
+            cant_be_beside: &payment.cant_be_beside,
+            ..Outgoing::of(payment.id, &payment.coins, payment.outflow)
+        }))
+        .chain(
+            doubted
+                .iter()
+                .map(|entry| Outgoing::of(entry.id, &[], entry.amount)),
+        )
+        .chain([Outgoing::of(this.id, this.coins, this.outflow)])
         .collect();
-    payments.push((this.coins, this.outflow));
     gone.saturating_add(most_that_can_leave(&payments))
 }
 
-fn most_that_can_leave(payments: &[(&[CoinId], u64)]) -> u64 {
+fn most_that_can_leave(payments: &[Outgoing<'_>]) -> u64 {
     let clash = |a: usize, b: usize| {
-        payments[a]
-            .0
-            .iter()
-            .any(|coin| payments[b].0.contains(coin))
+        payments[a].rules_out(&payments[b]) || payments[b].rules_out(&payments[a])
     };
     let mut unseen: Vec<usize> = (0..payments.len()).collect();
     let mut total = 0u64;
@@ -220,9 +293,9 @@ fn most_that_can_leave(payments: &[(&[CoinId], u64)]) -> u64 {
         let most = if group.len() <= EXACT_GROUP_LIMIT {
             heaviest_compatible(&group, payments, &clash)
         } else {
-            group
-                .iter()
-                .fold(0u64, |sum, member| sum.saturating_add(payments[*member].1))
+            group.iter().fold(0u64, |sum, member| {
+                sum.saturating_add(payments[*member].amount)
+            })
         };
         total = total.saturating_add(most);
     }
@@ -231,7 +304,7 @@ fn most_that_can_leave(payments: &[(&[CoinId], u64)]) -> u64 {
 
 fn heaviest_compatible(
     group: &[usize],
-    payments: &[(&[CoinId], u64)],
+    payments: &[Outgoing<'_>],
     clash: &impl Fn(usize, usize) -> bool,
 ) -> u64 {
     let Some((first, rest)) = group.split_first() else {
@@ -242,9 +315,10 @@ fn heaviest_compatible(
         .copied()
         .filter(|other| !clash(*first, *other))
         .collect();
-    let with = payments[*first]
-        .1
-        .saturating_add(heaviest_compatible(&compatible, payments, clash));
+    let with =
+        payments[*first]
+            .amount
+            .saturating_add(heaviest_compatible(&compatible, payments, clash));
     if compatible.len() == rest.len() {
         with
     } else {

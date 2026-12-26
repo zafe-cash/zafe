@@ -288,6 +288,44 @@ pub async fn address_transactions(
     Ok(found)
 }
 
+pub async fn mined_at(
+    client: &mut Client,
+    id: &zafe_bonsai::TxId,
+) -> Result<Option<u32>, ServerError> {
+    let filter = service::TxFilter {
+        block: None,
+        index: 0,
+        hash: id.as_ref().to_vec(),
+    };
+    let found = match client.get_transaction(filter).await {
+        Ok(found) => found.into_inner(),
+        Err(status) if says_unknown(&status) => return Ok(None),
+        Err(status) => return Err(status_error(&status)),
+    };
+    height_of(id, &found)
+}
+
+fn says_unknown(status: &tonic::Status) -> bool {
+    status.code() == tonic::Code::NotFound
+        || UNKNOWN_TRANSACTION
+            .iter()
+            .any(|known| status.message().contains(known))
+}
+
+const UNKNOWN_TRANSACTION: [&str; 2] = ["No such mempool or", "not found"];
+
+fn height_of(
+    id: &zafe_bonsai::TxId,
+    found: &service::RawTransaction,
+) -> Result<Option<u32>, ServerError> {
+    if zafe_bonsai::history::id_of(&found.data) != Some(*id) {
+        return Err(server_error("the server sent another transaction"));
+    }
+    Ok(u32::try_from(found.height)
+        .ok()
+        .filter(|height| *height > 0))
+}
+
 pub async fn send_transaction(
     client: &mut Client,
     transaction: service::RawTransaction,

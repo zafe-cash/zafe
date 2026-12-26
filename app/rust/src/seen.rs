@@ -14,12 +14,13 @@ use zafe_core::{
     message::shown_message,
     overview::{ChainFacts, Overview, Stage},
     reading::Reading,
+    second_server::ForASecondServer,
     vault::{LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
 };
 
 use crate::api::{
     error::ZafeError,
-    vault_ops::{PastKind, PaymentInfo},
+    vault_ops::{doubt_of, PastKind, PaymentInfo, ServerDoubt},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,8 @@ pub struct Seen {
     log: BTreeMap<String, InTheLog>,
     held: BTreeMap<TxId, Held>,
     may_go_out: BTreeMap<TxId, u32>,
+    doubts: BTreeMap<TxId, ServerDoubt>,
+    wanted: ForASecondServer,
 }
 
 impl Deref for Seen {
@@ -151,6 +154,20 @@ fn still_able_to_go_out(reading: &Reading) -> BTreeMap<TxId, u32> {
         .collect()
 }
 
+fn doubts_in(reading: &Reading) -> BTreeMap<TxId, ServerDoubt> {
+    let states = reading.earlier_states().iter().chain([reading.state()]);
+    states
+        .flat_map(|state| {
+            let known = reading.one_record_each(state);
+            known.map(move |payment| (state, payment))
+        })
+        .filter_map(|(state, payment)| {
+            let doubt = doubt_of(reading.backing(state, payment))?;
+            Some((payment.live.id, doubt))
+        })
+        .collect()
+}
+
 pub(crate) fn infos_of(payees: &[PayeeTerms]) -> Vec<PaymentInfo> {
     payees
         .iter()
@@ -180,6 +197,8 @@ impl Seen {
         Ok(Self {
             held: held_after_settling(reading, &overview, me),
             may_go_out: still_able_to_go_out(reading),
+            doubts: doubts_in(reading),
+            wanted: reading.for_a_second_server()?,
             log: states
                 .flat_map(|state| in_the_log(reading, state))
                 .collect(),
@@ -193,6 +212,8 @@ impl Seen {
             log: BTreeMap::new(),
             held: BTreeMap::new(),
             may_go_out: BTreeMap::new(),
+            doubts: BTreeMap::new(),
+            wanted: ForASecondServer::default(),
         }
     }
 
@@ -202,6 +223,14 @@ impl Seen {
 
     pub fn may_go_out_until(&self, id: &TxId) -> Option<u32> {
         self.may_go_out.get(id).copied()
+    }
+
+    pub fn doubt(&self, id: &TxId) -> Option<ServerDoubt> {
+        self.doubts.get(id).copied()
+    }
+
+    pub fn wanted(&self) -> &ForASecondServer {
+        &self.wanted
     }
 
     pub fn sent_before(&self) -> Vec<Before> {

@@ -133,6 +133,7 @@ fn what_moves_and_what_stays_reach_the_app_as_two_numbers() {
         can_follow: false,
         follows_at: None,
         was_called_off: false,
+        backing: zafe_core::second_server::Backing::Settled,
         is_put_away: false,
         can_take_back: false,
         action: ChangeAction::Nothing,

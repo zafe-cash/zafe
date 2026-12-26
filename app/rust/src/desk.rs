@@ -13,6 +13,7 @@ use zafe_core::{
     file_key::FileKey,
     node::{self, VaultMaterial},
     payments::{self, Desk},
+    second_server::{ask_a_second_server, ForASecondServer},
 };
 use zafe_proto::Identity;
 
@@ -104,6 +105,26 @@ pub(crate) fn compare_heights(
     })
 }
 
+pub(crate) fn hear_a_second_server(
+    key: Key,
+    network: &str,
+    files: &VaultFiles,
+    wanted: &ForASecondServer,
+    second_url: &str,
+) -> Result<bool, ZafeError> {
+    if wanted.to_send.is_empty() && wanted.to_ask.is_empty() {
+        return Ok(false);
+    }
+    runtime().block_on(async {
+        let mut second = Lightwalletd::connect_pooled(second_url, network).await?;
+        let is_news = ask_a_second_server(&mut second, files, wanted).await?;
+        if is_news {
+            forget(&key);
+        }
+        Ok(is_news)
+    })
+}
+
 pub(crate) async fn now_on(network: &str, server: &mut Lightwalletd) -> Result<u64, ZafeError> {
     if network == "regtest" {
         return Ok(server.tip().await?.tip.time_secs);
@@ -171,6 +192,11 @@ impl Seat {
 
     pub fn contact(&self) -> Result<Option<Contact>, ZafeError> {
         Ok(Contact::kept(&self.files)?)
+    }
+
+    pub fn ask_second_server(&self, seen: &Seen, second_url: &str) -> Result<bool, ZafeError> {
+        let network = &self.material.descriptor.network;
+        hear_a_second_server(self.key, network, &self.files, seen.wanted(), second_url)
     }
 
     pub fn confirm_height(

@@ -31,6 +31,7 @@ pub const CHAIN_COPY: u16 = 6;
 pub const CHAIN_CLOCK: u16 = 1;
 pub const READY_PAYMENT: u16 = 1;
 pub const CHANGES_SEEN: u16 = 1;
+pub const SECOND_WORDS: u16 = 1;
 pub const CHANGE_MESSAGE: u16 = 3;
 pub const CHANGE_FILE: u16 = 1;
 pub const JOIN_INVITE: u16 = 2;
@@ -68,6 +69,7 @@ pub enum Format {
     ChainClock,
     ReadyPayment,
     ChangesSeen,
+    SecondWords,
     ChangeMessage,
     ChangeFile,
     JoinInvite,
@@ -107,6 +109,7 @@ impl Format {
             Format::ChainClock => CHAIN_CLOCK,
             Format::ReadyPayment => READY_PAYMENT,
             Format::ChangesSeen => CHANGES_SEEN,
+            Format::SecondWords => SECOND_WORDS,
             Format::ChangeMessage => CHANGE_MESSAGE,
             Format::ChangeFile => CHANGE_FILE,
             Format::JoinInvite => JOIN_INVITE,
@@ -146,6 +149,7 @@ impl Format {
             Format::ChainClock => "chain clock",
             Format::ReadyPayment => "finished payment",
             Format::ChangesSeen => "list of policy changes",
+            Format::SecondWords => "second server's answers",
             Format::ChangeMessage => "member change message",
             Format::ChangeFile => "member change record",
             Format::JoinInvite => "invite to join a vault",

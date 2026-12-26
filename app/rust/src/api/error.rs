@@ -356,6 +356,10 @@ impl From<PayError> for ZafeError {
                 ZafeErrorKind::PaymentRefused,
                 Some("a payment is still being cancelled. Try again when it's done"),
             ),
+            PayError::MaySendTwice { .. } => (
+                ZafeErrorKind::PaymentRefused,
+                Some("an earlier payment to the same address may still go out"),
+            ),
             PayError::OffTheClock | PayError::Time(_) => (ZafeErrorKind::OffTheClock, None),
             PayError::AlreadyApproved => (ZafeErrorKind::AlreadyApproved, None),
             PayError::Over(PaymentStatus::Declined) => (
@@ -412,7 +416,7 @@ impl From<PayError> for ZafeError {
         }
         let error = Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned));
         match e {
-            PayError::CancelFirst(id) => Self {
+            PayError::CancelFirst(id) | PayError::MaySendTwice { payment: id, .. } => Self {
                 blocking_payment: Some(id.to_string()),
                 ..error
             },

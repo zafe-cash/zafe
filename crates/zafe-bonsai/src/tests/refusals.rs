@@ -118,6 +118,7 @@ fn another_network() {
         rules: &world.rules,
         left: &[],
         live: &[],
+        ended: &[],
         window: WINDOW,
     };
     assert_eq!(

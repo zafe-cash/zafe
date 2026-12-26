@@ -552,6 +552,7 @@ async fn an_approval_without_the_cancel_signature_is_ignored() {
         rules: &RuleBook::new([1; 32], Some(rules)),
         left: &[],
         live: &[],
+        ended: &[],
         window: 7 * 3456,
     };
     let payees = [Payee {
@@ -953,6 +954,7 @@ async fn sign_without_the_limit(world: &mut World, who: usize, id: TxId, amount:
         rules: &rules,
         left: &[],
         live: &[],
+        ended: &[],
         window: 7 * 3456,
     };
     let payees = [Payee {
@@ -1753,7 +1755,15 @@ async fn off_the_clock(world: &mut World, open: TxId) {
 #[tokio::test]
 async fn a_low_height_with_a_fresh_time_makes_waits_longer_and_stops_nothing() {
     let mut world = world_on(27, testnet_terms(), &[50 * ZEC, 50 * ZEC]).await;
-    let open = world.members[0].pay(ZEC).await.unwrap();
+    let someone_else = PayeeTerms {
+        address: ZcashAddress::from_transparent_p2pkh(NetworkType::Regtest, [8; 20]).encode(),
+        ..payee(ZEC)
+    };
+    let (open, _) = world.members[0]
+        .at(async |desk| desk.pay(vec![someone_else], &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
     world.members[1].state().await;
     for days in [1, 2, 3u32] {
         let secs = u64::from(days) * DAY_SECS;
@@ -1864,6 +1874,7 @@ async fn a_payment_open_longer_than_agreed_holds_nothing() {
             rules: &RuleBook::new([1; 32], None),
             left: &[],
             live: &[],
+            ended: &[],
             window,
         };
         let approval = approve(&view, &proposal.pczt, Intent::Pay(&payees), &[], &seed).unwrap();
@@ -3948,7 +3959,13 @@ async fn a_member_doesnt_approve_a_payee_whose_cancel_is_running() {
     world.chain.set(|node| node.swallows = false);
     world.members[2].sync().await;
     world.chain.mine(1);
-    world.members[1].approve(right).await.unwrap();
+    let refused = world.members[1].approve(right).await;
+    assert!(
+        matches!(&refused, Err(PayError::Refused(why)) if *why == [Refusal::MaySendTwice(mistake)]),
+        "{refused:?}"
+    );
+    let again = world.members[0].pay(5 * ZEC).await.unwrap();
+    world.members[1].approve(again).await.unwrap();
 }
 
 #[tokio::test]

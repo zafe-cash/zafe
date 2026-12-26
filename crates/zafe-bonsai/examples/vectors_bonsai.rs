@@ -189,6 +189,7 @@ fn spend<P: Parameters + Clone>(chain: &Chain<P>, fields: &[&str]) -> Answer {
             rules: &book,
             left: &[],
             live: &[],
+            ended: &[],
             window: timing.window,
         };
         let intent = match *kind {

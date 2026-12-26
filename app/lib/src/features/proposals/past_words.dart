@@ -39,7 +39,7 @@ String pastNote(rust.PastPayment past) {
   final when = at == null ? '' : ' ${momentOfSeconds(at)}';
   return switch (past.kind) {
     rust.PastKind.paid => 'Sent$when.',
-    rust.PastKind.cancelled => 'Cancelled$when. It can\'t go out.',
+    rust.PastKind.cancelled => 'Cancelled$when.',
     final kind => '${stayedTitle(kind)}$when.',
   };
 }
