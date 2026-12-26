@@ -13,6 +13,9 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   GtkWindow* window;
   FlMethodChannel* payment_feedback;
+  FlMethodChannel* power;
+  GDBusConnection* system_bus;
+  guint sleep_signal;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -43,6 +46,29 @@ static void payment_feedback_cb(FlMethodChannel* channel,
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
   }
   fl_method_call_respond(method_call, response, nullptr);
+}
+
+static void prepare_for_sleep_cb(GDBusConnection* bus,
+                                 const gchar* sender,
+                                 const gchar* path,
+                                 const gchar* interface,
+                                 const gchar* signal,
+                                 GVariant* parameters,
+                                 gpointer user_data) {
+  fl_method_channel_invoke_method(FL_METHOD_CHANNEL(user_data), "sleep",
+                                  nullptr, nullptr, nullptr, nullptr);
+}
+
+static void watch_sleep(MyApplication* self) {
+  self->system_bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
+  if (self->system_bus == nullptr) {
+    return;
+  }
+  self->sleep_signal = g_dbus_connection_signal_subscribe(
+      self->system_bus, "org.freedesktop.login1",
+      "org.freedesktop.login1.Manager", "PrepareForSleep",
+      "/org/freedesktop/login1", nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+      prepare_for_sleep_cb, self->power, nullptr);
 }
 
 static void my_application_activate(GApplication* application) {
@@ -104,6 +130,10 @@ static void my_application_activate(GApplication* application) {
       "xyz.zafe/payment_feedback", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(
       self->payment_feedback, payment_feedback_cb, nullptr, nullptr);
+  self->power = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "xyz.zafe/power", FL_METHOD_CODEC(codec));
+  watch_sleep(self);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -139,6 +169,12 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->payment_feedback);
+  if (self->sleep_signal != 0) {
+    g_dbus_connection_signal_unsubscribe(self->system_bus, self->sleep_signal);
+    self->sleep_signal = 0;
+  }
+  g_clear_object(&self->system_bus);
+  g_clear_object(&self->power);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

@@ -17,9 +17,11 @@ import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/decimal_amount_input_formatter.dart';
+import '../core/widgets/scan_qr.dart' show kQrQuietZone;
 import '../features/home/unapproved_spend.dart' show moneyAtRisk, receiveRisk;
 import '../features/payments/unapproved_words.dart';
 import '../features/receive/address_left_alert.dart';
+import '../features/receive/not_everyone_here.dart';
 import '../features/receive/replaced_address.dart';
 import '../providers/address_left_provider.dart';
 import '../features/signers/change_model.dart' show hasLeft, kSwitchLabel;
@@ -228,6 +230,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final unsafe = moneyAtRisk(ref) && !isOld;
     final hasLeft = left != null;
     final warned = held != null || unsafe || hasLeft;
+    final notEveryone = warned ? null : notEveryoneHere(ref);
     final short = deskIsShort(context);
     final size = short ? 230.0 : 300.0;
     return DeskPushedPage(
@@ -281,13 +284,22 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                   ),
                   const SizedBox(height: 18),
                 ],
+                if (!warned && notEveryone != null) ...[
+                  DeskNext(
+                    notEveryone.title,
+                    body: notEveryone.body,
+                    icon: DeskIcons.warn,
+                    tone: DeskTone.warn,
+                    lifted: true,
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 if (!warned) ...[
                   RepaintBoundary(
                     key: _qr,
                     child: Container(
                       width: size,
                       height: size,
-                      padding: EdgeInsets.all(short ? 16 : 22),
                       decoration: BoxDecoration(
                         color: d.paper,
                         borderRadius: BorderRadius.circular(26),
@@ -302,10 +314,11 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                               data: address,
                               errorCorrectLevel: QrErrorCorrectLevel.H,
                               decoration: PrettyQrDecoration(
-                                shape: PrettyQrSquaresSymbol(
+                                shape: PrettyQrSmoothSymbol(
                                   color: d.paperInk,
-                                  rounding: 0.3,
+                                  roundFactor: 0.3,
                                 ),
+                                quietZone: kQrQuietZone,
                               ),
                             ),
                           ),
@@ -563,7 +576,6 @@ class _DeskRequestState extends ConsumerState<DeskRequest> {
                 child: Container(
                   width: 220,
                   height: 220,
-                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: d.paper,
                     borderRadius: BorderRadius.circular(20),
@@ -573,10 +585,11 @@ class _DeskRequestState extends ConsumerState<DeskRequest> {
                     data: link,
                     errorCorrectLevel: QrErrorCorrectLevel.M,
                     decoration: PrettyQrDecoration(
-                      shape: PrettyQrSquaresSymbol(
+                      shape: PrettyQrSmoothSymbol(
                         color: d.paperInk,
-                        rounding: 0.3,
+                        roundFactor: 0.3,
                       ),
+                      quietZone: kQrQuietZone,
                     ),
                   ),
                 ),

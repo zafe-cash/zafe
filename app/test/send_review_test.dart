@@ -9,6 +9,7 @@ import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
+import 'package:zafe/src/services/relaunch_guard.dart';
 
 import 'support/fakes.dart';
 import 'support/payments.dart';
@@ -30,6 +31,8 @@ Future<List<String>> _review(
   required rust.PaymentQuote quote,
   List<rust.ProposalInfo> items = const [],
   num amount = 80,
+  FakeVault Function()? notifier,
+  Completer<void>? holdUnlock,
 }) async {
   final calls = <String>[];
   await pumpRoute(
@@ -42,6 +45,8 @@ Future<List<String>> _review(
         items: items,
         calls: calls,
         quote: quote,
+        notifier: notifier,
+        holdUnlock: holdUnlock,
         policy: rust.PolicyInfo(
           height: tipHeight,
           now: policy50,
@@ -73,6 +78,65 @@ void main() {
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose 1']);
     expect(find.text('PAYMENT new'), findsOneWidget);
+  });
+
+  testWidgets('a payment page counts as writing only once it holds something', (
+    tester,
+  ) async {
+    await pumpRoute(
+      tester,
+      location: '/send',
+      routes: {'/send': (_) => const SendScreen()},
+      overrides: [
+        ...vaultOverrides(items: const [], calls: []),
+        vaultAddressProvider.overrideWithBuild(
+          (_, _) => const AsyncData('t3own'),
+        ),
+      ],
+    );
+    await settleTaps(tester);
+    final guard = ProviderScope.containerOf(
+      tester.element(find.byType(SendScreen)),
+    ).read(relaunchGuardProvider);
+    expect(guard.isWriting, isFalse);
+    await tester.enterText(find.byType(EditableText).first, 't3');
+    await tester.pump();
+    expect(guard.isWriting, isTrue);
+    await tester.enterText(find.byType(EditableText).first, '');
+    await tester.pump();
+    expect(guard.isWriting, isFalse);
+  });
+
+  testWidgets('with several vaults the review says which one pays', (
+    tester,
+  ) async {
+    await _review(
+      tester,
+      quote: quoteOf(),
+      amount: 12.5,
+      notifier: SwitchingVault.new,
+    );
+    expect(find.text('From'), findsOneWidget);
+  });
+
+  testWidgets('a vault switched during the unlock sends nothing', (
+    tester,
+  ) async {
+    final hold = Completer<void>();
+    final vault = SwitchingVault();
+    final calls = await _review(
+      tester,
+      quote: quoteOf(),
+      amount: 12.5,
+      notifier: () => vault,
+      holdUnlock: hold,
+    );
+    await tester.tap(find.text('Propose and approve'));
+    await tester.pump();
+    vault.show(TwoVaultsState(open: 'other'));
+    hold.complete();
+    await settleTaps(tester);
+    expect(calls, ['unlock']);
   });
 
   testWidgets('over the limit: the day it waits until and approve by', (

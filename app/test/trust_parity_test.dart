@@ -220,6 +220,36 @@ void main() {
       }
     });
 
+    testWidgets('$where: a payment the keys didn\'t sign blames the server', (
+      tester,
+    ) async {
+      for (final path in ['/home', '/status']) {
+        if (onComputer) onLinux();
+        await pumpDesk(
+          tester,
+          path: path,
+          size: const Size(1200, 2600),
+          overrides: deskWith(
+            unproven: [unproven(rust.UnprovenReason.notSignedByTheVault)],
+          ),
+        );
+        expect(_says('The Zcash server may be wrong'), isTrue, reason: path);
+        expect(_says('keys didn\'t sign'), isTrue, reason: path);
+        expect(_says('without approval'), isFalse, reason: path);
+        if (path == '/home') {
+          expect(find.text(kCheckServer), findsOneWidget);
+          expect(find.text('Synced'), findsNothing);
+        }
+        expect(
+          find.text('Pick another Zcash server').evaluate().isNotEmpty,
+          path == '/status',
+          reason: path,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        offLinux();
+      }
+    });
+
     testWidgets('$where: an invite many people opened says so', (tester) async {
       if (onComputer) onLinux();
       await pumpDesk(

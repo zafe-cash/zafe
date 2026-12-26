@@ -23,6 +23,7 @@ import '../../providers/endpoints_provider.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/tor_provider.dart';
+import '../../providers/unproven_spends_provider.dart';
 import '../../providers/relay_move_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
@@ -36,6 +37,8 @@ import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desktop_frame.dart'
     show DeskLocation, SyncTone, deskFailure;
 import '../../desktop/desktop_kit.dart';
+import '../../desktop/desk_document.dart' show DeskFact;
+import '../../desktop/desk_payment.dart' show DeskTxId;
 import '../../desktop/desktop_page.dart';
 import '../../desktop/desktop_status.dart' show DeskNotice, deskVaultRelayUrl;
 import '../../desktop/desk_onboarding.dart' show DeskNote;
@@ -53,7 +56,8 @@ SyncFailure? currentSyncFailure(WidgetRef ref) {
   if (failure == null && !isBusy) return null;
   final hasWorseNews =
       ref.watch(clockTroubleProvider) != null ||
-      ref.watch(hiddenActivityProvider) != null;
+      ref.watch(hiddenActivityProvider) != null ||
+      ref.watch(unprovenSpendsProvider).isNotEmpty;
   return hasWorseNews
       ? null
       : const SyncFailure(kind: SyncFailureKind.serverBusy);
@@ -92,6 +96,7 @@ class StatusWords {
     this.trouble,
     this.hidden,
     this.second,
+    this.unproven,
     this.behind = false,
     this.offersServer = false,
   });
@@ -101,6 +106,7 @@ class StatusWords {
   final ClockTrouble? trouble;
   final String? hidden;
   final LightwalletdPreset? second;
+  final String? unproven;
   final bool behind;
   final bool offersServer;
 }
@@ -129,6 +135,15 @@ StatusWords statusWords(
   final hidden = ref.watch(hiddenActivityProvider);
   if (hidden != null) {
     return StatusWords(title: kMayHide, body: hidden, hidden: hidden);
+  }
+  final unproven = unprovenWords(ref.watch(unprovenSpendsProvider));
+  if (unproven != null) {
+    return StatusWords(
+      title: unproven.title,
+      body: unproven.body,
+      unproven: unproven.txId,
+      offersServer: true,
+    );
   }
   final clock = ref.watch(chainClockProvider);
   if (firstSync) {
@@ -394,6 +409,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
           label: 'Server',
           value: _host(vaultRelay ?? endpoints.relayUrl),
         ),
+      if (said.unproven case final txid?) TxIdRow(txid: txid),
       if (endpoint != null)
         DetailRow(
           label: endpoint == SyncEndpoint.relay ? 'Server' : 'Zcash server',

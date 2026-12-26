@@ -18,6 +18,16 @@ RelaunchWait? _wait({
 );
 
 void main() {
+  test('an invite asks before it drops what is being written', () {
+    bool loses(String page, {bool isWriting = true}) =>
+        losesWriting(['/home', page], isWriting: isWriting);
+    expect(loses('/send'), isTrue);
+    expect(loses('/send', isWriting: false), isFalse);
+    expect(loses('/payment-request', isWriting: false), isTrue);
+    expect(loses('/spending-policy/edit', isWriting: false), isTrue);
+    expect(loses('/receive'), isFalse);
+  });
+
   test('nothing under way, nothing to wait for', () {
     expect(_wait(), isNull);
     for (final page in [

@@ -132,6 +132,19 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   the left edge of a small phone at 2x text). Back closes an open menu before it leaves the
   screen (`PopScope`; neither Flutter menu handles Back). Tests: `test/app_menu_test.dart`. Home has pull to refresh (sync now).
 
+## Leaving a setup
+
+- Core writes `setup-may-exist` in the setup's folder just before this device's signature goes out (the creator: just
+  before the vault's first log entry). Unreadable counts as written. Before it, leaving deletes the setup. After it, the
+  key may count for a vault the others have, so the only way out is **Set aside** (`StoredVault.isAside`).
+- `unfinishedSetupsProvider` looks again at start, on resume and every minute, for setups set aside or left with
+  confirmed words. The background watch only notifies; it never writes keys.
+- A member takes the vault once the creator's log holds the vault this device built, whatever another member sent it.
+- `signersWithoutVault` (Receive's **Don't pay in yet**) counts a signer as having the vault once their app wrote in the
+  log or left a signed note there. A failed check is "couldn't check", never "all here".
+- Setup and join pages are keyed by vault id (`setup_of_open_vault.dart`); an answer for another vault is dropped.
+- `confirmUnlock` answers no if the open vault changed during the prompt.
+
 ## Tor (full notes)
 
 - **Tor ("Use Tor", Settings > Privacy; default off, per device)**: arti embedded through
@@ -300,6 +313,13 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   `screencap -d <id>` (`dumpsys SurfaceFlinger --display-id`). A phone-size `wm size` on it letterboxes instead of
   rotating (the device ignores orientation requests). The IME inset animates in steps (636 → 841 px): wait before
   judging what the keyboard covers.
+- **QR codes** (`core/widgets/scan_qr.dart`): dark on white in both themes, with 4 quiet modules (`kQrQuietZone`)
+  inside the drawing. Many scanners never try the inverted form. The corner squares stay square: `rqrr` doesn't find
+  round ones. `test/scan_qr_test.dart` samples every module; `qr.rs` decodes the rendered page.
+- **Background checks share the app's main thread**: Flutter runs every engine's Dart on Android's main thread, so
+  WorkManager's engine start blocks it. Profile build on the emulator, 2026-12-26: 37-170 ms a start, 400-630 ms with
+  the CPU full; a freeze needs 5 s. The "isn't responding" seen there was a debug build. `mergeAfterLaunch` in the
+  manifest gave no clear gain, so it's not set.
 - **Screen previews without a device**: `flutter test tool/screens/home_render_test.dart`
   (vault card, Home buttons, notice card, activity rows, tab bar → `home_{dark,light}.png`)
   and `flutter test tool/screens/proposal_render_test.dart`
@@ -332,7 +352,7 @@ that Zafe **not look like a copy**. Zafe's visual identity, keep it when resynci
   `utilitySuccessAlpha`); errors = `*.destructive*` (the `utility` prefix is gone:
   `background.destructiveSubtle/Strong/Alpha/AlphaSubtle`, `border.destructive/
   destructiveSubtle`); `background.darkCard` / `text.darkCard` (were `homeCard`: the
-  dark QR card, not the vault card); `sync.{text,glow}` (green), `{textError,glowError}`
+  dark card, not the vault card); `sync.{text,glow}` (green), `{textError,glowError}`
   (orange), `{torText,torGlow}` (purple). Unused gold
   leftovers (`utilitySuccessSubtle/Strong`, `border.utilitySuccess/utilityPositiveStrong`,
   `text.success`, `sync.textSyncing/lightSuccess/lightError`) were deleted.
@@ -1151,7 +1171,8 @@ Learned while studying it:
   was fine, the fade over it was not. Impeller's `IPComputeLinearGradientT` (used by the SDF
   rectangles every desktop turns on) takes a `dot(position, delta)` in `mediump`; llvmpipe does
   that at 16 bits, so it overflows at 65,504 / width pixels (55 px in a 1,200 px window) and the rest gets
-  the last colour. `GradientFill` draws in a 96-unit space instead. Same picture and speed on both
+  the last colour; a radial one breaks 256 px from its centre. Fixed upstream (flutter/flutter#196997),
+  not in 3.50.4. `GradientFill` draws in a 96-unit space instead. Same picture and speed on both
   drivers (Home to New payment and back: 31 ms a frame on D3D12, 110-123 ms on llvmpipe, before and after). To compare drivers, run the
   same bundle with `LIBGL_ALWAYS_SOFTWARE=1`; `glxinfo -B` names the renderer. Frame timing: a
   `flutter drive --profile -d linux` integration test with `watchPerformance` (needs

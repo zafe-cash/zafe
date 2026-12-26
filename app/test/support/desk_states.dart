@@ -298,6 +298,7 @@ List<Override> deskWith({
   bool asksPassword = false,
   rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
   List<rust.SetAsideInfo> aside = const [],
+  List<rust.UnprovenSpendInfo> unproven = const [],
 }) {
   final log = calls ?? <String>[];
   return [
@@ -323,7 +324,11 @@ List<Override> deskWith({
       authenticator: asksPassword ? PasswordAuthenticator() : null,
       before: before,
     ),
-    ...homeOverrides(unapproved: left, isBackedUp: isBackedUp),
+    ...homeOverrides(
+      unapproved: left,
+      isBackedUp: isBackedUp,
+      unproven: unproven,
+    ),
     ...changeOverrides(
       changes: changes,
       late: late,

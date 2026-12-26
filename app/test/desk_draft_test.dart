@@ -31,6 +31,7 @@ Future<GoRouter> compose(
   List<String>? calls,
   bool isLinked = false,
   bool asksPassword = false,
+  bool hideAmounts = false,
   SendPrefill? prefill,
 }) => pumpDesk(
   tester,
@@ -42,6 +43,7 @@ Future<GoRouter> compose(
       : deskWith(
           calls: calls,
           asksPassword: asksPassword,
+          hideAmounts: hideAmounts,
           policy: policyNow(counted: 18.5),
         ),
 );
@@ -84,6 +86,15 @@ void main() {
     await compose(tester);
     await tap(tester, 'Import CSV');
     expect(find.textContaining('Couldn\'t open the file'), findsOneWidget);
+  });
+
+  desk('amounts being paid show even while amounts are hidden', (tester) async {
+    CsvPicker.offer('invoices.csv', fourRows);
+    await compose(tester, hideAmounts: true);
+    await tap(tester, 'Import CSV');
+    for (final amount in ['2.00', '3.00', '4.00', '5.00']) {
+      expect(find.textContaining(amount), findsWidgets, reason: amount);
+    }
   });
 
   desk('an import keeps the payment being typed', (tester) async {

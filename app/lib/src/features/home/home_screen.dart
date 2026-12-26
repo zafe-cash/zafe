@@ -53,6 +53,7 @@ import 'home_model.dart';
 import 'home_parts.dart';
 import '../proposals/activity_feed.dart';
 import '../../providers/other_vaults_waiting_provider.dart';
+import '../../providers/unproven_spends_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../link/link_records.dart' show clockTime, computerName, shortDay;
@@ -257,6 +258,7 @@ class HomeView extends ConsumerWidget {
     );
     final trouble = ref.watch(clockTroubleProvider);
     final hidden = ref.watch(hiddenActivityProvider);
+    final unproven = ref.watch(unprovenSpendsProvider).isNotEmpty;
     final notYet = notASignerYet(ref);
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final tor = ref.watch(torProvider);
@@ -266,7 +268,7 @@ class HomeView extends ConsumerWidget {
         (torLabel == null && failure != null && !failure.isTransient) ||
         (torLabel == null &&
             failure == null &&
-            (trouble != null || hidden != null));
+            (trouble != null || hidden != null || unproven));
     final String syncLabel;
     if (torLabel != null) {
       syncLabel = torLabel;
@@ -276,6 +278,8 @@ class HomeView extends ConsumerWidget {
       syncLabel = trouble.label;
     } else if (hidden != null) {
       syncLabel = kDontApproveYet;
+    } else if (unproven) {
+      syncLabel = kCheckServer;
     } else if (vault.syncing) {
       syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
     } else if (clock != null && clock.behind) {
@@ -704,6 +708,7 @@ class _Payments extends ConsumerWidget {
     final colors = context.colors;
     final items = oneRowPerMove(
       withChanges(
+        clock: clock,
         past: past,
         withLapsed(
           mergeActivity(

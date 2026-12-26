@@ -28,9 +28,7 @@ class ProposalTimeline extends StatelessWidget {
       child: switch (s.state) {
         StepState.done => Container(
           decoration: BoxDecoration(
-            color: s.title == 'Sent'
-                ? colors.icon.value
-                : colors.background.brandStrong,
+            color: colors.background.brandStrong,
             shape: BoxShape.circle,
           ),
           child: Center(

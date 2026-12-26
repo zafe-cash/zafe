@@ -15,10 +15,12 @@ import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
+import 'support/fakes.dart';
+
 const _vaultId = 'aa';
 const _me = '1d426b3769983ed225fd919e80f48a4de61c76cdf31e4c805e78b81873000bef';
 
-class _Api implements RustLibApi {
+class _Api extends FakeApi {
   @override
   rust.VaultSizes crateApiVaultVaultSizes() =>
       const rust.VaultSizes(fewestMembers: 2, mostMembers: 10);
@@ -36,9 +38,6 @@ class _Api implements RustLibApi {
         creatorHex: _me,
         relayUrl: 'https://relay.example.org',
       );
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Vault extends VaultNotifier {
@@ -63,9 +62,12 @@ class _Vault extends VaultNotifier {
   Future<void> renewInvite() async {}
 
   @override
-  Future<({bool creator, bool deleted})> cancelSetup() async {
+  Future<({bool creator, bool deleted, SetupLeft left})> cancelSetup(
+    String id, {
+    bool startAgain = true,
+  }) async {
     state = const VaultState();
-    return (creator: true, deleted: true);
+    return (creator: true, deleted: true, left: SetupLeft.gone);
   }
 }
 

@@ -6,6 +6,7 @@ import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/core/config/lightwalletd_presets.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
+import 'package:zafe/src/features/home/reading_line.dart';
 import 'package:zafe/src/features/home/server_trust.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
 import 'package:zafe/src/features/signers/signers_screen.dart';
@@ -20,6 +21,7 @@ Future<List<String>> _open(
   rust.ChainClockInfo? clock,
   rust.ContactInfo? contact,
   Object? relayError,
+  List<rust.UnprovenSpendInfo> unproven = const [],
 }) async {
   final calls = <String>[];
   await pumpRoute(
@@ -47,7 +49,7 @@ Future<List<String>> _open(
           changes: const [],
         ),
       ),
-      ...homeOverrides(),
+      ...homeOverrides(unproven: unproven),
     ],
   );
   await settleTaps(tester);
@@ -82,6 +84,43 @@ void main() {
     expect(shown.indexOf(kMayHide), lessThan(shown.indexOf('Vault balance')));
     expect(newPayment(tester).variant, AppButtonVariant.secondary);
     expect(shownText(tester), isNot(contains('Server busy')));
+  });
+
+  testWidgets(
+    'a payment the keys didn\'t sign blames the server, not a signer',
+    (tester) async {
+      final lie = [unproven(rust.UnprovenReason.notSignedByTheVault)];
+      for (final busy in [null, relayBusyError]) {
+        await _open(tester, '/home', unproven: lie, relayError: busy);
+        final home = shownText(tester);
+        expect(home, contains('The Zcash server may be wrong'));
+        expect(home, contains('Your money is still counted here.'));
+        expect(home, isNot(contains('without approval')));
+        expect(home, isNot(contains(kPaused)));
+        expect(newPayment(tester).onPressed, isNotNull);
+        await tester.tap(find.text('The Zcash server may be wrong'));
+        await settleTaps(tester);
+        expect(shownText(tester), contains('Pick another Zcash server.'));
+        expect(shownText(tester), contains('Tx ID'));
+        await tester.tap(find.text(kPickZcashServer));
+        await settleTaps(tester);
+        expect(find.text('ZCASH SERVER'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets('a payment Zafe can\'t check says so, not that it\'s false', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      '/status',
+      unproven: [unproven(rust.UnprovenReason.cantTell)],
+    );
+    expect(shownText(tester), contains('Zafe can\'t check a payment'));
+    expect(shownText(tester), isNot(contains('didn\'t sign')));
+    expect(find.text(kPickZcashServer), findsOneWidget);
   });
 
   testWidgets('a height that fits, is behind or unknown says nothing', (

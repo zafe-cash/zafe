@@ -250,8 +250,8 @@ Future<void> showDeviceCheckSheet(BuildContext context) =>
                 icon: AppIcon(
                   AppIcons.checkCircle,
                   size: 16,
-                  color: colors.icon.value,
-                  patina: colors.icon.value,
+                  color: colors.icon.brand,
+                  patina: colors.icon.brand,
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),

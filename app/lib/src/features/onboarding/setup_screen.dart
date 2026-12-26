@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../signers/safety_words.dart';
@@ -20,13 +19,14 @@ import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/widgets/action_button.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_confirm.dart';
+import '../../core/widgets/scan_qr.dart';
 import '../../core/widgets/app_icon.dart';
-import '../../core/widgets/dot_qr_shape.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../../rust/api/vault.dart' as rust;
 import 'invite_link.dart';
+import 'leave_setup.dart';
 import '../../notifications/notification_primer.dart' show startWatchWithPrimer;
 import 'key_shards_art.dart';
 import 'onboarding_art.dart';
@@ -46,7 +46,9 @@ import 'setup_words.dart';
 part '../../desktop/desk_setup.dart';
 
 class SetupScreen extends ConsumerStatefulWidget {
-  const SetupScreen({super.key});
+  const SetupScreen({super.key, this.vaultId});
+
+  final String? vaultId;
 
   @override
   ConsumerState<SetupScreen> createState() => _SetupScreenState();
@@ -61,10 +63,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   bool _keysReady = false;
 
+  late final String? _id = widget.vaultId ?? ref.read(vaultProvider).activeId;
+
+  bool get _isOpen => ref.read(vaultProvider).activeId == _id;
+
   @override
   void initState() {
     super.initState();
-    _refresh();
+    unawaited(_start());
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(startWatchWithPrimer(context));
@@ -78,14 +84,24 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
+  Future<void> _start() async {
+    final id = _id;
+    if (id == null) return;
+    final notifier = ref.read(vaultProvider.notifier);
+    final hasConfirmed = await notifier.hasConfirmedWords(id);
+    if (!mounted) return;
+    if (hasConfirmed) unawaited(_confirm());
+    unawaited(_refresh(first: true));
+  }
+
   Future<void>? _step;
 
   DateTime? _lastPoll;
 
   static const _wordsPoll = Duration(seconds: 10);
 
-  Future<void> _refresh() async {
-    if (_step != null || _confirming) return;
+  Future<void> _refresh({bool first = false}) async {
+    if (_step != null || !_isOpen || (_confirming && !first)) return;
     final last = _lastPoll;
     if (ref.read(vaultProvider).membership?.safetyNumber != null &&
         last != null &&
@@ -113,7 +129,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         });
       }
     } catch (e) {
-      if (!mounted || _leaving) return;
+      if (!mounted || _leaving || _confirming) return;
       if (e is ZafeError && e.kind == ZafeErrorKind.vaultNotOnRelay) {
         setState(() {
           _gone = true;
@@ -127,12 +143,20 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
   }
 
+  String get _name => ref.read(vaultProvider).inviteInfo?.name ?? 'this setup';
+
+  bool get _mayExist {
+    final wait = ref.read(vaultProvider).keysWait;
+    return wait != null && wait.vaultId == _id && wait.mayExist;
+  }
+
   Future<void> _cancel({required bool creator, bool confirm = true}) async {
-    if (_leaving) return;
+    final id = _id;
+    if (_leaving || id == null) return;
     if (confirm) {
       final go = await showAppConfirm(
         context,
-        title: creator ? 'Cancel this setup?' : 'Leave this setup?',
+        title: creator ? 'Cancel "$_name"?' : 'Leave "$_name"?',
         body: creator
             ? 'The invite stops working and those who joined see that you cancelled. You can set it up again.'
             : 'You\'ll need a new invite to join again.',
@@ -142,25 +166,29 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       if (!go || !mounted) return;
     }
     setState(() => _leaving = true);
-    _poll?.cancel();
     final notifier = ref.read(vaultProvider.notifier);
-    final result = await notifier.cancelSetup();
+    final wasOpen = _isOpen;
+    final result = await notifier.cancelSetup(id);
     if (!mounted) return;
+    if (result.left != SetupLeft.gone) return _afterLeaving(result.left);
+    if (!wasOpen) return;
     if (result.creator) {
       if (ref.read(vaultProvider).hasVault) notifier.beginAddVault();
       final router = GoRouter.of(context);
       router.go('/welcome');
       router.push('/create');
     } else {
-      context.go(ref.read(vaultProvider).hasVault ? '/home' : '/welcome');
+      context.go(ref.read(vaultProvider).landing);
     }
   }
 
   Future<void> _abandon({bool differ = false}) async {
-    if (_leaving) return;
+    final id = _id;
+    if (_leaving || id == null) return;
+    if (_mayExist) return _setAside();
     final go = await showAppConfirm(
       context,
-      title: differ ? kDifferTitle : 'Abandon this setup?',
+      title: differ ? 'Different words in "$_name"?' : 'Abandon "$_name"?',
       body: differ
           ? kDifferSetup
           : 'No keys or funds exist yet. Start over with a new invite.',
@@ -169,26 +197,52 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
     if (!go || !mounted) return;
     setState(() => _leaving = true);
-    _poll?.cancel();
-    await ref.read(vaultProvider.notifier).abandonSetup();
-    if (!mounted) return;
-    context.go(ref.read(vaultProvider).hasVault ? '/home' : '/welcome');
+    final left = await ref.read(vaultProvider.notifier).abandonSetup(id);
+    if (mounted) await _afterLeaving(left);
+  }
+
+  Future<void> _afterLeaving(SetupLeft left) async {
+    switch (left) {
+      case SetupLeft.finished:
+        await openFinished(context, ref, _id!);
+      case SetupLeft.mayExist:
+        setState(() => _leaving = false);
+        unawaited(_confirm());
+        await _setAside();
+      case SetupLeft.gone || SetupLeft.kept:
+        context.go(ref.read(vaultProvider).landing);
+    }
+  }
+
+  Future<void> _setAside() async {
+    final id = _id;
+    if (id == null) return;
+    await setSetupAside(context, ref, vaultId: id, name: _name);
   }
 
   bool _confirming = false;
+
+  bool _isSlow = false;
+
+  static const _slowAfter = Duration(seconds: 10);
 
   String? _tapError;
 
   bool _stopped = false;
 
   Future<void> _confirm() async {
+    final id = _id;
+    if (id == null) return;
     setState(() {
       _confirming = true;
       _tapError = null;
     });
+    final slow = Timer(_slowAfter, () {
+      if (mounted) setState(() => _isSlow = true);
+    });
     try {
-      await ref.read(vaultProvider.notifier).makeVault();
-      if (!mounted) return;
+      final isMade = await ref.read(vaultProvider.notifier).makeVault(id);
+      if (!mounted || !isMade) return;
       _poll?.cancel();
       setState(() => _keysReady = true);
       unawaited(
@@ -213,7 +267,28 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           fallback: 'Couldn\'t start. Try again.',
         );
       });
+    } finally {
+      slow.cancel();
     }
+  }
+
+  KeysWords? _waitWords(VaultState vault) {
+    final wait = vault.keysWait;
+    if (wait == null || wait.vaultId != _id || _keysReady) return null;
+    final isNews = wait.wrong.isNotEmpty || wait.isGone;
+    if (!isNews && !_isSlow) return null;
+    final me = _myKeyHex(vault);
+    final names = ref.watch(signerNamesProvider);
+    List<String> labels(List<String> keys) => [
+      for (final key in keys) memberLabel(key, me: me, names: names),
+    ];
+    return keysWaitWords(
+      missing: labels(wait.waitingFor),
+      wrong: labels(wait.wrong),
+      mayExist: wait.mayExist,
+      isGone: wait.isGone,
+      isOffline: wait.problem != null,
+    );
   }
 
   @override
@@ -221,7 +296,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final vault = ref.watch(vaultProvider);
     final info = vault.inviteInfo;
     final membership = vault.membership;
-    if (info == null) return const SizedBox.shrink();
+    if (info == null || vault.activeId != _id) return const SizedBox.shrink();
     if (isDesktopPlatform) return _desk(vault);
 
     final sealed = membership?.sealed ?? false;
@@ -232,6 +307,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     if (_keysReady || _confirming) {
       return CreatingKeysScreen(
         ready: _keysReady,
+        words: _waitWords(vault),
+        isSetAside: _mayExist,
         onReady: () {
           if (mounted) context.go('/backup-prompt');
         },
@@ -412,20 +489,10 @@ class _InviteCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Container(
-            width: 220,
-            height: 220,
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: colors.surface.qrCode,
-              borderRadius: BorderRadius.circular(AppRadii.large),
-            ),
-            child: PrettyQrView.data(
-              data: link,
-              decoration: const PrettyQrDecoration(
-                shape: DotQrShape(color: Color(0xFF0C0C0C)),
-              ),
-            ),
+          ScanQr(
+            data: link,
+            size: 240,
+            semanticsLabel: 'QR code of the invite',
           ),
           const SizedBox(height: AppSpacing.sm),
           Row(
@@ -700,7 +767,12 @@ class CreatingKeysScreen extends StatelessWidget {
     this.onAbandon,
     this.ready = false,
     this.onReady,
+    this.words,
+    this.isSetAside = false,
   });
+
+  final KeysWords? words;
+  final bool isSetAside;
 
   final bool ready;
   final VoidCallback? onReady;
@@ -716,9 +788,16 @@ class CreatingKeysScreen extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          OnboardingHero(
-            'key_shards',
-            art: KeyShardsArt(assembled: ready, onAssembled: onReady),
+          Opacity(
+            opacity: words == null || ready ? 1 : artBehindWords(context),
+            child: Stack(
+              children: [
+                OnboardingHero(
+                  'key_shards',
+                  art: KeyShardsArt(assembled: ready, onAssembled: onReady),
+                ),
+              ],
+            ),
           ),
           SafeArea(
             child: LayoutBuilder(
@@ -746,13 +825,13 @@ class CreatingKeysScreen extends StatelessWidget {
                         AppIcon(
                           ready ? AppIcons.check : AppIcons.loader,
                           size: 24,
-                          color: ready ? colors.icon.value : colors.icon.accent,
+                          color: colors.icon.accent,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
                           ready
                               ? 'Vault keys ready'
-                              : 'Creating your vault keys...',
+                              : words?.title ?? 'Creating your vault keys...',
                           style: AppTypography.heading.copyWith(
                             color: colors.text.accent,
                           ),
@@ -761,7 +840,7 @@ class CreatingKeysScreen extends StatelessWidget {
                         Text(
                           ready
                               ? 'Your key is on $thisDevice.'
-                              : 'Keep Zafe open.',
+                              : words?.body ?? 'Keep Zafe open.',
                           style: AppTypography.bodyMedium.copyWith(
                             color: colors.text.secondary,
                           ),
@@ -771,7 +850,7 @@ class CreatingKeysScreen extends StatelessWidget {
                           expand: true,
                           variant: AppButtonVariant.ghost,
                           onPressed: ready ? null : onAbandon,
-                          child: const Text('Abandon setup'),
+                          child: Text(isSetAside ? kSetAside : 'Abandon setup'),
                         ),
                       ],
                     ),

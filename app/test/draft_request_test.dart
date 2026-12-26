@@ -15,6 +15,7 @@ import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/payments.dart' as rust;
 import 'package:zafe/src/rust/api/vault.dart' as rust_vault;
+import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 const _vaultId = 'aa';
@@ -75,6 +76,30 @@ class _Vault extends VaultNotifier {
     ],
     activeId: _vaultId,
   );
+}
+
+ops.Balance _balance(int zat) => ops.Balance(
+  height: 1,
+  tipTimeSecs: BigInt.zero,
+  spendableZat: BigInt.from(zat),
+  heldZat: BigInt.zero,
+  totalZat: BigInt.from(zat),
+);
+
+class _TwoVaults extends VaultNotifier {
+  void hold(int first) => state = _with(first);
+
+  VaultState _with(int first) => VaultState(
+    vaults: [
+      for (final id in [_vaultId, 'bb'])
+        StoredVault(id: id, identity: Uint8List(32), material: Uint8List(8)),
+    ],
+    activeId: _vaultId,
+    balances: {_vaultId: _balance(first), 'bb': _balance(9000000000)},
+  );
+
+  @override
+  VaultState build() => _with(9000000000);
 }
 
 void main() {
@@ -147,6 +172,40 @@ void main() {
       expect(find.text(kDraftExpiredMessage), findsOneWidget);
     },
   );
+
+  testWidgets('a request already checked never moves to another vault', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final vaults = _TwoVaults();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [vaultProvider.overrideWith(() => vaults)],
+        child: MaterialApp(
+          home: AppTheme(
+            data: AppThemeData.light,
+            child: PaymentRequestScreen(
+              link: PendingPaymentLink(
+                'zcash:$_address?amount=12.5',
+                DateTime.now(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    String? selected() => tester
+        .widget<PaymentRequestView>(find.byType(PaymentRequestView))
+        .selectedId;
+    await tester.tap(find.textContaining('I know who sent this'));
+    await tester.pump();
+    vaults.hold(1);
+    await tester.pump();
+    expect(selected(), _vaultId);
+  });
 
   test('a scanned amount opens Payment request only with no batch started', () {
     final scanned = ScannedRecipient(raw: 'zcash:x', request: _request());

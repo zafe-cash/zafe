@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/formatting/member_label.dart' show compactAddress;
 import 'package:zafe/src/core/widgets/full_address_viewer.dart';
 import 'package:zafe/src/features/home/unapproved_spend.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
@@ -96,6 +100,22 @@ void main() {
     expect(calls, ['unlock', 'follow']);
   });
 
+  testWidgets('a name and address over several lines stay centred', (
+    tester,
+  ) async {
+    await open(tester, rust.MemberChangeStage.open, changing: false);
+    for (final text in [
+      compactAddress(fullAddress),
+      FakeVaultState().summary!.name,
+    ]) {
+      expect(
+        tester.widget<Text>(find.text(text)).textAlign,
+        TextAlign.center,
+        reason: text,
+      );
+    }
+  });
+
   testWidgets('someone who left is told to ask for the new address', (
     tester,
   ) async {
@@ -185,5 +205,51 @@ void main() {
     );
     expect(shownText(tester), contains('Don\'t receive here'));
     expectNothingToHandOut();
+  });
+
+  group('a signer without the vault', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+    tearDown(() => FakeApi.withoutVault = const []);
+
+    Future<void> shows(WidgetTester tester, List<String>? without) async {
+      FakeApi.withoutVault = without;
+      await open(
+        tester,
+        rust.MemberChangeStage.waitingForJoiners,
+        changing: false,
+      );
+      await settleTaps(tester);
+    }
+
+    testWidgets('is named before anyone pays in', (tester) async {
+      await shows(tester, const [maya]);
+      expect(find.text('Don\'t pay in yet'), findsOneWidget);
+      expect(find.textContaining('opened this vault'), findsOneWidget);
+      expect(find.textContaining('Call them'), findsOneWidget);
+    });
+
+    testWidgets('an unanswered check is no all clear', (tester) async {
+      await shows(tester, null);
+      expect(find.textContaining('couldn\'t check'), findsOneWidget);
+    });
+
+    testWidgets('a check still running is no all clear', (tester) async {
+      FakeApi.holdWithoutVault = Completer<void>();
+      addTearDown(() => FakeApi.holdWithoutVault = null);
+      await shows(tester, const []);
+      expect(find.text('Don\'t pay in yet'), findsOneWidget);
+      expect(find.textContaining('Checking that every'), findsOneWidget);
+      FakeApi.holdWithoutVault!.complete();
+      await settleTaps(tester);
+      expect(find.text('Don\'t pay in yet'), findsNothing);
+    });
+
+    testWidgets('once seen, nobody is named again', (tester) async {
+      await shows(tester, const []);
+      expect(find.text('Don\'t pay in yet'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await shows(tester, const [maya]);
+      expect(find.text('Don\'t pay in yet'), findsNothing);
+    });
   });
 }

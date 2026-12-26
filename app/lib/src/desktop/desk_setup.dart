@@ -18,42 +18,61 @@ extension _DeskSetup on _SetupScreenState {
         : _tapError ?? _error;
 
     if (_keysReady || _confirming) {
+      final wait = _waitWords(vault);
+      final isUnknown =
+          !_keysReady &&
+          ((vault.keysWait?.isGone ?? false) ||
+              vault.keysWait?.problem != null);
       return DeskCeremony(
         step: 3,
         gold: true,
-        backdrop: KeyShardsArt(
-          piecesOnly: true,
-          assembled: _keysReady,
-          onAssembled: () {
-            if (mounted) context.go('/backup-prompt');
-          },
+        backdrop: Opacity(
+          opacity: wait == null ? 1 : artBehindWords(context),
+          child: KeyShardsArt(
+            piecesOnly: true,
+            assembled: _keysReady,
+            onAssembled: () {
+              if (mounted) context.go('/backup-prompt');
+            },
+          ),
         ),
         child: Column(
           children: [
             const Spacer(),
             Text(
-              _keysReady ? 'Vault keys ready' : 'Creating your vault keys',
+              _keysReady
+                  ? 'Vault keys ready'
+                  : wait?.title ?? 'Creating your vault keys',
+              textAlign: TextAlign.center,
               style: DesktopType.pageTitle.copyWith(color: d.ink),
             ),
             const SizedBox(height: 8),
-            Text(
-              _keysReady
-                  ? 'Your key is on $thisDevice.'
-                  : 'Each of you makes a key on your own device.',
-              textAlign: TextAlign.center,
-              style: DesktopType.body.copyWith(color: d.muted),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Text(
+                _keysReady
+                    ? 'Your key is on $thisDevice.'
+                    : wait?.body ??
+                          'Each of you makes a key on your own device.',
+                textAlign: TextAlign.center,
+                style: DesktopType.body.copyWith(
+                  color: wait == null ? d.muted : d.ink,
+                ),
+              ),
             ),
             const SizedBox(height: 20),
             _MemberChips(
               members: members,
               me: me,
-              waiting: _keysReady ? const [] : members,
-              doneWord: 'done',
+              waiting: _keysReady || isUnknown
+                  ? const []
+                  : vault.keysWait?.waitingFor ?? members,
+              doneWord: isUnknown ? null : 'done',
             ),
             const SizedBox(height: 18),
             if (!_keysReady)
               DeskButton(
-                label: 'Abandon setup',
+                label: _mayExist ? kSetAside : 'Abandon setup',
                 kind: DeskButtonKind.ghost,
                 onPressed: _leaving ? null : () => unawaited(_abandon()),
               ),
@@ -219,24 +238,9 @@ extension _DeskSetup on _SetupScreenState {
                 ),
                 if (isCreator && link != null && !gone) ...[
                   const SizedBox(height: 30),
-                  Container(
-                    width: 240,
-                    height: 240,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: d.paper,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: deskRaisedShadow(d),
-                    ),
-                    child: PrettyQrView.data(
-                      data: link,
-                      decoration: PrettyQrDecoration(
-                        shape: PrettyQrSquaresSymbol(
-                          color: d.paperInk,
-                          rounding: 0.3,
-                        ),
-                      ),
-                    ),
+                  DeskQrCard(
+                    data: link,
+                    semanticsLabel: 'QR code of the invite',
                   ),
                   const SizedBox(height: 20),
                   _CopyInvite(

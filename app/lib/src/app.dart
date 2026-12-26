@@ -22,7 +22,7 @@ import 'features/onboarding/create_vault_screen.dart';
 import 'features/onboarding/join_vault_screen.dart';
 import 'core/config/network_config.dart';
 import 'features/scan/qr_scan_screen.dart';
-import 'features/onboarding/setup_screen.dart';
+import 'features/onboarding/setup_of_open_vault.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'features/proposals/activity_screen.dart';
 import 'features/proposals/proposal_screen.dart';
@@ -51,6 +51,7 @@ import 'providers/member_changes_provider.dart';
 import 'providers/proposals_provider.dart';
 import 'providers/received_provider.dart';
 import 'providers/unapproved_spends_provider.dart';
+import 'providers/unfinished_setups_provider.dart';
 import 'providers/server_failover_provider.dart';
 import 'providers/theme_mode_provider.dart';
 import 'notifications/notice_board.dart' show parsePayload;
@@ -67,6 +68,9 @@ import 'desktop/desk_link.dart';
 import 'desktop/desktop_routes.dart';
 import 'services/app_update.dart';
 import 'services/desktop_update.dart';
+import 'services/relaunch_guard.dart'
+    show losesWriting, openPages, relaunchGuardProvider;
+import 'core/widgets/app_confirm.dart';
 import 'services/invite_links.dart';
 import 'rust/api/relay_move.dart' as rust_move;
 import 'features/link/link_screens.dart';
@@ -92,7 +96,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return;
     }
     if (item == kSetupItem) {
-      if (!vaults.vaults.any((v) => v.id == vaultId)) return;
+      final all = [...vaults.vaults, ...vaults.aside];
+      if (!all.any((v) => v.id == vaultId)) return;
       await ref.read(vaultProvider.notifier).showVault(vaultId);
       router.go(ref.read(vaultProvider).landing);
       return;
@@ -122,13 +127,31 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     final here = router.routerDelegate.currentConfiguration.uri.path;
     if (here == '/backup-prompt') return;
     inviteLinks.value = null;
-    if (vaults.activeId != null) {
-      ref.read(vaultProvider.notifier).beginAddVault();
-    }
-    router.go('/welcome');
-    router.push(
-      Uri(path: '/join', queryParameters: {'invite': invite}).toString(),
-    );
+    unawaited(() async {
+      final pages = openPages(router);
+      final context = rootNavigatorKey.currentContext;
+      final loses = losesWriting(
+        pages,
+        isWriting: ref.read(relaunchGuardProvider).isWriting,
+      );
+      if (loses && context != null && context.mounted) {
+        final go = await showAppConfirm(
+          context,
+          title: 'Open the invite?',
+          body: 'What you\'re writing here is lost.',
+          confirmLabel: 'Open invite',
+          cancelLabel: 'Keep writing',
+        );
+        if (!go) return;
+      }
+      if (ref.read(vaultProvider).activeId != null) {
+        ref.read(vaultProvider.notifier).beginAddVault();
+      }
+      router.go('/welcome');
+      router.push(
+        Uri(path: '/join', queryParameters: {'invite': invite}).toString(),
+      );
+    }());
   }
 
   void openMoveLink() {
@@ -227,7 +250,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen(appLockedProvider, (_, locked) {
     if (!locked) {
       ref.read(proposalsProvider.notifier).recordInView();
-      ref.read(memberChangesProvider.notifier).recordInView();
+      unawaited(ref.read(memberChangesProvider.notifier).recordInView());
       ref.read(receivedProvider.notifier).recordInView();
       ref.read(unapprovedSpendsProvider.notifier).recordInView();
       ref.read(linkedComputersProvider.notifier).recordInView();
@@ -339,9 +362,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/setup',
-      pageBuilder: (_, _) => ref.read(vaultProvider).isJoiningChange
-          ? page(const SecureScreen(child: JoinChangeScreen()), desk: true)
-          : page(const SecureScreen(child: SetupScreen()), desk: true),
+      pageBuilder: (_, _) =>
+          page(const SecureScreen(child: SetupOfOpenVault()), desk: true),
     ),
     GoRoute(
       path: '/joined',
@@ -350,7 +372,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/join-words',
       pageBuilder: (_, _) => page(
-        const SecureScreen(child: JoinChangeScreen(after: true)),
+        const SecureScreen(child: SetupOfOpenVault(after: true)),
         desk: true,
       ),
     ),
@@ -624,6 +646,7 @@ class ZafeApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     ref.watch(torLifecycleProvider);
+    ref.watch(unfinishedSetupsProvider);
     ref.watch(appUpdateProvider);
     ref.watch(desktopUpdateProvider);
     return AppThemeHost(

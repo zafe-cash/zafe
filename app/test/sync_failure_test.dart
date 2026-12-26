@@ -107,6 +107,19 @@ void main() {
     });
   });
 
+  test('a server whose history doesn\'t add up leads to another one', () {
+    final failure = classifySyncFailure(
+      const ZafeError(
+        kind: ZafeErrorKind.badChainData,
+        message: 'hidden coin',
+        endpoint: ZafeEndpoint.lightwalletd,
+      ),
+    );
+    expect(failure.kind, SyncFailureKind.badChainData);
+    expect(failure.needsAnotherZcashServer, isTrue);
+    expect(failure.explanation, contains('Pick another Zcash server'));
+  });
+
   test('a busy server is said as such, never as a failure', () {
     final f = classifySyncFailure(
       err(ZafeErrorKind.serverBusy, ZafeEndpoint.relay),

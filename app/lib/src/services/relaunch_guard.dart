@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 
+import '../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../features/send/payment_drafts.dart';
 import '../providers/proposals_provider.dart';
 
@@ -106,6 +107,14 @@ RelaunchWait? relaunchWait({
   }
   return hasDraft ? RelaunchWait.writing : null;
 }
+
+bool losesWriting(Iterable<String> pages, {required bool isWriting}) =>
+    pages.any(
+      (page) =>
+          (page == '/send' && isWriting && !isDesktopPlatform) ||
+          page == '/payment-request' ||
+          page == '/spending-policy/edit',
+    );
 
 List<String> openPages(GoRouter router) {
   final pages = <String>[];

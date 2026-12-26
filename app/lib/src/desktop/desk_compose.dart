@@ -617,7 +617,6 @@ extension _DeskCompose on _SendScreenState {
                       payment: row.pay,
                       problem: row.problem,
                       payees: payeesOf(i),
-                      hide: hide,
                       onOpen: _busy ? null : () => _deskOpen(i),
                       onRemove: _busy
                           ? null
@@ -762,7 +761,7 @@ extension _DeskCompose on _SendScreenState {
     return [
       _DeskField(
         label: isOneOfMany ? 'Recipient ${index + 1}' : 'To',
-        mustSee: (index, typed),
+        mustSee: (index, typed, payees?.firstLine),
         chips: [
           ('Paste', _paste),
           ('Scan', _scan),
@@ -1114,7 +1113,6 @@ class _DeskAddedRow extends StatelessWidget {
     required this.payment,
     required this.problem,
     required this.payees,
-    required this.hide,
     required this.onOpen,
     required this.onRemove,
   });
@@ -1123,7 +1121,6 @@ class _DeskAddedRow extends StatelessWidget {
   final rust.PaymentInput payment;
   final String? problem;
   final PayeeLines? payees;
-  final bool hide;
   final VoidCallback? onOpen;
   final VoidCallback? onRemove;
 
@@ -1133,7 +1130,13 @@ class _DeskAddedRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: MustSee(
-        what: (index, payment.address, payment.amountZat, payment.memo),
+        what: (
+          index,
+          payment.address,
+          payment.amountZat,
+          payment.memo,
+          payees?.firstLine,
+        ),
         child: DeskHover(
           semanticsLabel: 'Open recipient $index',
           onTap: onOpen,
@@ -1183,11 +1186,9 @@ class _DeskAddedRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Zec(
-                  amount: hide
-                      ? '•••'
-                      : ZecAmount.fromZatoshi(
-                          payment.amountZat,
-                        ).balance.amountText,
+                  amount: ZecAmount.fromZatoshi(
+                    payment.amountZat,
+                  ).balance.amountText,
                   style: DesktopType.rowAmount,
                   tickerStyle: DesktopType.rowTicker,
                 ),

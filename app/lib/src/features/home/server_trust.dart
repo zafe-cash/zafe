@@ -19,6 +19,7 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/member_changes_provider.dart';
 import '../../providers/quiet_silence_provider.dart';
+import '../../providers/unproven_spends_provider.dart';
 import '../../rust/api/members.dart' as rust_members;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../policy/policy_words.dart' show shownDelayDays;
@@ -30,6 +31,7 @@ const kCancelStillWorks = 'A waiting payment can still be cancelled.';
 const kOnlyCancelling = 'Until then only cancelling works.';
 const kMayHide = 'Don\'t approve anything yet';
 const kDontApproveYet = 'Don\'t approve';
+const kCheckServer = 'Check server';
 const kFundsSafe = 'Your funds are safe.';
 const kBehind = 'A bit behind';
 
@@ -67,7 +69,7 @@ class ClockTrouble {
     final then = isWatching ? '' : ' $kOnlyCancelling';
     return switch (info?.check) {
       rust.HeightCheck.ahead => ClockTrouble._(
-        label: isWatching ? 'Check server' : 'Paused',
+        label: isWatching ? kCheckServer : 'Paused',
         isWatching: isWatching,
         title: 'This Zcash server may be wrong',
         why: 'The Zcash server is further ahead than it can be.',
@@ -75,7 +77,7 @@ class ClockTrouble {
         canCheck: true,
       ),
       rust.HeightCheck.wrongTime => ClockTrouble._(
-        label: isWatching ? 'Check server' : 'Paused',
+        label: isWatching ? kCheckServer : 'Paused',
         isWatching: isWatching,
         title: 'The times don\'t match',
         why: 'The Zcash server and $thisDevice are at different times.',
@@ -156,11 +158,32 @@ DateTime? longUnheard(rust.ContactInfo? contact, String signer, DateTime now) {
 bool approvingIsPaused(WidgetRef ref) =>
     ref.watch(clockTroubleProvider) != null;
 
+typedef UnprovenWords = ({String title, String body, String txId});
+
+UnprovenWords? unprovenWords(List<rust.UnprovenSpendInfo> spends) {
+  if (spends.isEmpty) return null;
+  final latest = spends.reduce((a, b) => b.height > a.height ? b : a);
+  final (
+    title,
+    body,
+  ) = spends.any((s) => s.reason == rust.UnprovenReason.notSignedByTheVault)
+      ? (
+          'The Zcash server may be wrong',
+          'It shows a payment the signers\' keys didn\'t sign. Your money is still counted here. Pick another Zcash server.',
+        )
+      : (
+          'Zafe can\'t check a payment',
+          'The Zcash server shows money leaving in a way Zafe can\'t check. It\'s still counted here. Pick another Zcash server to compare.',
+        );
+  return (title: title, body: body, txId: latest.txId);
+}
+
 typedef TrustNews = ({String key, String title, String body});
 
 List<TrustNews> trustNews(WidgetRef ref) {
   final trouble = ref.watch(clockTroubleProvider);
   final hidden = ref.watch(hiddenActivityProvider);
+  final unproven = unprovenWords(ref.watch(unprovenSpendsProvider));
   return [
     if (trouble != null)
       (
@@ -171,6 +194,8 @@ List<TrustNews> trustNews(WidgetRef ref) {
             : '$kFundsSafe ${trouble.why} $kCancelStillWorks',
       ),
     if (hidden != null) (key: 'hidden', title: kMayHide, body: hidden),
+    if (unproven != null)
+      (key: 'unproven', title: unproven.title, body: unproven.body),
   ];
 }
 

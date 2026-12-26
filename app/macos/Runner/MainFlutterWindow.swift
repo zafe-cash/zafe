@@ -39,6 +39,15 @@ class MainFlutterWindow: NSWindow {
       result(PaymentSounds.shared.play(moment, sound: args["sound"] as? Bool ?? true))
     }
 
+    let power = FlutterMethodChannel(
+      name: "xyz.zafe/power",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    for moment in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification] {
+      NSWorkspace.shared.notificationCenter.addObserver(
+        forName: moment, object: nil, queue: .main
+      ) { _ in power.invokeMethod("sleep", arguments: nil) }
+    }
+
     super.awakeFromNib()
   }
 }

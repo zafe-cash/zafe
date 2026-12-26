@@ -171,6 +171,8 @@ extension _DeskStatus on _SyncStatusScreenState {
                 said.offersServer) ...[
               const SizedBox(height: 14),
               DeskNotice(title: said.title, body: said.body),
+              if (said.unproven case final txid?)
+                DeskFact('Tx ID', txid, child: DeskTxId(txid: txid)),
             ],
             const SizedBox(height: 8),
             card(

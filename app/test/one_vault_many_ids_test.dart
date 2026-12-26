@@ -227,7 +227,9 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    final done = await container.read(vaultProvider.notifier).cancelSetup();
+    final done = await container
+        .read(vaultProvider.notifier)
+        .cancelSetup(vaultId);
     expect(done.creator, isTrue);
     expect(container.read(createPrefillProvider)!.policy, policy50);
   });

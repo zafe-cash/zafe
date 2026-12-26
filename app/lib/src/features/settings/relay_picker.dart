@@ -142,7 +142,9 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
     _check();
   }
 
-  void _otherChanged() => setState(() {});
+  void _otherChanged() => setState(() {
+    if (_otherPending) _confirmWhenChecked = false;
+  });
 
   @override
   void dispose() {
@@ -176,6 +178,7 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
   }
 
   void _pickPreset(RelayPreset preset) {
+    _confirmWhenChecked = false;
     _otherOpen = false;
     _select(preset.url);
   }
@@ -195,6 +198,7 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
     final scanned = await context.push<String>('/scan-relay');
     if (scanned == null || !mounted) return;
     setState(() => _otherOpen = true);
+    _confirmWhenChecked = false;
     _submitOther(scanned);
   }
 
@@ -202,6 +206,7 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text?.trim();
     if (text == null || text.isEmpty || !mounted) return;
+    _confirmWhenChecked = false;
     _submitOther(text);
   }
 
@@ -244,8 +249,8 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
             : null,
         onConfirm: _otherPending
             ? () {
-                _confirmWhenChecked = true;
                 _submitOther(_other.text);
+                _confirmWhenChecked = _otherError == null;
               }
             : _ready
             ? _confirm

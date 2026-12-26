@@ -75,8 +75,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       https to the Zcash server, rooms of changes taken back make place for new ones.
 - [ ] A payment that mixes the vault's coins with someone else's (made outside Zafe) shows as "can't tell" on every
       server: fetch the other coin's transaction (its ID binds the value) if anyone needs it.
-- [ ] Screens for a spend that isn't proven (`unproven_spends`): the Zcash server shows something the signers' keys
-      didn't sign, with another server to pick. Not the "sent without approval" alarm.
+- [x] Screens for a spend that isn't proven (2026-12-26, phone and computer): `unprovenWords` in `server_trust.dart`
+      puts it with the other server warnings on Home and Status, with another Zcash server to pick. No notification.
+      A history that doesn't add up (`badChainData`) leads to another server too.
 - [ ] Before launch: delete the secret `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again (it is for
       testing; [how](../infra/relay/README.md#the-new-server-bonsai)).
 - [ ] Known and left (review 10): "Get history again" stops when one member's note disagrees, true or not. Leaving
@@ -187,6 +188,12 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] A linked computer notifies and says where to act; several payments go to the phone as one request; drafts live
       in memory until proposed or discarded; search, selectable text, shortcuts in tooltips (2026-12-26,
       `bonsai-desk4`, critique round 2). Not run on Windows or macOS.
+- [x] A setup whose signature went out is never deleted: **Set aside** keeps the key and the vault shows by itself
+      when it is finished; Receive names the signers whose app never opened the vault (2026-12-26, security
+      review 11b, `tests/setup.rs`, `test/leaving_a_setup_test.dart`).
+- [ ] A setup put aside is kept and looked for once a minute for good; the app has no way to delete it.
+- [ ] Lock when the computer sleeps: the Linux, Windows and macOS parts were never compiled or run against a real
+      sleep. The check on the first move after waking needs none of them and is tested.
 - [ ] Computer: setups, joins and drafts waiting on the phone don't light the tray dot (`actionableCount` skips them).
 - [x] Emulator run on regtest (2026-12-23): join and create with two CLI members, back up, receive, pay from the
       phone, approve, a payment over the limit waits, cancel it (the old way, with two
@@ -240,8 +247,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       computer. What it found is fixed: names lost after a change of signers, one line per vault move, the
       amount at the new address, wide gradients without a GPU driver ([app-notes.md](app-notes.md)), Create
       vault always in view, one time for a cancel. Left: the same run on Windows and macOS, and a release build.
-- [ ] Report the 16-bit gradient overflow to Flutter (`IPComputeLinearGradientT`, Impeller with SDFs): the
-      cause and a small reproduction are known; `GradientFill` goes away once the engine is fixed.
+- [ ] Drop `GradientFill` once Flutter stable has the fix for wide gradients without a GPU driver: reported
+      and fixed upstream (flutter/flutter#196865, #196997), in beta 3.52.0-0.2.pre, still wrong in 3.50.4.
+      A comment asking for it in 3.50 is drafted; the user decides whether to post it.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,

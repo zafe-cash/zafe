@@ -425,6 +425,13 @@ fn stage(progress: Result<SetupProgress, NodeError>) -> SetupStage {
     }
 }
 
+fn wrong(progress: Result<SetupProgress, NodeError>) -> Vec<[u8; 32]> {
+    match progress.unwrap() {
+        SetupProgress::Waiting { wrong, .. } => wrong,
+        SetupProgress::Done(_) => panic!("already done"),
+    }
+}
+
 fn done(progress: Result<SetupProgress, NodeError>) -> VaultMaterial {
     match progress.unwrap() {
         SetupProgress::Done(material) => *material,
@@ -504,8 +511,19 @@ async fn a_member_with_other_settings_never_gets_to_the_words() {
 }
 
 async fn send_as(relay: &RelayClient, setup: &Setup, from: usize, message: &SetupMessage) {
+    let others: Vec<usize> = (0..setup.ids.len()).filter(|to| *to != from).collect();
+    send_to(relay, setup, from, &others, message).await;
+}
+
+async fn send_to(
+    relay: &RelayClient,
+    setup: &Setup,
+    from: usize,
+    others: &[usize],
+    message: &SetupMessage,
+) {
     let mut rng = StdRng::seed_from_u64(1);
-    for to in (0..setup.ids.len()).filter(|to| *to != from) {
+    for &to in others {
         let envelope = setup_envelope(
             &setup.ids[from],
             setup.ids[to].public(),
@@ -613,16 +631,14 @@ async fn members_compare_the_commitment_and_the_description_not_only_the_identif
             let _ = setup.step(&relay, 1).await.unwrap();
             assert_eq!(done(setup.step(&relay, 0).await).descriptor, honest);
         } else {
-            assert!(
-                matches!(creator, Err(NodeError::PolicyMismatch(_))),
-                "{case}"
-            );
+            let theirs = setup.ids[2].public().sig_pk;
+            assert_eq!(wrong(creator), vec![theirs], "{case}");
         }
     }
 }
 
 #[tokio::test]
-async fn a_member_that_built_another_vault_stops_the_setup() {
+async fn a_member_that_built_another_vault_is_named_and_waited_for() {
     let (relay, setup) = a_setup(85).await;
     let elsewhere = SetupMessage::Signed {
         policy_id: [1; 32],
@@ -634,10 +650,136 @@ async fn a_member_that_built_another_vault_stops_the_setup() {
     for i in [2, 1] {
         let _ = setup.step(&relay, i).await.unwrap();
     }
-    assert!(matches!(
-        setup.step(&relay, 0).await,
-        Err(NodeError::PolicyMismatch(_))
-    ));
+    let theirs = setup.ids[2].public().sig_pk;
+    assert_eq!(wrong(setup.step(&relay, 0).await), vec![theirs]);
+    assert_eq!(wrong(setup.step(&relay, 1).await), vec![theirs]);
+}
+
+fn signed_by(setup: &Setup, member: usize) -> SetupMessage {
+    let honest = description(setup);
+    SetupMessage::Signed {
+        policy_id: honest.policy_id,
+        commitment: honest.commitment,
+        descriptor_hash: honest.hash().unwrap(),
+        signature: setup.ids[member]
+            .sign(&honest.signing_message().unwrap())
+            .to_vec(),
+    }
+}
+
+fn a_bad_signature() -> SetupMessage {
+    SetupMessage::Signed {
+        policy_id: [1; 32],
+        commitment: [4; 32],
+        descriptor_hash: [2; 32],
+        signature: vec![3; 64],
+    }
+}
+
+#[tokio::test]
+async fn a_bad_signature_sent_to_one_member_doesnt_shut_it_out_of_the_finished_vault() {
+    let (relay, setup) = a_setup(89).await;
+    let keys = SetupMessage::Keys(record_of(&setup.ids[2]));
+    send_as(&relay, &setup, 2, &keys).await;
+    send_to(&relay, &setup, 2, &[0], &signed_by(&setup, 2)).await;
+    send_to(&relay, &setup, 2, &[1], &a_bad_signature()).await;
+    assert_eq!(stage(setup.step(&relay, 0).await), SetupStage::Keys);
+    let mallory = setup.ids[2].public().sig_pk;
+    assert_eq!(wrong(setup.step(&relay, 1).await), vec![mallory]);
+    let creator = done(setup.step(&relay, 0).await);
+    let member = done(setup.step(&relay, 1).await);
+    assert_eq!(member.descriptor, creator.descriptor);
+    assert_eq!(member.log_key().as_bytes(), creator.log_key().as_bytes());
+}
+
+#[tokio::test]
+async fn keys_sent_again_wrong_after_a_signature_dont_shut_a_member_out() {
+    let (relay, setup) = a_setup(90).await;
+    for i in [2, 0, 1] {
+        let _ = setup.step(&relay, i).await.unwrap();
+    }
+    let _ = setup.step(&relay, 2).await.unwrap();
+    let stranger = record_of(&Identity::generate(&mut StdRng::seed_from_u64(4)));
+    send_to(&relay, &setup, 2, &[1], &SetupMessage::Keys(stranger)).await;
+    let creator = done(setup.step(&relay, 0).await);
+    assert_eq!(
+        done(setup.step(&relay, 1).await).descriptor,
+        creator.descriptor
+    );
+}
+
+#[tokio::test]
+async fn the_vault_may_exist_once_this_members_part_is_out() {
+    use zafe_core::node::vault_may_exist;
+    let (relay, setup) = a_setup(91).await;
+    let may_exist = |i: usize| vault_may_exist(setup.dirs[i].path());
+    for i in [1, 0] {
+        assert_eq!(stage(setup.step(&relay, i).await), SetupStage::Keys);
+        assert!(!may_exist(i));
+    }
+    let _ = setup.step(&relay, 2).await.unwrap();
+    let _ = setup.step(&relay, 1).await.unwrap();
+    assert!(may_exist(1) && may_exist(2));
+    assert!(!may_exist(0), "only the creator can finish the vault");
+    let _ = done(setup.step(&relay, 0).await);
+    assert!(may_exist(0));
+}
+
+#[tokio::test]
+async fn a_creator_that_stopped_after_making_the_vault_finishes_it_again() {
+    let (relay, setup) = a_setup(93).await;
+    for i in [2, 1, 0, 2, 1] {
+        let _ = setup.step(&relay, i).await.unwrap();
+    }
+    let first = done(setup.step(&relay, 0).await);
+    let again = zafe_core::node::setup_step(
+        &relay.clone().with_log_cache(None),
+        &setup.ids[0],
+        &setup.invite,
+        setup.dirs[0].path(),
+        &setup.key(0),
+        &setup.words,
+        &mut StdRng::seed_from_u64(77),
+    )
+    .await;
+    let again = done(again);
+    assert_eq!(again.log_key().as_bytes(), first.log_key().as_bytes());
+    assert_eq!(
+        done(setup.step(&relay, 1).await).descriptor,
+        again.descriptor
+    );
+}
+
+#[tokio::test]
+async fn a_new_vault_names_the_signers_whose_app_never_opened_it() {
+    use zafe_core::node::{set_name, signers_without_vault};
+    let (relay, setup) = a_setup(92).await;
+    for i in [2, 1, 0, 2, 1] {
+        let _ = setup.step(&relay, i).await.unwrap();
+    }
+    let creator = done(setup.step(&relay, 0).await);
+    let key = |i: usize| setup.ids[i].public().sig_pk;
+    let missing = || async {
+        let found = signers_without_vault(&relay, &setup.ids[0], &creator).await;
+        std::collections::BTreeSet::from_iter(found.unwrap())
+    };
+    assert_eq!(missing().await, [key(1), key(2)].into());
+
+    let one = done(setup.step(&relay, 1).await);
+    let mut rng = StdRng::seed_from_u64(5);
+    set_name(&relay, &setup.ids[1], &one, "Ravi", &mut rng)
+        .await
+        .unwrap();
+    assert_eq!(missing().await, [key(2)].into());
+
+    let two = done(setup.step(&relay, 2).await);
+    let (log, _) = load_state(&relay, &setup.ids[2], &two).await.unwrap();
+    let anchor = zafe_core::node::LogAnchor::of(&log);
+    relay
+        .leave_note(&setup.ids[2], two.label(), &anchor, 1)
+        .await
+        .unwrap();
+    assert!(missing().await.is_empty());
 }
 
 #[tokio::test]

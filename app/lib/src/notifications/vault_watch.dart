@@ -16,6 +16,7 @@ import '../core/network/tor_setting.dart';
 import '../core/formatting/chain_day.dart';
 import '../core/storage/join_invite.dart';
 import '../core/storage/member_names.dart';
+import '../core/storage/next_backup.dart';
 import '../core/storage/vault_name.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/zafe_paths.dart';
@@ -529,6 +530,14 @@ Future<void> _check(String? skipVaultId, DateTime Function() now) async {
 
 Future<void> _checkSetup(StoredVault v) async {
   try {
+    final name = rust_vault.parseInvite(invite: v.invite!).name;
+    if ((await JoinWords.read(v.id)).isNotEmpty) {
+      final keys = await stepKeys(v);
+      if (keys?.material != null) {
+        await tellVault(v.id, madeFacts(vaultName: name));
+      }
+      return;
+    }
     final p = await stepSetup(
       vaultId: v.id,
       seeds: v.identity!,
@@ -536,10 +545,7 @@ Future<void> _checkSetup(StoredVault v) async {
     );
     await tellVault(
       v.id,
-      setupFacts(
-        vaultName: rust_vault.parseInvite(invite: v.invite!).name,
-        hasWords: p.safetyNumber != null,
-      ),
+      setupFacts(vaultName: name, hasWords: p.safetyNumber != null),
     );
   } catch (e, st) {
     await _logBackgroundError('setup', e, st);
@@ -783,6 +789,10 @@ Future<void> _checkVault(
         proposals: proposals,
         policy: policy,
         changes: changes,
+        savedBackups: await NextBackup.savedAmong(
+          v.id,
+          waitingForBackup(changes ?? const []),
+        ),
         received: received,
         unapproved: unapproved,
         clock: clock,

@@ -22,7 +22,6 @@ const kWhoseCode = 'Whose code is this?';
 const kWhoIsEachCode =
     'Ask each person for the code on their screen. A stranger with the invite would be one of these.';
 
-const kDifferTitle = 'Different words?';
 const kDifferSetup =
     'Someone else may be in this setup. Tell the others on a call and start over. Send the next invite another way, not in the same chat. No money is at risk yet.';
 

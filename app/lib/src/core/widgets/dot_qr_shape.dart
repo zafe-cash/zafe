@@ -16,7 +16,7 @@ class DotQrShape extends PrettyQrShape {
 
   @override
   void paint(PrettyQrPaintingContext context) {
-    PrettyQrSmoothSymbol(roundFactor: 1, color: color).paint(
+    PrettyQrSmoothSymbol(roundFactor: 0.5, color: color).paint(
       context.copyWith(
         matrix: _withoutComponent(
           context.matrix,
@@ -48,10 +48,22 @@ class DotQrShape extends PrettyQrShape {
             module,
         (pattern.top + PrettyQrPositionDetectionPattern.dimension / 2) * module,
       );
-      context.canvas.drawCircle(center, visualModule * 3, ringPaint);
-      context.canvas.drawCircle(center, visualModule * 1.5, dotPaint);
+      context.canvas.drawRRect(
+        _square(center, visualModule * 6, module * 0.5),
+        ringPaint,
+      );
+      context.canvas.drawRRect(
+        _square(center, visualModule * 3, module * 0.5),
+        dotPaint,
+      );
     }
   }
+
+  RRect _square(Offset center, double side, double radius) =>
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: center, width: side, height: side),
+        Radius.circular(radius),
+      );
 
   PrettyQrMatrix _withoutComponent(
     PrettyQrMatrix matrix,

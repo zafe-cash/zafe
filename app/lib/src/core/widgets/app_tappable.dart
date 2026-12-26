@@ -20,6 +20,7 @@ class AppTappable extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = enabled && onTap != null;
     return Semantics(
+      container: true,
       button: true,
       enabled: active,
       label: semanticsLabel,

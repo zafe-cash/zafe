@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,7 +119,11 @@ void main() {
   });
 
   group('picker', () {
-    Future<List<RelayChoice?>> open(WidgetTester tester, String current) async {
+    Future<List<RelayChoice?>> open(
+      WidgetTester tester,
+      String current, {
+      Future<void>? answersAfter,
+    }) async {
       final popped = <RelayChoice?>[];
       await tester.pumpWidget(
         ProviderScope(
@@ -136,7 +142,10 @@ void main() {
                               title: 'Move to',
                               initialUrl: current,
                               currentUrl: current,
-                              check: (_) async => RelayCheckResult.ok(_check()),
+                              check: (_) async {
+                                await answersAfter;
+                                return RelayCheckResult.ok(_check());
+                              },
                             ),
                           ),
                         ),
@@ -172,6 +181,26 @@ void main() {
       await tester.tap(find.text('Use this server'));
       await tester.pumpAndSettle();
       expect(popped.single?.url, 'https://relay-b.example.org');
+    });
+
+    testWidgets('a server picked during the check isn\'t taken by itself', (
+      tester,
+    ) async {
+      final answer = Completer<void>();
+      final popped = await open(
+        tester,
+        'https://relay-a.example.org',
+        answersAfter: answer.future,
+      );
+      await tester.enterText(find.byType(TextField), 'relay-b.example.org');
+      await tester.pump();
+      await tester.tap(find.text('Use this server'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'relay-c.example.org');
+      await tester.pump();
+      answer.complete();
+      await tester.pumpAndSettle();
+      expect(popped, isEmpty);
     });
   });
 

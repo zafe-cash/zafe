@@ -11,6 +11,7 @@ import '../core/errors/zafe_error_copy.dart';
 import '../core/formatting/member_label.dart' show groupedAddress;
 import '../core/layout/mobile/seen_gate.dart';
 import '../core/widgets/action_button.dart' show ActionButton, ActionCancelled;
+import '../core/widgets/scan_qr.dart' show kQrQuietZone;
 import '../core/theme/app_theme.dart';
 
 extension DesktopColorsX on BuildContext {
@@ -892,7 +893,6 @@ class DeskQrCard extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      padding: EdgeInsets.all(size * 0.076),
       decoration: BoxDecoration(
         color: d.paper,
         borderRadius: BorderRadius.circular(22),
@@ -906,7 +906,8 @@ class DeskQrCard extends StatelessWidget {
             data: data,
             errorCorrectLevel: QrErrorCorrectLevel.M,
             decoration: PrettyQrDecoration(
-              shape: PrettyQrSquaresSymbol(color: d.paperInk, rounding: 0.3),
+              shape: PrettyQrSmoothSymbol(color: d.paperInk, roundFactor: 0.3),
+              quietZone: kQrQuietZone,
             ),
           ),
         ),

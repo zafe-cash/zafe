@@ -25,6 +25,8 @@ enum SyncFailureKind {
 
   stillReading,
 
+  badChainData,
+
   wrongNetwork,
 
   notAvailableYet,
@@ -79,6 +81,7 @@ class SyncFailure {
     SyncFailureKind.timeout => 'Server not responding',
     SyncFailureKind.serverBehind => 'Server too far behind',
     SyncFailureKind.stillReading => kReadingHistory,
+    SyncFailureKind.badChainData => 'Check server',
     SyncFailureKind.wrongNetwork => 'Wrong network',
     SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update needed',
@@ -111,6 +114,7 @@ class SyncFailure {
           : 'The server isn\'t responding',
     SyncFailureKind.serverBehind => 'The Zcash server is behind',
     SyncFailureKind.stillReading => 'Reading the vault\'s history',
+    SyncFailureKind.badChainData => 'The Zcash server may be wrong',
     SyncFailureKind.wrongNetwork => 'The Zcash server is on another network',
     SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update Zafe',
@@ -150,6 +154,8 @@ class SyncFailure {
         readUpToBlock(reading.readToHeight, reading.serverHeight),
       'Zafe keeps reading. If it lasts, pick another Zcash server.',
     ].join(' '),
+    SyncFailureKind.badChainData =>
+      'Your funds are safe. The history it shows doesn\'t add up, so Zafe won\'t use it. Pick another Zcash server.',
     SyncFailureKind.wrongNetwork =>
       'The Zcash server serves a different network than this vault. Pick a server '
           'for the right network in Settings.',
@@ -188,6 +194,7 @@ class SyncFailure {
         SyncFailureKind.timeout ||
         SyncFailureKind.tls ||
         SyncFailureKind.serverBehind ||
+        SyncFailureKind.badChainData ||
         SyncFailureKind.wrongNetwork => true,
         _ => false,
       };
@@ -217,6 +224,7 @@ class SyncFailure {
     SyncFailureKind.tls ||
     SyncFailureKind.serverBehind ||
     SyncFailureKind.stillReading ||
+    SyncFailureKind.badChainData ||
     SyncFailureKind.wrongNetwork ||
     SyncFailureKind.relayMembership ||
     SyncFailureKind.torFailed => true,
@@ -249,6 +257,7 @@ SyncFailure classifySyncFailure(Object error, {SyncEndpoint? fallback}) {
     ZafeErrorKind.networkTimeout => SyncFailureKind.timeout,
     ZafeErrorKind.serverBehind => SyncFailureKind.serverBehind,
     ZafeErrorKind.stillReading => SyncFailureKind.stillReading,
+    ZafeErrorKind.badChainData => SyncFailureKind.badChainData,
     ZafeErrorKind.wrongNetwork => SyncFailureKind.wrongNetwork,
     ZafeErrorKind.notAvailableYet => SyncFailureKind.notAvailableYet,
     ZafeErrorKind.updateRequired => SyncFailureKind.updateRequired,

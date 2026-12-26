@@ -142,6 +142,7 @@ List<ActivityItem> activityHistory(WidgetRef ref) {
       'The vault';
   return oneRowPerMove(
     withChanges(
+      clock: clock,
       withLapsed(
         mergeActivity(
           [

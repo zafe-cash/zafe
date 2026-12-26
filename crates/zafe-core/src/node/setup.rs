@@ -1,7 +1,12 @@
 use zafe_bonsai::keys::KeyError;
 
+use zafe_proto::relay::{LeaveNote, Signed};
+
 use super::*;
-use crate::{member_keys::member_seed, vault::MemberInfo};
+use crate::{
+    member_keys::member_seed,
+    vault::{MemberInfo, VaultError},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetupStage {
@@ -16,6 +21,7 @@ pub enum SetupProgress {
     Waiting {
         stage: SetupStage,
         missing: Vec<[u8; 32]>,
+        wrong: Vec<[u8; 32]>,
     },
     Done(Box<VaultMaterial>),
 }
@@ -34,6 +40,21 @@ pub enum SetupMessage {
         key: [u8; 32],
         create_token: Option<String>,
     },
+}
+
+const MAY_EXIST: &str = "setup-may-exist";
+
+pub fn vault_may_exist(state_dir: &Path) -> bool {
+    !matches!(state_dir.join(MAY_EXIST).try_exists(), Ok(false))
+}
+
+fn note_may_exist(state_dir: &Path) -> Result<(), NodeError> {
+    match vault_may_exist(state_dir) {
+        true => Ok(()),
+        false => crate::durable::create_new(&state_dir.join(MAY_EXIST), b"1")
+            .map(drop)
+            .map_err(|e| NodeError::Io(e.to_string())),
+    }
 }
 
 pub fn setup_envelope<R: RngCore + CryptoRng>(
@@ -73,8 +94,15 @@ struct Built {
 #[derive(Default)]
 struct Received {
     keys: BTreeMap<[u8; 32], KeyRecord>,
-    signed: BTreeMap<[u8; 32], (Built, Vec<u8>)>,
+    other_keys: BTreeSet<[u8; 32]>,
+    signed: BTreeMap<[u8; 32], Vec<(Built, Vec<u8>)>>,
     log_key: Option<(LogKey, Option<String>)>,
+}
+
+enum Log {
+    OurVault,
+    Empty,
+    Other,
 }
 
 fn context(invite: &Invite, from: &[u8; 32], to: &[u8; 32]) -> Vec<u8> {
@@ -156,14 +184,11 @@ impl<R: RngCore + CryptoRng> Desk<'_, R> {
             };
             match message {
                 SetupMessage::Keys(record) => {
-                    if record.hash() != self.agreed.members[&from].key_record {
-                        return Err(NodeError::Verification(format!(
-                            "{} sent other keys than the safety words cover: stop, and start a \
-                             new setup",
-                            hex::encode(&from[..4])
-                        )));
+                    if record.hash() == self.agreed.members[&from].key_record {
+                        out.keys.insert(from, record);
+                    } else {
+                        out.other_keys.insert(from);
                     }
-                    out.keys.insert(from, record);
                 }
                 SetupMessage::Signed {
                     policy_id,
@@ -176,7 +201,7 @@ impl<R: RngCore + CryptoRng> Desk<'_, R> {
                         commitment,
                         descriptor_hash,
                     };
-                    out.signed.entry(from).or_insert((built, signature));
+                    out.signed.entry(from).or_default().push((built, signature));
                 }
                 SetupMessage::LogKey {
                     epoch,
@@ -199,6 +224,20 @@ impl<R: RngCore + CryptoRng> Desk<'_, R> {
             .filter(|pk| !have.contains_key(*pk))
             .copied()
             .collect()
+    }
+
+    async fn finished(
+        &self,
+        log_key: &LogKey,
+        descriptor: &VaultDescriptor,
+    ) -> Result<Log, NodeError> {
+        let ids = self.invite.ids();
+        match Box::pin(load_log(self.relay, self.me, ids, log_key)).await {
+            Ok((_, state)) if state.descriptor == *descriptor => Ok(Log::OurVault),
+            Err(NodeError::Invalid(VaultError::NotCreatedFirst)) => Ok(Log::Empty),
+            Ok(_) | Err(NodeError::Invalid(_)) => Ok(Log::Other),
+            Err(e) => Err(e),
+        }
     }
 
     fn descriptor(
@@ -266,14 +305,20 @@ pub async fn setup_step<R: RngCore + CryptoRng>(
     confirmed_words: &str,
     rng: &mut R,
 ) -> Result<SetupProgress, NodeError> {
-    let waiting = |stage, missing| Ok(SetupProgress::Waiting { stage, missing });
+    let waiting = |stage, missing, wrong| {
+        Ok(SetupProgress::Waiting {
+            stage,
+            missing,
+            wrong,
+        })
+    };
     let members = relay.members(me, invite.label).await?;
     if !members.sealed || members.members.len() != usize::from(invite.members) {
         return Err(NodeError::NotReady("members are still joining".into()));
     }
     let safety = safety_check(relay, me, invite, &members.members, state_dir, key).await?;
     let Some(agreed) = safety.agreed else {
-        return waiting(SetupStage::Words, safety.waiting_for);
+        return waiting(SetupStage::Words, safety.waiting_for, Vec::new());
     };
     if crate::sas::normalize(confirmed_words) != agreed.words {
         return Err(NodeError::WordsDiffer);
@@ -296,8 +341,19 @@ pub async fn setup_step<R: RngCore + CryptoRng>(
     let mut received = desk.read().await?;
     received.keys.insert(my_pk, mine);
     let missing = desk.missing(&received.keys);
+    let wrong: Vec<_> = missing
+        .iter()
+        .filter(|pk| received.other_keys.contains(*pk))
+        .copied()
+        .collect();
+    if let (Some(pk), false) = (wrong.first(), vault_may_exist(state_dir)) {
+        return Err(NodeError::Verification(format!(
+            "{} sent other keys than the safety words cover: stop, and start a new setup",
+            hex::encode(&pk[..4])
+        )));
+    }
     if !missing.is_empty() {
-        return waiting(SetupStage::Keys, missing);
+        return waiting(SetupStage::Keys, missing, wrong);
     }
 
     let descriptor = desk.descriptor(&received.keys)?;
@@ -308,6 +364,10 @@ pub async fn setup_step<R: RngCore + CryptoRng>(
         descriptor_hash: descriptor.hash().map_err(vault_err)?,
     };
     let signature = me.sign(&message).to_vec();
+    let is_creator = my_pk == invite.creator;
+    if !is_creator {
+        note_may_exist(state_dir)?;
+    }
     desk.send_to_all(&SetupMessage::Signed {
         policy_id: ours.policy_id,
         commitment: ours.commitment,
@@ -315,25 +375,31 @@ pub async fn setup_step<R: RngCore + CryptoRng>(
         signature: signature.clone(),
     })
     .await?;
-    received.signed.insert(my_pk, (ours.clone(), signature));
-    let mut signatures = Vec::new();
-    for (pk, (theirs, signature)) in &received.signed {
+    let mut signatures = BTreeMap::from([(my_pk, signature)]);
+    for (pk, sent) in &received.signed {
         let identity = &desk.agreed.members[pk].identity;
-        if *theirs != ours || identity.verify(&message, signature).is_err() {
-            return Err(NodeError::PolicyMismatch(hex::encode(&pk[..4])));
+        let good = sent.iter().find(|(theirs, signature)| {
+            *theirs == ours && identity.verify(&message, signature).is_ok()
+        });
+        if let Some((_, signature)) = good {
+            signatures.insert(*pk, signature.clone());
         }
-        signatures.push((*pk, signature.clone()));
     }
-    let missing = desk.missing(&received.signed);
-    if !missing.is_empty() {
-        return waiting(SetupStage::Signatures, missing);
-    }
+    let missing = desk.missing(&signatures);
+    let wrong: Vec<_> = missing
+        .iter()
+        .filter(|pk| received.signed.contains_key(*pk))
+        .copied()
+        .collect();
 
-    let (log_key, create_token) = if my_pk == invite.creator {
+    let (log_key, create_token) = if is_creator {
+        if !missing.is_empty() {
+            return waiting(SetupStage::Signatures, missing, wrong);
+        }
         let log_key = setup_log_key(state_dir, key, &mut *desk.rng)?;
         let created = VaultEvent::Created {
             descriptor: descriptor.clone(),
-            signatures,
+            signatures: signatures.into_iter().collect(),
         };
         let entry = LogEntry::create(
             me,
@@ -345,28 +411,37 @@ pub async fn setup_step<R: RngCore + CryptoRng>(
             &mut *desk.rng,
         )
         .map_err(proto)?;
+        note_may_exist(state_dir)?;
         append_entry(relay, me, invite.ids(), &entry).await?;
-        (log_key, relay.create_token().map(str::to_owned))
-    } else {
-        match received.log_key {
-            Some(log_key) => log_key,
-            None => return waiting(SetupStage::LogKey, vec![invite.creator]),
+        let (_, state) = Box::pin(load_log(relay, me, invite.ids(), &log_key)).await?;
+        if state.descriptor != descriptor {
+            return Err(NodeError::Verification(
+                "the vault log starts with another vault: stop, and start a new setup".into(),
+            ));
         }
-    };
-    let (_, state) = Box::pin(load_log(relay, me, invite.ids(), &log_key)).await?;
-    if state.descriptor != descriptor {
-        return Err(NodeError::Verification(
-            "the vault log starts with another vault: stop, and start a new setup".into(),
-        ));
-    }
-    if my_pk == invite.creator {
+        let create_token = relay.create_token().map(str::to_owned);
         desk.send_to_all(&SetupMessage::LogKey {
             epoch: log_key.epoch,
             key: *log_key.as_bytes(),
             create_token: create_token.clone(),
         })
         .await?;
-    }
+        (log_key, create_token)
+    } else {
+        let Some((log_key, create_token)) = received.log_key else {
+            return match missing.is_empty() {
+                true => waiting(SetupStage::LogKey, vec![invite.creator], wrong),
+                false => waiting(SetupStage::Signatures, missing, wrong),
+            };
+        };
+        let creator = vec![invite.creator];
+        match desk.finished(&log_key, &descriptor).await? {
+            Log::OurVault => {}
+            Log::Empty => return waiting(SetupStage::LogKey, creator, wrong),
+            Log::Other => return waiting(SetupStage::LogKey, creator.clone(), creator),
+        }
+        (log_key, create_token)
+    };
     let policy = descriptor.vault().map_err(vault_err)?.policy_bytes();
     Ok(SetupProgress::Done(Box::new(VaultMaterial {
         descriptor,
@@ -413,4 +488,50 @@ pub async fn wait_for_setup<R: RngCore + CryptoRng>(
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
+}
+
+pub async fn signers_without_vault(
+    relay: &RelayClient,
+    me: &Identity,
+    material: &VaultMaterial,
+) -> Result<Vec<[u8; 32]>, NodeError> {
+    let (log, state) = Box::pin(load_state(relay, me, material)).await?;
+    if state.descriptor.set != FIRST_SET {
+        return Ok(Vec::new());
+    }
+    let mut here: BTreeSet<[u8; 32]> = log
+        .entries()
+        .iter()
+        .map(|entry| entry.header.author)
+        .collect();
+    here.insert(me.public().sig_pk);
+    let is_everyone = |here: &BTreeSet<[u8; 32]>| {
+        let members = &state.descriptor.members;
+        members.iter().all(|m| here.contains(&m.identity.sig_pk))
+    };
+    if !is_everyone(&here) {
+        let ids = material.ids();
+        for note in relay.notes(me, ids.label).await? {
+            let Ok(note) = Signed::<LeaveNote>::from_bytes(&note) else {
+                continue;
+            };
+            let told = &note.payload;
+            let anchor = LogAnchor {
+                vault_id: told.vault_id,
+                len: told.len,
+                head: told.head,
+            };
+            let is_ours = told.len > 0 && told.mailbox == ids.label && told.vault_id == ids.vault;
+            if is_ours && note.verify().is_ok() && anchor.check(&log).is_ok() {
+                here.insert(note.signer.sig_pk);
+            }
+        }
+    }
+    Ok(state
+        .descriptor
+        .members
+        .iter()
+        .map(|member| member.identity.sig_pk)
+        .filter(|member| !here.contains(member))
+        .collect())
 }
