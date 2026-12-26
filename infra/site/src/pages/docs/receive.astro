@@ -15,13 +15,24 @@ import Doc from '../../layouts/Doc.astro';
   <h2>Before you share the address</h2>
   <ul>
     <li>Anyone who has it can see the vault’s balance and payments.</li>
-    <li>It is a new kind of Zcash address, with post-quantum keys. The payer’s wallet must support it. If it refuses the address, the payer needs another wallet.</li>
+    <li>It is a new kind of Zcash address, with post-quantum keys. The payer needs <a href="#wallets">a wallet that can pay it</a>.</li>
     <li>Payments to a vault carry no message.</li>
     <li>The address changes when <a href="/docs/change-signers">the signers change</a>. Give the new one to whoever pays you. Money sent to the old one stays behind until the signers move it, and sometimes they can’t.</li>
   </ul>
 
+  <h2 id="wallets">Which wallets can pay a vault</h2>
+  <p>We read the code of these versions on 26 December 2026. Each can send to a vault’s address:</p>
+  <ul>
+    <li><b>Zodl for Android</b> 3.23.0, but not from a Ledger or Keystone account. We haven’t checked it on iPhone.</li>
+    <li><b>Zingo</b> 3.1.1.</li>
+    <li><b>Zkool</b> 6.42.0, but not from a Ledger account.</li>
+    <li><b>Vizor</b> 0.0.73, with its <b>Private queries</b> setting off.</li>
+  </ul>
+  <p>Paying a vault from an exchange? If it refuses the address, withdraw to one of these wallets first, then pay the vault from there.</p>
+
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
+    <div><dt>The payer’s wallet refuses the address</dt><dd>It may say “Invalid address”. If they copied the whole address, the wallet probably doesn’t know this kind yet. They can update it, or pay from <a href="#wallets">a wallet that can</a>.</dd></div>
     <div><dt>The payment doesn’t show</dt><dd>Pull down on Home to check again. A new vault’s first sync can take a few minutes. Tap the status at the top of Home to see whether something failed.</dd></div>
     <div><dt>“1 transaction isn’t shown”</dt><dd>At the end of <strong>Activity</strong>. Anyone can send the vault anything, and Zafe leaves out what it can’t read. Tap the line to see the dates. If a payment you expected is there, <a href="/docs/updates">update Zafe</a>, or ask the sender how they sent it.</dd></div>
     <div><dt>“Don’t pay in yet”</dt><dd>The vault is new and Zafe hasn’t seen it on every signer’s device. Ask the signers it names to open Zafe. Wait until the line is gone before anyone pays in.</dd></div>

@@ -264,7 +264,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] **(you)** Set up the new app's key, Firebase apps, GitHub environment and store listing
       ([`releasing.md`](releasing.md#only-the-owner-can-do)).
 - [ ] **(you)** Move your own money out of the two old vaults in use on 2026-12-22 (five more were last opened in
-      October or November). The guide is `/docs/old-vaults`; it needs a wallet that can pay the new address.
+      October or November). The guide is `/docs/old-vaults`; the wallets that can pay the new address are on `/docs/receive`.
+- [ ] Check again which wallets pay a vault (`/docs/receive#wallets`, read in source 2026-12-26): Zodl for iPhone
+      (no public code for 3.24.0), Edge (on NU8 zingolib since 4.53.2), Unstoppable, Brave and exchanges
+      are unchecked. Vizor refuses while Private queries is on. No wallet app has paid a vault for real yet;
+      the library Zodl's SDK pins (`zcash_client_backend` 0.26.0) paid one in a test wallet.
 - [ ] A small update of the old app (branch `old-vaults`), once the new one is out: a line and a button to Zafe 2
       on **Move your money out** and on "No new vaults for now", and the same answer when it scans an
       `/invite` link, `cash.zafe.app://` or `zafe-invite-v5`. Its label could become "Zafe (old)".
