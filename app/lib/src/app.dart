@@ -493,6 +493,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           id: state.pathParameters['id']!,
           asksCancel: state.uri.queryParameters['cancel'] == '1',
           reconsiders: state.uri.queryParameters['approve'] == '1',
+          wasProposedBefore: state.uri.queryParameters['again'] == '1',
         ),
         desk: true,
       ),

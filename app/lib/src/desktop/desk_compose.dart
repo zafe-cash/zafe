@@ -952,6 +952,15 @@ extension _DeskCompose on _SendScreenState {
     final at = quote.sendsAtHeight;
     final by = quote.approveByHeight;
     return [
+      if (_twinOf(payments) case final twin?)
+        strip(
+          DeskNext(
+            _twinLine(twin),
+            icon: DeskIcons.warn,
+            tone: DeskTone.warn,
+            onTap: () => unawaited(context.push('/proposal/${twin.id}')),
+          ),
+        ),
       if (_shownBefore case final before?)
         strip(
           DeskNext(

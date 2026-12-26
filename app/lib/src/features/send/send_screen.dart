@@ -494,7 +494,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   rust.PaymentQuote? _shownBefore;
 
-  Future<String> _proposeAsShown(
+  Future<Proposed> _proposeAsShown(
     List<rust.PaymentInput> payments,
     rust.PaymentQuote shown,
   ) async {
@@ -576,7 +576,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final giveBack = _deskTakeDraft();
     setState(() => _busy = true);
     try {
-      final id = await _proposeAsShown(payments, shown).catchError((Object e) {
+      final proposed = await _proposeAsShown(payments, shown).catchError((
+        Object e,
+      ) {
         giveBack();
         throw e;
       });
@@ -589,7 +591,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         );
       }
       if (!mounted) return;
-      context.pushReplacement('/proposal/$id');
+      context.pushReplacement(
+        '/proposal/${proposed.id}${proposed.isEarlier ? '?again=1' : ''}',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1190,6 +1194,15 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     );
   }
 
+  rust.ProposalInfo? _twinOf(List<rust.PaymentInput> payments) => recentTwin(
+    ref.watch(proposalsProvider).items,
+    payments,
+    now: ref.read(nowProvider)(),
+  );
+
+  String _twinLine(rust.ProposalInfo twin) =>
+      'You proposed this same payment on ${momentOfSeconds(twin.createdAt)}';
+
   Widget _changedCard(String changes, {required bool isPinned}) {
     final card = AlertCard(kPaymentChanged, body: changes);
     return isPinned ? card : MustSee(what: changes, child: card);
@@ -1294,6 +1307,16 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                             ),
                           ),
                         ),
+                        if (_twinOf(payments) case final twin?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.s),
+                            child: AlertCard(
+                              _twinLine(twin),
+                              onTap: () => unawaited(
+                                context.push('/proposal/${twin.id}'),
+                              ),
+                            ),
+                          ),
                         for (final warning in lookalikes)
                           Padding(
                             padding: const EdgeInsets.only(top: AppSpacing.s),

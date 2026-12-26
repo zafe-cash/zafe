@@ -313,12 +313,13 @@ class RecordingProposals extends ProposalsNotifier {
 
   Completer<void>? holdPropose;
   Object? refusePropose;
+  String? landedBefore;
   rust.PaymentQuote? quoted;
 
   void show(List<rust.ProposalInfo> now) => state = state.copyWith(items: now);
 
   @override
-  Future<String> proposePayment(
+  Future<Proposed> proposePayment(
     List<rust.PaymentInput> payments, {
     required rust.PaymentQuote quote,
   }) async {
@@ -326,7 +327,8 @@ class RecordingProposals extends ProposalsNotifier {
     quoted = quote;
     await holdPropose?.future;
     if (refusePropose case final error?) throw error;
-    return 'new';
+    if (landedBefore case final id?) return (id: id, isEarlier: true);
+    return (id: 'new', isEarlier: false);
   }
 }
 
@@ -641,6 +643,12 @@ class FakeApi implements RustLibApi {
   static final keptLinks = <String, String>{};
 
   @override
+  Future<rust.SentBefore> crateApiVaultOpsSentBeforeMemberChanges({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) async => const rust.SentBefore(payments: [], unlogged: []);
+
+  @override
   Future<String?> crateApiDesktopStoreDesktopStoreRead({
     required String key,
   }) async => keptLinks[key];
@@ -650,6 +658,11 @@ class FakeApi implements RustLibApi {
     required String key,
     required String value,
   }) async => keptLinks[key] = value;
+
+  @override
+  Future<void> crateApiDesktopStoreDesktopStoreDelete({
+    required String key,
+  }) async => keptLinks.remove(key);
 
   @override
   bool crateApiLinkIsLinkCode({required String text}) => false;

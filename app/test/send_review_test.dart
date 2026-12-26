@@ -22,7 +22,10 @@ Map<String, Widget Function(GoRouterState)> _routes(num amount) => {
       ],
     ),
   ),
-  '/proposal/:id': (s) => Text('PAYMENT ${s.pathParameters['id']}'),
+  '/proposal/:id': (s) => Text(
+    'PAYMENT ${s.pathParameters['id']}'
+    '${s.uri.hasQuery ? '?${s.uri.query}' : ''}',
+  ),
   '/home': (_) => const Text('HOME ROUTE'),
 };
 
@@ -259,5 +262,87 @@ void main() {
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose 1']);
     expect(find.text('PAYMENT new'), findsOneWidget);
+  });
+
+  final twin = pay(
+    'twin',
+    author: me,
+    approvals: [me],
+    amount: 12.5,
+    memo: 'Q1',
+    asked: now.subtract(const Duration(hours: 5)),
+  );
+
+  testWidgets('the same payment made lately is named, and never in the way', (
+    tester,
+  ) async {
+    final calls = await _review(
+      tester,
+      quote: quoteOf(),
+      amount: 12.5,
+      items: [twin],
+    );
+    final line = find.textContaining('You proposed this same payment');
+    expect(line, findsOneWidget);
+    await tester.tap(find.text('Propose and approve'));
+    await settleTaps(tester);
+    expect(calls, ['unlock', 'propose 1']);
+  });
+
+  testWidgets('its line opens it', (tester) async {
+    await _review(tester, quote: quoteOf(), amount: 12.5, items: [twin]);
+    await tester.tap(find.textContaining('You proposed this same payment'));
+    await settleTaps(tester);
+    expect(find.text('PAYMENT twin'), findsOneWidget);
+  });
+
+  test('only my own, equal, recent and not over counts as the same', () {
+    final asked = [
+      rust.PaymentInput(address: payee, amountZat: zat(12.5), memo: 'Q1'),
+    ];
+    rust.ProposalInfo? seen(rust.ProposalInfo p) =>
+        recentTwin([p], asked, now: now);
+    expect(seen(twin)?.id, 'twin');
+    rust.ProposalInfo like({
+      String author = me,
+      num amount = 12.5,
+      String memo = 'Q1',
+      Duration ago = const Duration(hours: 5),
+      rust.ProposalStage stage = rust.ProposalStage.open,
+    }) => pay(
+      'p',
+      author: author,
+      approvals: [author],
+      amount: amount,
+      memo: memo,
+      asked: now.subtract(ago),
+      stage: stage,
+    );
+    expect(seen(like(stage: rust.ProposalStage.sent)), isNotNull);
+    expect(seen(like(author: maya)), isNull);
+    expect(seen(like(amount: 12.6)), isNull);
+    expect(seen(like(memo: 'Q2')), isNull);
+    expect(seen(like(ago: const Duration(days: 4))), isNull);
+    for (final over in [
+      rust.ProposalStage.cancelling,
+      rust.ProposalStage.cancelled,
+      rust.ProposalStage.rejected,
+      rust.ProposalStage.expired,
+    ]) {
+      expect(seen(like(stage: over)), isNull, reason: over.name);
+    }
+  });
+
+  testWidgets('an earlier payment opened instead says so', (tester) async {
+    await _review(tester, quote: quoteOf(), amount: 12.5);
+    final proposals =
+        ProviderScope.containerOf(
+              tester.element(find.byType(SendScreen)),
+            ).read(proposalsProvider.notifier)
+            as RecordingProposals;
+    proposals.landedBefore = 'first';
+    await tester.tap(find.text('Propose and approve'));
+    await settleTaps(tester);
+    expect(find.text('PAYMENT first?again=1'), findsOneWidget);
   });
 }

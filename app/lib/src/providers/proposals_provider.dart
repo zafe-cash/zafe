@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/errors/sync_failure.dart' show isServerBusy;
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/my_name.dart';
+import '../core/storage/payment_tries.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/formatting/chain_day.dart';
 import '../features/payments/cancel_words.dart' show kMayBeOut, kSendNotThrough;
@@ -140,25 +141,64 @@ class ProposalsState {
   );
 }
 
-typedef _PaidTo = (String, BigInt, String);
+const kFirstTryUnknown =
+    'Zafe couldn\'t check if your first try went through, so nothing was '
+    'proposed again. Try again.';
 
-class _Attempt {
-  const _Attempt({
-    required this.vault,
-    required this.since,
-    required this.payments,
-  });
+typedef Proposed = ({String id, bool isEarlier});
 
-  final String? vault;
-  final int since;
-  final List<_PaidTo> payments;
+bool mayStillPay(rust.ProposalInfo p) => switch (p.stage) {
+  rust.ProposalStage.cancelled ||
+  rust.ProposalStage.lost ||
+  rust.ProposalStage.expired =>
+    p.mayGoOutUntilHeight != null || p.serverDoubt != null,
+  rust.ProposalStage.open ||
+  rust.ProposalStage.waiting ||
+  rust.ProposalStage.approved ||
+  rust.ProposalStage.rejected ||
+  rust.ProposalStage.notApproved ||
+  rust.ProposalStage.stopped ||
+  rust.ProposalStage.cancelling ||
+  rust.ProposalStage.cantTellYet ||
+  rust.ProposalStage.sending ||
+  rust.ProposalStage.sent => true,
+};
 
-  bool isSameAs(List<_PaidTo> others) {
-    if (others.length != payments.length) return false;
-    final left = [...others];
-    return payments.every(left.remove);
+bool _isUnderWayOrPaid(rust.ProposalInfo p) => switch (p.stage) {
+  rust.ProposalStage.open ||
+  rust.ProposalStage.waiting ||
+  rust.ProposalStage.approved ||
+  rust.ProposalStage.cantTellYet ||
+  rust.ProposalStage.sending ||
+  rust.ProposalStage.sent => true,
+  _ => false,
+};
+
+const _twinFor = Duration(days: 3);
+
+List<PaidTo> _paidIn(rust.ProposalInfo p) => [
+  for (final to in p.payments) (to.address, to.amountZat, to.memo),
+];
+
+rust.ProposalInfo? recentTwin(
+  List<rust.ProposalInfo> proposals,
+  List<rust.PaymentInput> payments, {
+  required DateTime now,
+}) {
+  final asked = PaymentTry(
+    since: now.subtract(_twinFor).millisecondsSinceEpoch ~/ 1000,
+    payments: [for (final to in payments) (to.address, to.amountZat, to.memo)],
+  );
+  for (final p in proposals) {
+    if (_isUnderWayOrPaid(p) && _isTheOne(asked, p)) return p;
   }
+  return null;
 }
+
+bool _isTheOne(PaymentTry started, rust.ProposalInfo p) =>
+    p.isMine &&
+    p.createdAt.toInt() >= started.since &&
+    started.pays(_paidIn(p));
 
 class ProposalsNotifier extends Notifier<ProposalsState> {
   bool _refreshing = false;
@@ -457,77 +497,96 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     );
   }
 
-  _Attempt? _unsure;
-  Object? _whyUnsure;
-
-  Future<({String? id, bool isKnown})> _landed(_Attempt attempt) async {
+  Future<({String? id, bool isKnown})> _landed(
+    PaymentTry started, {
+    required String? vaultKey,
+  }) async {
     const unknown = (id: null, isKnown: false);
     try {
       await refreshFresh().timeout(_readAgain);
     } on TimeoutException {
       return unknown;
     }
-    if (state.error != null || _vault.vaultKey != attempt.vault) return unknown;
-    for (final p in state.items) {
-      if (p.isMine &&
-          _isLive(p.stage) &&
-          p.createdAt.toInt() >= attempt.since &&
-          attempt.isSameAs([
-            for (final to in p.payments) (to.address, to.amountZat, to.memo),
-          ])) {
-        return (id: p.id, isKnown: true);
+    if (state.error != null || _vault.vaultKey != vaultKey) return unknown;
+    String? found(List<rust.ProposalInfo> log) {
+      for (final p in log) {
+        if (mayStillPay(p) && _isTheOne(started, p)) return p.id;
       }
+      return null;
     }
-    return (id: null, isKnown: true);
+
+    if (found(state.items) case final id?) return (id: id, isKnown: true);
+    final before = await _beforeMemberChanges();
+    if (before == null || _vault.vaultKey != vaultKey) return unknown;
+    return (id: found(before), isKnown: true);
+  }
+
+  Future<List<rust.ProposalInfo>?> _beforeMemberChanges() async {
+    try {
+      final sent = await rust.sentBeforeMemberChanges(
+        source: _vault.source!,
+        lightwalletdUrl: _lightwalletdUrl,
+      );
+      return [for (final past in sent.payments) past.proposal];
+    } catch (e) {
+      debugPrint('payments before a change not read: ${describeError(e)}');
+      return null;
+    }
   }
 
   static const _readAgain = Duration(seconds: 30);
 
-  static bool _isLive(rust.ProposalStage stage) => switch (stage) {
-    rust.ProposalStage.open ||
-    rust.ProposalStage.waiting ||
-    rust.ProposalStage.approved => true,
-    _ => false,
-  };
+  static Future<void> _noted(Future<void> Function() write) async {
+    try {
+      await write();
+    } catch (e) {
+      debugPrint('payment try not noted: ${describeError(e)}');
+    }
+  }
 
-  Future<String> proposePayment(
+  Future<Proposed> proposePayment(
     List<rust.PaymentInput> payments, {
     required rust.PaymentQuote quote,
   }) async {
-    final attempt = _Attempt(
-      vault: _vault.vaultKey,
+    final (vaultId, vaultKey) = (_vault.activeId!, _vault.vaultKey);
+    final asked = PaymentTry(
       since: ref.read(nowProvider)().millisecondsSinceEpoch ~/ 1000,
       payments: [
         for (final to in payments) (to.address, to.amountZat, to.memo),
       ],
     );
-    final before = _unsure;
-    final isRetry =
-        before != null &&
-        before.vault == attempt.vault &&
-        before.isSameAs(attempt.payments);
-    if (isRetry) {
-      final landed = await _landed(before);
-      if (!landed.isKnown) throw state.error ?? _whyUnsure!;
-      if (landed.id case final id?) {
-        _unsure = null;
-        return id;
+    Future<void> settle() =>
+        _noted(() => PaymentTries.settle(vaultId, asked.payments));
+    final before = await PaymentTries.unsettled(vaultId, asked.payments);
+    if (before != null) {
+      final landed = await _landed(before, vaultKey: vaultKey);
+      if (!landed.isKnown) {
+        throw state.error ?? const UserFacingError(kFirstTryUnknown);
       }
+      if (landed.id case final id?) {
+        await settle();
+        return (id: id, isEarlier: true);
+      }
+    } else {
+      await _noted(() => PaymentTries.keep(vaultId, asked));
+    }
+    if (_vault.vaultKey != vaultKey) {
+      if (before == null) await settle();
+      throw const UserFacingError(kVaultJustChanged);
     }
     try {
       final id = await _propose(payments, quote);
-      _unsure = null;
-      return id;
+      await settle();
+      return (id: id, isEarlier: false);
     } on ZafeError catch (e) {
       if (e.kind == ZafeErrorKind.quoteChanged || e.blockingPayment != null) {
+        if (before == null) await settle();
         rethrow;
       }
-      final unsure = _unsure = isRetry ? before : attempt;
-      _whyUnsure = e;
-      final landed = await _landed(unsure);
+      final landed = await _landed(before ?? asked, vaultKey: vaultKey);
       if (landed.id == null) rethrow;
-      _unsure = null;
-      return landed.id!;
+      await settle();
+      return (id: landed.id!, isEarlier: false);
     }
   }
 

@@ -18,6 +18,7 @@ import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import 'tor_provider.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/my_name.dart';
+import '../core/storage/payment_tries.dart';
 import '../core/storage/zafe_paths.dart';
 import '../core/storage/join_invite.dart';
 import '../core/storage/member_names.dart';
@@ -1451,4 +1452,5 @@ Future<void> forgetVaultPrefs(String vaultId) async {
   await prefs.remove(lastLookKey(vaultId));
   await prefs.remove(quietSilenceKey(vaultId));
   await prefs.remove(haveVaultKey(vaultId));
+  PaymentTries.forget(vaultId);
 }
