@@ -236,7 +236,7 @@ class AlertCard extends StatelessWidget {
       ),
     );
     return MustSee(
-      what: title,
+      what: (title, body),
       child: onTap == null ? card : AppTappable(onTap: onTap!, child: card),
     );
   }

@@ -183,7 +183,7 @@ class _DeskLiveChange extends ConsumerWidget {
     final input = changeInputOf(ref, change);
     return DeskNext(
       changeHeadline(input),
-      body: changeCard(input)?.title,
+      body: changeBody(input),
       icon: DeskIcons.signers,
       lifted: true,
       onTap: () => context.push('/signers/change/${change.id}'),

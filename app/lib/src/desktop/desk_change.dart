@@ -15,6 +15,7 @@ UnlockAct? _changeAct(
 UnlockAct? _approveAct(ChangeInput? input) {
   if (input == null) return null;
   final c = input.change;
+  final fewer = fewerNeeded(c);
   return UnlockAct(
     title: 'Approve this change of signers',
     amount: _amountOf(c.movingZat),
@@ -25,7 +26,7 @@ UnlockAct? _approveAct(ChangeInput? input) {
         ('Gets stuck', zecText(c.stuckAtOldZat)),
     ],
     line:
-        '${handover(input, isAsked: true)} ${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
+        '${fewer == null ? '' : '$fewer. '}${handover(input, isAsked: true)} ${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
   );
 }
 
@@ -171,6 +172,15 @@ extension _DeskChange on _ChangeScreenState {
                 style: DesktopType.lede.copyWith(color: d.inkSecondary),
               ),
               SizedBox(height: gap),
+              if (_fewer(c, buttons) case final fewer?) ...[
+                DeskNext(
+                  fewer,
+                  icon: DeskIcons.warn,
+                  tone: DeskTone.warn,
+                  lifted: true,
+                ),
+                SizedBox(height: gap),
+              ],
               if (buttons.any(_approves)) const DeskTrustStrips(lifted: true),
               if (changeOpen(c))
                 ReadingLine(offersServer: buttons.any(_approves)),
