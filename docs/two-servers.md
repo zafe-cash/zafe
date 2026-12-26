@@ -18,6 +18,10 @@ gets its fixes from `old-vaults`. Nobody is updated from one to the other.
 machine, with a last backup in `/var/backups/zafe-relay/testnet`. The volume stays. A deploy of the old
 testnet starts it again, so step 4 needs another way to give Caddy its networks. The old mainnet keeps running.
 
+**Done on 2026-12-27:** step 1 (`server.zafe.cash`), 5, 6 and 7, except the push service account
+(`BONSAI_FCM_SERVICE_ACCOUNT_JSON`), the create token and the mainnet Litestream bucket. The branch for step 2
+is ready locally. Steps 3 and 4 are open, and nothing of the new server runs yet.
+
 ## Before anything
 
 1. **Owner: pick the name.** It is the one line in `infra/relay/bonsai/name.txt`; testnet gets

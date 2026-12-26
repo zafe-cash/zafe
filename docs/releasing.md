@@ -26,7 +26,7 @@ re-signed by Play, so Play can't update a sideloaded install (uninstall first).
 
 ## Only the owner can do
 
-Nothing below exists yet. In this order:
+Done on 2026-12-27: steps 1 to 4, except `PLAY_SERVICE_ACCOUNT_JSON`. The rest is open. In this order:
 
 1. **Key.** Make a new upload key, and keep it and its password in a password manager:
    `keytool -genkeypair -v -keystore zafe2-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`.
