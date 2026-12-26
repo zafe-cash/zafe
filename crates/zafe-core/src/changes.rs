@@ -36,7 +36,7 @@ use crate::{
     },
     pq::PqPublic,
     reading::{OwnKey, Reading},
-    relay_client::RelayClient,
+    relay_client::{RelayClient, RelayClientError},
     sas, state_dir,
     vault::{
         formed_message, log_key_hash, move_record, next_label, ChangeSigned, ChangeTerms, Joiner,
@@ -540,7 +540,7 @@ impl Facts {
             .or_else(|| history.spent_elsewhere(&live.id, &live.coins))
         {
             Some(at) => !self.is_deep(at),
-            None => is_wanted && self.is_possible(live) && live.can_be_mined(self.known_to()),
+            None => is_wanted && self.still_counts(payment) && live.can_be_mined(self.known_to()),
         }
     }
 
@@ -551,10 +551,9 @@ impl Facts {
             .into_iter()
             .filter(|coin| !self.is_deep(coin.height))
             .filter(|coin| {
-                history
-                    .movements
-                    .iter()
-                    .any(|movement| movement.id.as_ref() == &coin.id.txid && movement.spent > 0)
+                history.movements.iter().any(|movement| {
+                    movement.id.as_ref() == &coin.id.txid && !movement.spends.is_empty()
+                })
             })
             .map(|coin| Blocker {
                 kind: BlockerKind::Payment,
@@ -1164,6 +1163,35 @@ impl<S: ChainServer> Desk<'_, S> {
         Ok(())
     }
 
+    async fn open_the_room(&self, room: &Room) -> Result<(), PayError> {
+        let relay = self.creating_relay();
+        let open = || relay.create_mailbox(self.me, room.label, &room.join_token, ROOM_PLACES);
+        let opened = match open().await {
+            Err(RelayClientError::StorageFull { detail })
+                if detail == zafe_proto::relay::TOO_MANY_VAULTS =>
+            {
+                self.close_the_rooms_of_changes_that_are_over().await?;
+                open().await
+            }
+            opened => opened,
+        };
+        Ok(opened.map_err(NodeError::from)?)
+    }
+
+    async fn close_the_rooms_of_changes_that_are_over(&self) -> Result<(), PayError> {
+        let mine = |change: &&LoggedChange| change.author == self.my_pk() && change.taken_back;
+        for change in self.state.changes.iter().filter(mine) {
+            let is_over = self.change_status(change) == ChangeStatus::TakenBack;
+            if let (Some(room), true) = (&change.terms.room, is_over) {
+                self.relay_of(change)?
+                    .cancel_setup(self.me, room.label)
+                    .await
+                    .map_err(NodeError::from)?;
+            }
+        }
+        Ok(())
+    }
+
     async fn keep_the_room(&self, id: &[u8; 32]) -> Result<(), PayError> {
         let change = self.found(id)?;
         let Some(room) = &change.terms.room else {
@@ -1316,10 +1344,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 };
                 rng.fill_bytes(&mut room.label);
                 rng.fill_bytes(&mut room.join_token);
-                self.creating_relay()
-                    .create_mailbox(self.me, room.label, &room.join_token, ROOM_PLACES)
-                    .await
-                    .map_err(NodeError::from)?;
+                self.open_the_room(&room).await?;
                 Some(room)
             }
         };
@@ -2190,10 +2215,9 @@ impl Reading {
             .iter()
             .filter(|(owner, _)| *owner == self.facts.current)
             .any(|(_, coin)| {
-                let came_from_us = history
-                    .movements
-                    .iter()
-                    .any(|movement| movement.id.as_ref() == &coin.id.txid && movement.spent > 0);
+                let came_from_us = history.movements.iter().any(|movement| {
+                    movement.id.as_ref() == &coin.id.txid && !movement.spends.is_empty()
+                });
                 came_from_us || self.facts.is_deep(coin.height)
             })
     }

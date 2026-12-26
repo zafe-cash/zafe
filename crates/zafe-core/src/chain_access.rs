@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs,
     future::Future,
     path::{Path, PathBuf},
@@ -8,7 +8,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use zafe_bonsai::{
     chain::{Chain, Line, Tip, Unread, PACE_BLOCKS, TIP_LEAD_BLOCKS},
-    history::{add_up, Entry, History, HistoryError, Mined},
+    history::{add_up, read_entries, Entry, History, HistoryError, KnownCoins, Mined},
     spending::KnownTo,
     vault::Vault,
     TxId,
@@ -24,6 +24,7 @@ use crate::{
     state_dir,
 };
 
+const MOST_ASKED_AGAIN: usize = 20;
 const REREAD_BLOCKS: u32 = 100;
 const TIMES_PER_READ: usize = 40;
 const WHOLE_READ_SECS: u64 = 24 * 3600;
@@ -692,38 +693,33 @@ impl Scope<'_> {
     async fn read_range<S: ChainServer>(
         &self,
         server: &mut S,
-        from: u32,
-        to: u32,
+        (from, to): (u32, u32),
+        known: &mut KnownCoins,
     ) -> Result<(Vec<Entry>, usize), ChainError> {
         let mut seen = HashSet::new();
-        let mut entries = Vec::new();
+        let mut found = Vec::new();
         let mut size = 0usize;
         for address in self.addresses {
             for (height, bytes) in server.transactions(address, from, to).await? {
-                let found = u32::try_from(height)
+                let height = u32::try_from(height)
                     .ok()
                     .filter(|height| (from..=to).contains(height))
                     .ok_or(ChainError::WrongHeight { height, from, to })?;
                 size = size.saturating_add(bytes.len());
-                let mined = Mined {
-                    height: found,
-                    bytes,
-                };
-                let entry = Entry::read(self.vaults, &mined);
-                if seen.insert((found, mined.bytes)) {
-                    entries.push(entry);
+                if seen.insert((height, bytes.clone())) {
+                    found.push(Mined { height, bytes });
                 }
             }
         }
-        Ok((entries, size))
+        Ok((read_entries(self.vaults, known, &found), size))
     }
 
     async fn read_blocks<S: ChainServer>(
         &self,
         server: &mut S,
         (from, to): (u32, u32),
-        span: u32,
-        most_bytes: usize,
+        (span, most_bytes): (u32, usize),
+        mut known: KnownCoins,
     ) -> Part {
         let mut part = Part {
             entries: Vec::new(),
@@ -736,7 +732,7 @@ impl Scope<'_> {
         while part.next <= to && part.size < most_bytes {
             let end = part.next.saturating_add(part.span - 1).min(to);
             let blocks = end - part.next + 1;
-            match self.read_range(server, part.next, end).await {
+            match self.read_range(server, (part.next, end), &mut known).await {
                 Ok((found, bytes)) => {
                     part.entries.extend(found);
                     part.size = part.size.saturating_add(bytes);
@@ -766,6 +762,30 @@ impl Scope<'_> {
         part
     }
 
+    async fn ask_again_what_isnt_proven<S: ChainServer>(
+        &self,
+        server: &mut S,
+        entries: &mut Vec<Entry>,
+    ) -> Result<(), ChainError> {
+        let unproven = add_up(entries)?.unproven;
+        let heights: BTreeSet<u32> = unproven.iter().map(|one| one.height).collect();
+        for height in heights.into_iter().take(MOST_ASKED_AGAIN) {
+            let others = entries.iter().filter(|entry| entry.height() != height);
+            let mut known = KnownCoins::of(others);
+            match self.read_range(server, (height, height), &mut known).await {
+                Ok((found, _)) => {
+                    entries.retain(|entry| entry.height() != height);
+                    entries.extend(found);
+                }
+                Err(error) => {
+                    tracing::warn!("asking again about block {height}: {error}");
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
     async fn follow<S: ChainServer>(
         &self,
         server: &mut S,
@@ -776,12 +796,19 @@ impl Scope<'_> {
             .height
             .saturating_sub(REREAD_BLOCKS)
             .clamp(self.first, to);
+        let mut next = copy.clone();
+        next.entries.retain(|entry| entry.height() < from);
+        self.ask_again_what_isnt_proven(server, &mut next.entries)
+            .await?;
+        let whole = (to - from + 1, usize::MAX);
         let mut part = self
-            .read_blocks(server, (from, to), to - from + 1, usize::MAX)
+            .read_blocks(server, (from, to), whole, KnownCoins::of(&next.entries))
             .await;
         if part.stopped_by.as_ref().is_some_and(is_worth_a_retry) {
             let rest = (part.next, to);
-            let again = self.read_blocks(server, rest, part.span, usize::MAX).await;
+            let known = KnownCoins::of(next.entries.iter().chain(&part.entries));
+            let whole = (part.span, usize::MAX);
+            let again = self.read_blocks(server, rest, whole, known).await;
             part.entries.extend(again.entries);
             (part.next, part.stopped_by) = (again.next, again.stopped_by);
         }
@@ -791,8 +818,6 @@ impl Scope<'_> {
                 .stopped_by
                 .unwrap_or_else(|| files("the new blocks weren't read")));
         }
-        let mut next = copy.clone();
-        next.entries.retain(|entry| entry.height() < from);
         next.entries.extend(part.entries);
         next.times.retain(|height, _| *height < from);
         next.height = height;
@@ -836,7 +861,12 @@ impl Scope<'_> {
         while check.next <= settled {
             let most = most_bytes.unwrap_or(SAVE_BYTES);
             let part = self
-                .read_blocks(server, (check.next, settled), check.span, most)
+                .read_blocks(
+                    server,
+                    (check.next, settled),
+                    (check.span, most),
+                    KnownCoins::of(&check.entries),
+                )
                 .await;
             let is_further = part.next > check.next;
             check.entries.extend(part.entries);
@@ -866,7 +896,12 @@ impl Scope<'_> {
             ),
             None => {
                 let part = self
-                    .read_blocks(server, (next, to), to - next + 1, usize::MAX)
+                    .read_blocks(
+                        server,
+                        (next, to),
+                        (to - next + 1, usize::MAX),
+                        KnownCoins::of(&entries),
+                    )
                     .await;
                 if let Some(error) = part.stopped_by {
                     return Err(error);

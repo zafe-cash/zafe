@@ -12,17 +12,8 @@ use pczt::{
     Pczt,
 };
 use rand_core::CryptoRng;
-use transparent::{
-    bundle::{
-        pq::{self, bonsai::Signature, verification::BonsaiSignatureChecker},
-        OutPoint,
-    },
-    sighash::TransparentSigningContext,
-};
-use zcash_primitives::transaction::{
-    sighash::{V7SighashData, V7SignatureContext},
-    Transaction,
-};
+use transparent::bundle::{pq::bonsai::Signature, OutPoint};
+use zcash_primitives::transaction::{sighash::V7SignatureContext, Transaction};
 use zcash_protocol::{consensus::Parameters, TxId};
 
 use crate::{
@@ -31,7 +22,8 @@ use crate::{
     },
     keys::{self, MemberId, MemberSeed, PUBLIC_KEY_BYTES, SIGNATURE_BYTES},
     members::NextSet,
-    payment::{zatoshis, FINAL_SEQUENCE, MAX_PAYMENT_BYTES, WAITING_SEQUENCE},
+    payment::{FINAL_SEQUENCE, MAX_PAYMENT_BYTES, WAITING_SEQUENCE},
+    signed::{check_every_input, digest_of, output_of, InputError},
     spending::{is_waiting, outflow, CoinId, Live},
     vault::Vault,
 };
@@ -352,6 +344,7 @@ pub fn read_live(
             .map(|approval| approval.member)
             .collect(),
         stays_out_of_moves: false,
+        stands: false,
     })
 }
 
@@ -483,35 +476,12 @@ pub fn check_finished(
             let value = values
                 .get(&(*prevout.hash(), prevout.n()))
                 .ok_or(ApprovalError::AnotherPayment)?;
-            let coin = pq::Output::new(
-                zatoshis(*value).map_err(finishing)?,
-                pq::Scheme::BONSAI,
-                vault.commitment(),
-            );
+            let coin = output_of(vault, *value).ok_or(ApprovalError::AnotherPayment)?;
             Ok((OutPoint::new(*prevout.hash(), prevout.n()), coin))
         })
         .collect::<Result<Vec<_>, ApprovalError>>()?;
-    let digests = V7SighashData::from_transaction(
-        &transaction,
-        &(),
-        &TransparentSigningContext::new(Vec::new(), coins.clone()),
-    )
-    .map_err(finishing)?;
-    let digest = |context: V7SignatureContext| {
-        digests
-            .signature_hash(&context)
-            .map(|digest| *digest.as_ref())
-            .map_err(finishing)
-    };
-    for (index, (input, (_, coin))) in bundle.pq_inputs().iter().zip(&coins).enumerate() {
-        let checker = BonsaiSignatureChecker::new(
-            digest(V7SignatureContext::Pq { index })?,
-            transaction.lock_time(),
-            input.sequence(),
-        );
-        coin.verify_spend(input.script_sig(), &checker)
-            .map_err(|_| ApprovalError::InputNotAuthorized(index))?;
-    }
+    let digests = check_every_input(&transaction, coins).map_err(input_refused)?;
+    let digest = |context| digest_of(&digests, context).map_err(input_refused);
     if let Some(shielded) = transaction.ironwood_bundle() {
         let keys = proof_keys.ok_or(ApprovalError::ProofKeysNeeded)?;
         let actions = (0..shielded.actions().len())
@@ -530,6 +500,13 @@ pub fn check_finished(
         }
     }
     Ok(())
+}
+
+fn input_refused(error: InputError) -> ApprovalError {
+    match error {
+        InputError::Digest(why) => ApprovalError::Finishing(why),
+        InputError::NotAuthorized(index) => ApprovalError::InputNotAuthorized(index),
+    }
 }
 
 fn keeps_its_wait(transaction: &Transaction, pczt: &Pczt) -> Result<(), ApprovalError> {

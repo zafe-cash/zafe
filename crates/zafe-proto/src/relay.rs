@@ -207,6 +207,8 @@ pub const RECIPIENT_FULL: &str = "this member's inbox is full for this sender";
 
 pub const LOG_FULL: &str = "this vault's history is full on this relay";
 
+pub const TOO_MANY_VAULTS: &str = "this key has created too many vaults on this relay";
+
 pub const RELAY_FULL: &str = "this relay is full";
 
 pub const READ_BUDGET_BYTES: usize = 16 * 1024 * 1024;

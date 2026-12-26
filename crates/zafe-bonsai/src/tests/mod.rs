@@ -8,5 +8,6 @@ mod refusals;
 mod review;
 mod rules;
 mod shielded;
+mod signed;
 mod spending;
 mod support;

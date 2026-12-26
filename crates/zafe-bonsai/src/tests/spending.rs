@@ -53,6 +53,7 @@ fn a_different_approver_for_each_payment_does_not_stretch_the_limit() {
                     proposer: person(1),
                     approvers: vec![person(approver)],
                     stays_out_of_moves: false,
+                    stands: false,
                 });
             }
             Err(refusals) => assert_eq!(refusals, [Refusal::MustWait]),

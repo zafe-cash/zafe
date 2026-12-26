@@ -167,6 +167,12 @@ fn down() -> ServerError {
 fn payment_from_outside(payees: &[(&str, u64)]) -> Vec<u8> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
+    let mut txid = [0; 32];
+    txid[..8].copy_from_slice(&NEXT.fetch_add(1, Ordering::Relaxed).to_le_bytes());
+    spend_signed_by_strangers(CoinId { txid, index: 0 }, payees)
+}
+
+pub fn spend_signed_by_strangers(coin: CoinId, payees: &[(&str, u64)]) -> Vec<u8> {
     let seeds = [91, 92].map(|number| MemberSeed::new([number; 64]));
     let name = if payees[0].0.starts_with("turegtest") {
         "regtest"
@@ -181,10 +187,8 @@ fn payment_from_outside(payees: &[(&str, u64)]) -> Vec<u8> {
         .collect();
     let payer = Vault::new(network, 0, 2, keys).unwrap();
     let chain = Chain::new(known, None);
-    let mut txid = [0; 32];
-    txid[..8].copy_from_slice(&NEXT.fetch_add(1, Ordering::Relaxed).to_le_bytes());
     let coins = [Coin {
-        id: CoinId { txid, index: 0 },
+        id: coin,
         value: payees.iter().map(|(_, amount)| amount).sum::<u64>() + 10 * ZEC,
         height: 1,
     }];

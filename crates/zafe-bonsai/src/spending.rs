@@ -52,6 +52,7 @@ pub struct Live {
     pub proposer: MemberId,
     pub approvers: Vec<MemberId>,
     pub stays_out_of_moves: bool,
+    pub stands: bool,
 }
 
 impl Live {
@@ -63,6 +64,10 @@ impl Live {
 
     pub fn can_be_mined(&self, known_to: KnownTo) -> bool {
         u64::from(known_to.0) <= u64::from(self.expiry) + u64::from(REORG_MARGIN_BLOCKS)
+    }
+
+    pub fn still_counts(&self, received: &[Coin], height: u32, window: u32) -> bool {
+        self.stands || self.is_possible(received, height, window)
     }
 
     pub fn is_possible(&self, received: &[Coin], height: u32, window: u32) -> bool {
@@ -105,9 +110,9 @@ impl Live {
     }
 }
 
-pub fn possible(live: &[Live], received: &[Coin], height: u32, window: u32) -> Vec<Live> {
+pub fn that_count(live: &[Live], received: &[Coin], height: u32, window: u32) -> Vec<Live> {
     live.iter()
-        .filter(|payment| payment.is_possible(received, height, window))
+        .filter(|payment| payment.still_counts(received, height, window))
         .cloned()
         .collect()
 }

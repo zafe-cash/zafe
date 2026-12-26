@@ -240,10 +240,14 @@ pub async fn run(
                 } else {
                     format!(
                         "in {}",
-                        zec(movement.received.saturating_sub(movement.spent))
+                        zec(movement.received.saturating_sub(movement.spends.total()))
                     )
                 };
                 println!("{} {} {amount}", movement.height, movement.id);
+            }
+            for spend in &desk.chain().history.unproven {
+                let claims = zec(spend.claims);
+                println!("{} {} not proven {claims}", spend.height, spend.id);
             }
         }
         PayCmd::Pay {

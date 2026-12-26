@@ -165,6 +165,44 @@ by the Zcash server used that day, and one that is too late hides the first depo
 
 It costs little: servers look transactions up by address, so an empty stretch adds nothing to the answer.
 
+### What the Zcash server says, and what the app proves
+
+The app has no copy of the chain. What a server says about it falls into three groups:
+
+| The server says | What the app does |
+|---|---|
+| One of the vault's coins was spent | It checks the signatures of every input against the vaults that own the coins (`Verdict::on`, the same check as for our own finished payments). Only then is it a spend (`ProvenSpend`) |
+| A payment k signers signed is mined | It can't tell a mined one from a signed one. It shows as paid. A wrong answer delays a payment, it doesn't move money |
+| Money arrived, or nothing did | It can't check that. It never uses an invented coin in a way that costs money: the network refuses such a payment |
+
+**A spend that isn't proven** (`History.unproven`) is told to the person and does nothing else. It ends no
+payment, frees no coin, doesn't count to the limit, finishes no change of signers and what it pays the vault isn't
+money. The balance still has the coins it claims to spend. There are two kinds:
+
+- **Not signed**: a signature is missing or false. The server invented it.
+- **Can't tell**: it also spends a coin the app doesn't know, so the signed digest can't be rebuilt, or it spends
+  what another unproven transaction paid. Zafe never makes such payments. Signers who made one with other
+  software see it here on every server.
+
+The blocks of unproven spends are asked for again at each read (20 at most), so one that was a lie goes away with
+the first honest answer, also when it is older than the 100 blocks that are always read again. The proof is kept in
+the sealed copy as "these coins, with these values, of this vault", and only counts while the known coins are the
+same.
+
+A transaction that carries the vault's own script but spends a coin the server never showed is still an error
+(`HiddenCoin`): that server leaves out a deposit, so the app goes on with what it knew.
+
+**A deposit that is left out** can't take a payment out of the count. One with k approvals, or approved by this
+phone, counts to the limit and holds its coins until it is mined, its coins are proven spent, or it is over for good
+(`Facts::stands`). Payments others only proposed still need coins the app can see, or one signer could hold any
+coin with made-up ones.
+
+**An invented deposit** can't be proven false without the whole chain. What it can do: raise the balance; make a
+payment that spends it fail at the network; and show a new member's vault as in effect once it is 30 blocks deep
+(anyone could do that with a real coin). It ends or frees nothing, and it is gone with the server: the whole history is read again when
+the server changes. A deposit hidden from a phone without the earlier logs can keep it from
+telling about old coins until an honest server shows it.
+
 ### Two heights
 
 A server gives its height in one call and the vault's transactions in another, and only the second can fail.

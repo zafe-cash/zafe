@@ -48,6 +48,8 @@ use zcash_protocol::consensus::NetworkType;
 
 #[path = "log_records/false_cancel.rs"]
 mod false_cancel;
+#[path = "log_records/invented.rs"]
+mod invented;
 
 const LIMIT: u64 = 10 * ZEC;
 

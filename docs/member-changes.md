@@ -197,7 +197,8 @@ they do, anything left at O's address can be moved later ("late money"). If they
 - Two sets of one change may share payments: a payment for the same coin built at the same height is the
   same transaction, and a signature given through one set counts for the other.
 - The change is **done** when a payment of a set with k approvals is mined. It is also done when every
-  coin of such a set was spent by something else, 30 blocks deep, and the set's date has passed (at once
+  coin of such a set was spent by something else, with that spend's signatures checked
+  ([a proven spend](bonsai-spec.md#what-the-zcash-server-says-and-what-the-app-proves)), 30 blocks deep, and the set's date has passed (at once
   without a policy), as long as the height fits this phone's line
   (`Clock::is_sure`; nothing mined proves the date in this case): the k members approved the change, and the coins that were taken away follow as late
   money. It is not done that way if k members called it off.

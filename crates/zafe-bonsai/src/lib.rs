@@ -6,6 +6,7 @@ pub mod keys;
 pub mod members;
 pub mod payment;
 pub mod rules;
+pub mod signed;
 pub mod spending;
 pub mod vault;
 

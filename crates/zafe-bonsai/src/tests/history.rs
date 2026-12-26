@@ -78,7 +78,7 @@ fn coins_and_payments_come_from_the_transactions() {
     assert!(fee > 0 && fee < 100_000);
     assert!(!left[0].waited);
     assert_eq!(history.movements[0].received, 90 * ZEC);
-    assert_eq!(history.movements[1].spent, 90 * ZEC);
+    assert_eq!(history.movements[1].spends.total(), 90 * ZEC);
     let coins = history.coins_of(0);
     assert_eq!(coins.len(), 4);
     let total: u64 = coins.iter().map(|coin| coin.value).sum();

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use zafe_bonsai::{
     chain::Tip,
-    history::{PaidOut, SetAside},
+    history::{PaidOut, SetAside, Unproven},
     payment::Balance,
     rules::{last_approval_height, leaves_full_delay, Rules, Starts, SEND_BLOCKS},
     TxId,
@@ -151,6 +151,7 @@ pub struct Overview {
     pub on_chain: Vec<(TxId, ChainFacts)>,
     pub rows: Vec<HistoryRow>,
     pub set_aside: Vec<SetAside>,
+    pub unproven: Vec<Unproven>,
 }
 
 pub fn stage(
@@ -414,7 +415,7 @@ impl Overview {
                 rows.push(row(Direction::Received, movement.received));
                 continue;
             }
-            let left = movement.spent.saturating_sub(movement.received);
+            let left = movement.spends.total().saturating_sub(movement.received);
             let cancelled = std::iter::once(state)
                 .chain(desk.earlier_states())
                 .find_map(|known| known.payment_cancelled_by(&movement.id));
@@ -510,6 +511,7 @@ impl Overview {
             on_chain,
             rows,
             set_aside: chain.history.set_aside.clone(),
+            unproven: chain.history.unproven.clone(),
         })
     }
 

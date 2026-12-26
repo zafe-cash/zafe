@@ -13,7 +13,7 @@ impl Quota {
             Quota::Recipient => zafe_proto::relay::RECIPIENT_FULL,
             Quota::Deliveries => "the vault's undelivered messages are over the size limit",
             Quota::Log => zafe_proto::relay::LOG_FULL,
-            Quota::Mailboxes => "this key has created too many vaults on this relay",
+            Quota::Mailboxes => zafe_proto::relay::TOO_MANY_VAULTS,
             Quota::Relay => zafe_proto::relay::RELAY_FULL,
         }
     }

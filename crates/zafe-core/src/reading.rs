@@ -116,6 +116,7 @@ impl Reading {
             true => facts_to_cancel(server, keys, next, files, now_secs).await?,
             false => read_facts(server, keys, next, files, now_secs).await?,
         };
+        facts = facts.seen_by(viewer);
         let done: Vec<[u8; 32]> = state
             .changes
             .iter()
@@ -134,6 +135,7 @@ impl Reading {
                 true => facts_to_cancel(server, keys, next, files, now_secs).await?,
                 false => read_facts(server, keys, next, files, now_secs).await?,
             };
+            facts = facts.seen_by(viewer);
         }
         note_changes(&mut facts, &state, files)?;
         facts.count_what_was_approved_before(&past.states);
@@ -160,7 +162,7 @@ impl Reading {
             viewer,
             files: files.clone(),
             state,
-            facts,
+            facts: facts.seen_by(viewer),
             earlier: past.states,
             before: past.before,
         }))

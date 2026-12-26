@@ -37,7 +37,7 @@ use crate::{
         MAX_CHANGE_COINS, MAX_PAYMENT_BYTES, WAITING_SEQUENCE,
     },
     rules::{is_not_too_far, leaves_full_delay, RuleBook, Rules, SEND_BLOCKS},
-    spending::{period_total, possible, CoinId, KnownTo, Left, Live, ThisPayment},
+    spending::{period_total, that_count, CoinId, KnownTo, Left, Live, ThisPayment},
     vault::{cosigner_id, Vault},
 };
 
@@ -272,12 +272,12 @@ impl<P> View<'_, P> {
             .map_or(u64::MAX, |payment| payment.order)
     }
 
-    fn possible(&self) -> Vec<Live> {
-        possible(self.live, self.received, self.wait_from, self.window)
+    fn that_count(&self) -> Vec<Live> {
+        that_count(self.live, self.received, self.wait_from, self.window)
     }
 
     fn holding(&self) -> Vec<Live> {
-        self.possible()
+        self.that_count()
             .into_iter()
             .filter(|payment| payment.holds_for(&self.me.public_key, self.known_to))
             .collect()
@@ -534,7 +534,7 @@ pub fn check_move_on<P: Parameters + Clone>(
     }
     let ids: Vec<TxId> = payments.iter().map(Checked::id).collect();
     held_coins(view, &ids, &moved, replaces, &mut refusals);
-    for payment in view.possible() {
+    for payment in view.that_count() {
         let wins_anyway =
             payment.can_be_mined(view.known_to) && payment.outruns_a_move(view.vault.required());
         let held = Refusal::CoinHeld(payment.id);
@@ -612,7 +612,7 @@ pub fn check_move_on<P: Parameters + Clone>(
 }
 
 pub fn kept_from_a_move<P>(view: &View<'_, P>, these: &[TxId], replaces: &[TxId]) -> Vec<CoinId> {
-    view.possible()
+    view.that_count()
         .into_iter()
         .filter(|payment| payment.can_be_mined(view.known_to))
         .filter(|payment| !these.contains(&payment.id) && !replaces.contains(&payment.id))
@@ -624,7 +624,7 @@ pub fn kept_from_a_move<P>(view: &View<'_, P>, these: &[TxId], replaces: &[TxId]
 pub fn plan_move<P>(view: &View<'_, P>) -> (Vec<Coin>, Vec<Live>) {
     let required = view.vault.required();
     let kept: Vec<Live> = view
-        .possible()
+        .that_count()
         .into_iter()
         .filter(|payment| payment.can_be_mined(view.known_to))
         .filter(|payment| payment.outruns_a_move(required))
@@ -818,7 +818,7 @@ fn check_goal<P: Parameters + Clone>(
     };
     let counted = period_total(
         view.left,
-        &view.possible(),
+        &view.that_count(),
         &ThisPayment {
             id,
             order: view.order_of(&id),

@@ -12,7 +12,7 @@ use zafe_bonsai::{
     },
     chain::{Tip, BLOCKS_PER_DAY, BLOCKS_PER_HOUR},
     check::{check, check_cancel, Cancels, Checked, Intent, Refusal, View},
-    keys::{KeyError, MemberSeed},
+    keys::{KeyError, MemberKey, MemberSeed},
     payment::{self, paid_as, Balance, Coin, PaidAs, Payee, PaymentError, Proposal, Timing},
     rules::{Delay, PolicyChange, PolicyRefusal, RuleBook, Rules, TimeError, SEND_BLOCKS},
     spending::{
@@ -262,6 +262,7 @@ pub(crate) struct Facts {
     pub(crate) seen_at: BTreeMap<[u8; 32], u32>,
     pub(crate) moves_seen: BTreeMap<[u8; 32], u32>,
     pub(crate) approved_before: Vec<Left>,
+    viewer: Option<Viewer>,
     judged: Judged,
 }
 
@@ -326,6 +327,25 @@ impl Facts {
         live.is_possible(&self.view.history.received, self.wait_from(), self.window)
     }
 
+    pub(crate) fn seen_by(self, viewer: Viewer) -> Self {
+        Self {
+            viewer: Some(viewer),
+            ..self
+        }
+    }
+
+    pub(crate) fn stands(&self, payment: &LoggedPayment) -> bool {
+        let is_mine = |me: MemberKey| payment.live.approvers.contains(&me.public_key);
+        payment.is_fully_approved()
+            || self
+                .viewer
+                .is_some_and(|viewer| viewer.key_in(&payment.vault).is_ok_and(is_mine))
+    }
+
+    pub(crate) fn still_counts(&self, payment: &LoggedPayment) -> bool {
+        self.stands(payment) || self.is_possible(&payment.live)
+    }
+
     pub(crate) fn may_have_run_out(&self, payment: &LoggedPayment) -> bool {
         let live = &payment.live;
         let history = &self.view.history;
@@ -348,7 +368,7 @@ impl Facts {
             .iter()
             .flat_map(|state| self.known_payments(state))
             .filter(|payment| payment.is_fully_approved() && !payment.live.waits)
-            .filter(|payment| self.is_live(&payment.live) && self.is_possible(&payment.live))
+            .filter(|payment| self.is_live(&payment.live))
             .map(|payment| Left {
                 height: self.height(),
                 amount: payment.live.outflow,
@@ -371,9 +391,10 @@ impl Facts {
             let may_have_run_out = self.may_have_run_out(payment);
             let is_in_play = counts(payment)
                 && (self.is_live(&payment.live) || may_have_run_out)
-                && self.is_possible(&payment.live);
+                && self.still_counts(payment);
             is_in_play.then(|| {
                 let mut live = payment.live.clone();
+                live.stands = self.stands(payment);
                 if may_have_run_out {
                     live.expiry = live.expiry.max(self.height());
                 }
@@ -804,6 +825,7 @@ fn as_one(records: Vec<Live>) -> Option<Live> {
         one.outflow = one.outflow.max(live.outflow);
         one.expiry = one.expiry.max(live.expiry);
         one.stays_out_of_moves |= live.stays_out_of_moves;
+        one.stands |= live.stands;
         for approver in live.approvers {
             if !one.approvers.contains(&approver) {
                 one.approvers.push(approver);
@@ -828,10 +850,7 @@ pub(crate) fn refused(error: ApprovalError) -> PayError {
     }
 }
 
-pub(crate) fn own_key(
-    vault: &Vault,
-    seed: &MemberSeed,
-) -> Result<zafe_bonsai::keys::MemberKey, PayError> {
+pub(crate) fn own_key(vault: &Vault, seed: &MemberSeed) -> Result<MemberKey, PayError> {
     vault
         .own_key(seed)
         .map_err(|error| PayError::BadVault(error.to_string()))
@@ -979,6 +998,7 @@ pub(crate) async fn read_facts<S: ChainServer>(
         seen_at: files.changes_seen()?,
         moves_seen: files.moves_seen()?,
         approved_before: Vec::new(),
+        viewer: None,
         judged: Judged::default(),
     })
 }
@@ -1021,6 +1041,7 @@ pub(crate) fn facts_from_the_log_alone(
         seen_at: BTreeMap::new(),
         moves_seen: BTreeMap::new(),
         approved_before: Vec::new(),
+        viewer: None,
         judged: Judged::default(),
     })
 }
@@ -1045,6 +1066,7 @@ pub(crate) fn facts_from_copy(
         seen_at: files.changes_seen()?,
         moves_seen: files.moves_seen()?,
         approved_before: Vec::new(),
+        viewer: None,
         judged: Judged::default(),
     }))
 }
@@ -1661,7 +1683,7 @@ impl Reading {
         self.earlier.iter().flat_map(|state| {
             let is_running = |payment: &&LoggedPayment| {
                 self.facts.status(state, payment) == PaymentStatus::Cancelled
-                    && self.facts.is_possible(&payment.live)
+                    && self.facts.still_counts(payment)
                     && self.facts.can_be_cancelled(payment)
             };
             let is_signed = |payment: &&LoggedPayment| {
@@ -1681,7 +1703,7 @@ impl Reading {
 
     fn is_worth_waiting_for(&self, payment: &LoggedPayment) -> bool {
         let is_being_cancelled = self.status(payment) == PaymentStatus::Cancelled
-            && self.facts.is_possible(&payment.live)
+            && self.facts.still_counts(payment)
             && self.facts.can_be_cancelled(payment);
         let is_signed = payment.is_fully_approved()
             || self

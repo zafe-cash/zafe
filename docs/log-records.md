@@ -127,6 +127,9 @@ it so that size only takes time:
 - **What is kept is small.** Each transaction is read when it arrives and only what the vault needs of it
   is kept: its coins, amounts and heights. Memory grows with the number of transactions, not with
   their bytes.
+- **A spend needs its signatures.** They are checked when the transaction arrives, and the verdict is kept with it
+  in the sealed copy ([what the app proves](bonsai-spec.md#what-the-zcash-server-says-and-what-the-app-proves)).
+  Blocks with a spend that isn't proven are read again at each visit.
 - **Progress is saved.** The next visit goes on where the last one stopped.
 - **The old copy stays.** When new blocks can't be read, or don't add up, the phone uses its copy and the
   server's height. It then knows the history only up to `read_to`: a payment whose expiry is later than

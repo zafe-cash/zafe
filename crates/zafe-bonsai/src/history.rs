@@ -14,6 +14,7 @@ use zcash_script::pq::SpendingInput;
 use crate::{
     chain::TIP_LEAD_BLOCKS,
     payment::Coin,
+    signed::{NotProven, ProvenSpend, Verdict},
     spending::{is_waiting, outflow, CoinId, Left},
     vault::Vault,
 };
@@ -43,13 +44,20 @@ pub struct Movement {
     pub expiry: u32,
     pub youngest_coin: u32,
     pub received: u64,
-    pub spent: u64,
     pub outflow: u64,
     pub paid_out: PaidOut,
     pub moved_out: Option<MovedOut>,
     pub waited: bool,
-    pub spends: Vec<CoinId>,
+    pub spends: ProvenSpend,
     pub nullifiers: Vec<[u8; 32]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unproven {
+    pub id: TxId,
+    pub height: u32,
+    pub why: NotProven,
+    pub claims: u64,
 }
 
 impl Movement {
@@ -86,6 +94,7 @@ pub struct History {
     pub received: Vec<Coin>,
     pub first_received: Vec<(usize, u32)>,
     pub set_aside: Vec<SetAside>,
+    pub unproven: Vec<Unproven>,
     mined: BTreeMap<[u8; 32], u32>,
     spenders: BTreeMap<CoinId, ([u8; 32], u32)>,
 }
@@ -128,114 +137,208 @@ struct Read {
     waited: bool,
     is_mining_reward: bool,
     nullifiers: Vec<[u8; 32]>,
+    verdict: Verdict,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry(Result<Read, SetAside>);
 
 impl Entry {
-    pub fn read(vaults: &[&Vault], mined: &Mined) -> Self {
-        Self(read_transaction(vaults, mined).map_err(|why| SetAside {
-            height: mined.height,
-            why,
-        }))
-    }
-
     pub fn height(&self) -> u32 {
         match &self.0 {
             Ok(read) => read.height,
             Err(set_aside) => set_aside.height,
         }
     }
+
+    fn outputs(&self) -> impl Iterator<Item = (usize, Coin)> + '_ {
+        self.0.iter().flat_map(|read| read.outputs.iter().copied())
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct KnownCoins(BTreeMap<CoinId, (usize, u64)>);
+
+impl KnownCoins {
+    pub fn of<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Self {
+        let mut known = Self::default();
+        known.add(entries);
+        known
+    }
+
+    pub fn add<'a>(&mut self, entries: impl IntoIterator<Item = &'a Entry>) {
+        let coins = entries.into_iter().flat_map(Entry::outputs);
+        self.0
+            .extend(coins.map(|(owner, coin)| (coin.id, (owner, coin.value))));
+    }
+}
+
+pub fn read_entries(vaults: &[&Vault], known: &mut KnownCoins, mined: &[Mined]) -> Vec<Entry> {
+    let read: Vec<(Entry, Option<Transaction>)> = mined
+        .iter()
+        .map(|mined| match read_transaction(vaults, mined) {
+            Ok((read, transaction)) => (Entry(Ok(read)), Some(transaction)),
+            Err(why) => {
+                let height = mined.height;
+                (Entry(Err(SetAside { height, why })), None)
+            }
+        })
+        .collect();
+    known.add(read.iter().map(|(entry, _)| entry));
+    read.into_iter()
+        .map(|(mut entry, transaction)| {
+            if let (Ok(read), Some(transaction)) = (&mut entry.0, transaction) {
+                read.verdict = Verdict::on(&transaction, vaults, |id| known.0.get(id).copied());
+            }
+            entry
+        })
+        .collect()
 }
 
 pub fn read_history(vaults: &[&Vault], mined: &[Mined]) -> Result<History, HistoryError> {
-    let entries: Vec<Entry> = mined
+    add_up(&read_entries(vaults, &mut KnownCoins::default(), mined))
+}
+
+struct Accepted<'a> {
+    read: &'a Read,
+    spends: ProvenSpend,
+    owners: Vec<usize>,
+}
+
+struct Sorted<'a> {
+    accepted: Vec<Accepted<'a>>,
+    unproven: Vec<Unproven>,
+}
+
+fn sort_out(mut pending: Vec<&Read>) -> Result<Sorted<'_>, HistoryError> {
+    let coins: BTreeMap<CoinId, (usize, Coin)> = pending
         .iter()
-        .map(|entry| Entry::read(vaults, entry))
+        .flat_map(|read| read.outputs.iter())
+        .map(|(owner, coin)| (coin.id, (*owner, *coin)))
         .collect();
-    add_up(&entries)
+    let mut heights: BTreeMap<[u8; 32], u32> = BTreeMap::new();
+    let mut accepted = Vec::new();
+    pending.sort_by_key(|read| read.height);
+    loop {
+        let before = pending.len();
+        let mut later = Vec::new();
+        for read in pending {
+            if read.spends_ours.iter().any(|id| !coins.contains_key(id)) {
+                return Err(HistoryError::HiddenCoin(read.id));
+            }
+            let ours: Option<Vec<(usize, Coin)>> = read
+                .spends
+                .iter()
+                .filter_map(|id| coins.get(id))
+                .map(|(owner, coin)| {
+                    let height = *heights.get(&coin.id.txid)?;
+                    Some((*owner, Coin { height, ..*coin }))
+                })
+                .collect();
+            let proven = ours.and_then(|ours| {
+                let spends = read.verdict.proves(read.id, &ours).ok()?;
+                Some((spends, ours.iter().map(|(owner, _)| *owner).collect()))
+            });
+            let Some((spends, owners)) = proven else {
+                later.push(read);
+                continue;
+            };
+            if heights.insert(*read.id.as_ref(), read.height).is_some() {
+                return Err(HistoryError::Repeated(read.id));
+            }
+            accepted.push(Accepted {
+                read,
+                spends,
+                owners,
+            });
+        }
+        pending = later;
+        if pending.len() == before || pending.is_empty() {
+            break;
+        }
+    }
+    let mut told = BTreeSet::new();
+    let unproven = pending
+        .into_iter()
+        .filter(|read| !heights.contains_key(read.id.as_ref()) && told.insert(*read.id.as_ref()))
+        .map(|read| Unproven {
+            id: read.id,
+            height: read.height,
+            why: match read.verdict {
+                Verdict::NotProven(why) => why,
+                _ => NotProven::CantTell,
+            },
+            claims: read
+                .spends
+                .iter()
+                .filter_map(|id| coins.get(id))
+                .fold(0, |sum, (_, coin)| sum.saturating_add(coin.value)),
+        })
+        .collect();
+    Ok(Sorted { accepted, unproven })
 }
 
 pub fn add_up(entries: &[Entry]) -> Result<History, HistoryError> {
-    let mut seen = BTreeSet::new();
     let mut transactions = Vec::new();
     let mut set_aside = Vec::new();
     for entry in entries {
-        let read = match &entry.0 {
-            Ok(read) => read,
-            Err(why) => {
-                set_aside.push(why.clone());
-                continue;
-            }
-        };
-        if !seen.insert(*read.id.as_ref()) {
-            return Err(HistoryError::Repeated(read.id));
+        match &entry.0 {
+            Ok(read) => transactions.push(read),
+            Err(why) => set_aside.push(why.clone()),
         }
-        transactions.push(read);
     }
-    let received: Vec<(usize, Coin)> = transactions
+    let Sorted { accepted, unproven } = sort_out(transactions)?;
+    let received: Vec<(usize, Coin)> = accepted
         .iter()
-        .flat_map(|read| read.outputs.iter().copied())
+        .flat_map(|accepted| accepted.read.outputs.iter().copied())
         .collect();
-    let rewards: BTreeSet<[u8; 32]> = transactions
+    let rewards: BTreeSet<[u8; 32]> = accepted
         .iter()
-        .filter(|read| read.is_mining_reward)
-        .map(|read| *read.id.as_ref())
-        .collect();
-    let known: BTreeMap<CoinId, Coin> = received.iter().map(|(_, coin)| (coin.id, *coin)).collect();
-    let owners: BTreeMap<CoinId, usize> = received
-        .iter()
-        .map(|(owner, coin)| (coin.id, *owner))
+        .filter(|accepted| accepted.read.is_mining_reward)
+        .map(|accepted| *accepted.read.id.as_ref())
         .collect();
     let mut spenders = BTreeMap::new();
     let mut movements = Vec::new();
-    for read in transactions {
-        let ours: Vec<Coin> = read
-            .spends
-            .iter()
-            .filter_map(|id| known.get(id).copied())
-            .collect();
-        if read.spends_ours.iter().any(|id| !known.contains_key(id)) {
-            return Err(HistoryError::HiddenCoin(read.id));
-        }
-        if ours.is_empty() && read.outputs.is_empty() {
+    for Accepted {
+        read,
+        spends,
+        owners: mut from,
+    } in accepted
+    {
+        if spends.is_empty() && read.outputs.is_empty() {
             set_aside.push(SetAside {
                 height: read.height,
                 why: NotOurs::Unrelated(read.id),
             });
             continue;
         }
-        for coin in &ours {
-            let spender = (*read.id.as_ref(), read.height);
+        for coin in spends.coins() {
+            let spender = (*spends.by().as_ref(), read.height);
             if spenders.insert(coin.id, spender).is_some() {
                 return Err(HistoryError::SpentTwice);
             }
         }
-        let total = |values: &mut dyn Iterator<Item = u64>| values.fold(0u64, u64::saturating_add);
-        let spends = total(&mut ours.iter().map(|coin| coin.value));
-        let returned = total(&mut read.outputs.iter().map(|(_, coin)| coin.value));
-        let mut from: Vec<usize> = ours
+        let returned = read
+            .outputs
             .iter()
-            .filter_map(|coin| owners.get(&coin.id).copied())
-            .collect();
+            .fold(0u64, |sum, (_, coin)| sum.saturating_add(coin.value));
         from.dedup();
         let moved_out = match (&from[..], read.only_vault_paid.clone()) {
             ([from], Some(to)) if read.outputs.is_empty() => Some(MovedOut { from: *from, to }),
             _ => None,
         };
+        let coins = spends.coins().iter();
         movements.push(Movement {
             id: read.id,
             height: read.height,
             expiry: read.expiry,
-            youngest_coin: ours.iter().map(|coin| coin.height).max().unwrap_or(0),
+            youngest_coin: coins.map(|coin| coin.height).max().unwrap_or(0),
             received: returned,
-            spent: spends,
-            outflow: outflow(spends, returned, read.pays_others),
+            outflow: outflow(spends.total(), returned, read.pays_others),
             paid_out: read.paid_out.clone(),
             moved_out,
             waited: read.waited,
-            spends: ours.iter().map(|coin| coin.id).collect(),
+            spends,
             nullifiers: read.nullifiers.clone(),
         });
     }
@@ -258,7 +361,8 @@ pub fn add_up(entries: &[Entry]) -> Result<History, HistoryError> {
         .partition(|(_, coin)| rewards.contains(&coin.id.txid));
     let mined = movements
         .iter()
-        .map(|movement| (*movement.id.as_ref(), movement.height))
+        .filter(|movement| !movement.spends.is_empty())
+        .map(|movement| (*movement.spends.by().as_ref(), movement.height))
         .collect();
     Ok(History {
         mined,
@@ -269,6 +373,7 @@ pub fn add_up(entries: &[Entry]) -> Result<History, HistoryError> {
         received: all,
         first_received,
         set_aside,
+        unproven,
     })
 }
 
@@ -295,7 +400,7 @@ fn body_of(script: &[u8]) -> Option<Vec<u8>> {
         .map(|input| input.body().to_vec())
 }
 
-fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, NotOurs> {
+fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<(Read, Transaction), NotOurs> {
     let mut unread = &entry.bytes[..];
     let transaction = Transaction::read_and_validate_v7(&mut unread)
         .map_err(|error| NotOurs::Unreadable(format!("{error:?}")))?;
@@ -381,7 +486,7 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, NotOurs> {
     if waited && !spends_ours.is_empty() && entry.height <= transaction.lock_time() {
         return Err(NotOurs::TooEarly(id));
     }
-    Ok(Read {
+    let read = Read {
         id,
         height: entry.height,
         expiry: u32::from(transaction.expiry_height()),
@@ -406,7 +511,9 @@ fn read_transaction(vaults: &[&Vault], entry: &Mined) -> Result<Read, NotOurs> {
             })
             .unwrap_or_default(),
         waited,
-    })
+        verdict: Verdict::NotProven(NotProven::CantTell),
+    };
+    Ok((read, transaction))
 }
 
 impl History {

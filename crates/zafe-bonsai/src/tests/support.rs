@@ -354,6 +354,7 @@ pub fn live(number: u8, coins: &[u8], outflow: u64, proposer: u8, approvers: &[u
         proposer: person(proposer),
         approvers: approvers.iter().map(|number| person(*number)).collect(),
         stays_out_of_moves: false,
+        stands: false,
     }
 }
 

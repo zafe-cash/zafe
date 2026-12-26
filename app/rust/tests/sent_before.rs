@@ -54,6 +54,7 @@ fn overview(rows: Vec<HistoryRow>, unapproved: &[TxId]) -> Overview {
         .collect();
     on_chain.dedup();
     Overview {
+        unproven: Vec::new(),
         payees: Default::default(),
         address_left: None,
         tip: Tip {
