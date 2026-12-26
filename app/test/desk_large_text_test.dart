@@ -40,7 +40,7 @@ void main() {
                 child: DeskLinkView(
                   phase: phase,
                   code: 'zafe-link-v1:x',
-                  host: 'relay.zafe.cash',
+                  host: 'server.zafe.cash',
                   secondsLeft: 100,
                   words: const ['lamp', 'river', 'onion', 'quiz'],
                   onBack: () {},

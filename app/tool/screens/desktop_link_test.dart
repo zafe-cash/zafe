@@ -209,7 +209,7 @@ class _Privacy extends PrivacyModeNotifier {
 class _Endpoints extends EndpointsNotifier {
   @override
   ZafeEndpoints build() => const ZafeEndpoints(
-    relayUrl: 'https://relay.zafe.cash',
+    relayUrl: 'https://server.zafe.cash',
     lightwalletdUrl: 'https://zec.rocks:443',
   );
 }
@@ -472,7 +472,7 @@ void main() {
     }) => DeskLinkView(
       phase: phase,
       code: _code,
-      host: 'relay.zafe.cash',
+      host: 'server.zafe.cash',
       secondsLeft: 118,
       words: const ['lamp', 'river', 'onion', 'quiz'],
       note: note,

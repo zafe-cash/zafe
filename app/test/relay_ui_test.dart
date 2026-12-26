@@ -78,7 +78,7 @@ void main() {
   );
 
   test('an invite names its size and its server in rows of their own', () {
-    const name = 'Grants · 5 of 5 · relay.zafe.cash';
+    const name = 'Grants · 5 of 5 · server.zafe.cash';
     const info = InviteInfo(
       vaultId: 'v',
       name: name,

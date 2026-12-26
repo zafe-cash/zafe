@@ -18,7 +18,7 @@ const List<RelayPreset> kMainnetRelayPresets = [
 ];
 
 const List<RelayPreset> kTestnetRelayPresets = [
-  RelayPreset(operator: 'Zafe', url: 'https://testnet.relay.zafe.cash'),
+  RelayPreset(operator: 'Zafe', url: 'https://testnet.server.zafe.cash'),
 ];
 
 const List<RelayPreset> kRegtestRelayPresets = [

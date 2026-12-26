@@ -1850,7 +1850,7 @@ mod tests {
         Invite {
             vault_id: [7; 16],
             label: [8; 16],
-            relay_url: "https://testnet.relay.zafe.cash".into(),
+            relay_url: "https://testnet.server.zafe.cash".into(),
             join_token: [9; 32],
             creator: [3; 32],
             threshold: 2,

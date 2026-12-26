@@ -46,7 +46,7 @@ Future<void> _loadFonts() async {
 }
 
 const _host = 'relay.dao.org';
-const _ours = 'https://relay.zafe.cash';
+const _ours = 'https://server.zafe.cash';
 const _key1 =
     'a3f19c2d7e4b8a10c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c';
 
@@ -212,7 +212,7 @@ List<(String, Widget)> relayMoveScreens() => [
                 cornerRadius: AppRadii.large,
                 child: Column(
                   children: [
-                    DetailRow(label: 'Server', value: 'relay.zafe.cash'),
+                    DetailRow(label: 'Server', value: 'server.zafe.cash'),
                     DetailRow(label: 'Down since', value: '09:14'),
                     DetailRow(label: 'Last synced', value: 'Today 09:12'),
                   ],

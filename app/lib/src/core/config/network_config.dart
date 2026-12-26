@@ -33,7 +33,7 @@ const NetworkPreset kMainnetPreset = NetworkPreset(
   relayUrl: kMainnetRelayUrl,
   lightwalletdUrl: kMainnetLightwalletdUrl,
 );
-const String kMainnetRelayUrl = 'https://relay.zafe.cash';
+const String kMainnetRelayUrl = 'https://server.zafe.cash';
 const String kMainnetLightwalletdUrl = 'https://zec.rocks:443';
 
 const String kPlaceholderRelayUrl = 'https://relay.zafe.invalid';

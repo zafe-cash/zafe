@@ -182,7 +182,7 @@ List<(String, String?, Widget)> relayCases() => [
   ),
 ];
 
-const kMainnetRelayUrlForPreview = 'https://relay.zafe.cash';
+const kMainnetRelayUrlForPreview = 'https://server.zafe.cash';
 
 void main() {
   testWidgets('render the relay screens', (tester) async {

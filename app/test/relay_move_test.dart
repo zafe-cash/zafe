@@ -39,7 +39,7 @@ void main() {
 
   group('an outage suggests a listed server', () {
     const presets = [
-      RelayPreset(operator: 'Zafe', url: 'https://relay.zafe.cash'),
+      RelayPreset(operator: 'Zafe', url: 'https://server.zafe.cash'),
       RelayPreset(operator: 'Zafe', url: 'https://relay2.zafe.cash'),
       RelayPreset(operator: 'DAO', url: 'https://relay.dao.org'),
     ];
@@ -57,7 +57,7 @@ void main() {
     test('the first one that answers, never the one that is down', () async {
       final asked = <String>[];
       final url = await suggestedServer(
-        'https://relay.zafe.cash',
+        'https://server.zafe.cash',
         presets: presets,
         check: (u) async {
           asked.add(u);
@@ -72,7 +72,7 @@ void main() {
 
     test('none when no other listed server answers', () async {
       final url = await suggestedServer(
-        'https://relay.zafe.cash',
+        'https://server.zafe.cash',
         presets: presets,
         check: (_) async => const RelayCheckResult.failed('Couldn\'t connect.'),
       );

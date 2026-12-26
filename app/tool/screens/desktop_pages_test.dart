@@ -50,7 +50,7 @@ class _Api implements RustLibApi {
 class _Endpoints extends EndpointsNotifier {
   @override
   ZafeEndpoints build() => const ZafeEndpoints(
-    relayUrl: 'https://relay.zafe.cash',
+    relayUrl: 'https://server.zafe.cash',
     lightwalletdUrl: 'https://zec.rocks:443',
   );
 }

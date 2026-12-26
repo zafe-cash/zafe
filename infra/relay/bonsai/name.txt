@@ -1,1 +1,1 @@
-bonsai-server.invalid
+server.zafe.cash

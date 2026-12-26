@@ -95,7 +95,7 @@ Widget _settings({required String policy}) => Builder(
                       context,
                       icon: AppIcons.server,
                       label: 'Server',
-                      value: 'relay.zafe.cash',
+                      value: 'server.zafe.cash',
                       chevron: true,
                     ),
                   ],

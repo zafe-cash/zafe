@@ -386,7 +386,7 @@ class FakePrivacy extends PrivacyModeNotifier {
 class FakeEndpoints extends EndpointsNotifier {
   @override
   ZafeEndpoints build() => const ZafeEndpoints(
-    relayUrl: 'https://relay.zafe.cash',
+    relayUrl: 'https://server.zafe.cash',
     lightwalletdUrl: 'https://zec.rocks:443',
   );
 }
@@ -726,7 +726,7 @@ class FakeApi implements RustLibApi {
     threshold: 2,
     members: 3,
     proposer: maya,
-    relayUrl: 'https://relay.zafe.cash',
+    relayUrl: 'https://server.zafe.cash',
     network: 'main',
     policy: policy50,
   );
@@ -790,7 +790,7 @@ class FakeApi implements RustLibApi {
       threshold: 2,
       members: 3,
       creatorHex: maya,
-      relayUrl: 'https://relay.zafe.cash',
+      relayUrl: 'https://server.zafe.cash',
       policy: policy50,
     );
   }

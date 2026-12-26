@@ -98,7 +98,7 @@ class _Waiting extends SetupState {
     threshold: 2,
     members: 3,
     creatorHex: me,
-    relayUrl: 'https://relay.zafe.cash',
+    relayUrl: 'https://server.zafe.cash',
   );
 }
 
