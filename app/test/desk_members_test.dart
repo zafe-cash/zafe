@@ -498,6 +498,7 @@ void main() {
       path: _change,
     );
     await press(tester, 'Back up now');
+    expect(find.textContaining('can\'t show them again'), findsNothing);
     await press(tester, 'I saved them');
     await press(tester, 'Show the words again');
     expect(where(router), '/export');

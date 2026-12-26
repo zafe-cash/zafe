@@ -104,7 +104,7 @@ extension _DeskExport on _ExportScreenState {
           child: DeskHeading(
             title: 'Write these 12 words down',
             sub:
-                'Or keep them in a password manager. Zafe can\'t show them again.',
+                'Or keep them in a password manager. After this backup is made, Zafe can\'t show them.',
           ),
         ),
         const SizedBox(height: 18),
