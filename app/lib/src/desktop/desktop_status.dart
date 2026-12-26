@@ -8,6 +8,7 @@ import '../core/errors/sync_failure.dart';
 import '../core/theme/app_theme.dart';
 import '../features/home/home_model.dart' show kNoConnection;
 import '../features/home/home_screen.dart' show isOffline, offlineWords;
+import '../features/home/reading_line.dart' show kPickZcashServer;
 import '../features/home/sync_status_screen.dart' show statusWords;
 import '../features/settings/zcash_server_screen.dart' show endpointHost;
 import '../providers/endpoints_provider.dart';
@@ -52,10 +53,12 @@ class DeskStrip extends ConsumerWidget {
       final synced = ref.watch(vaultProvider.select((v) => v.syncedAt));
       final id = ref.watch(vaultProvider.select((v) => v.activeId));
       return DeskNotice(
-        title: kNoConnection,
+        title: failure.needsAnotherZcashServer ? failure.title : kNoConnection,
         body: offlineWords(ref, failure, id == null ? null : synced[id]),
         action: 'Details',
         onAction: () => context.push('/status'),
+        other: failure.needsAnotherZcashServer ? kPickZcashServer : null,
+        onOther: () => context.push('/zcash-server'),
       );
     }
     return DeskNotice(
@@ -63,6 +66,8 @@ class DeskStrip extends ConsumerWidget {
       body: failure.explanation,
       action: 'Details',
       onAction: () => context.push('/status'),
+      other: failure.needsAnotherZcashServer ? kPickZcashServer : null,
+      onOther: () => context.push('/zcash-server'),
     );
   }
 }

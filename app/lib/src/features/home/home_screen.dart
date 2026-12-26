@@ -447,10 +447,18 @@ class HomeView extends ConsumerWidget {
                           ),
                       ],
                       const SizedBox(height: AppSpacing.md),
-                      if (offline) ...[
+                      if (failure != null &&
+                          (offline || failure.needsAnotherZcashServer)) ...[
                         AlertCard(
-                          kNoConnection,
-                          body: offlineWords(ref, failure, syncedAt),
+                          failure.needsAnotherZcashServer
+                              ? failure.title
+                              : kNoConnection,
+                          body: offline
+                              ? offlineWords(ref, failure, syncedAt)
+                              : failure.explanation,
+                          below: failure.needsAnotherZcashServer
+                              ? const PickZcashServer()
+                              : null,
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
@@ -919,6 +927,7 @@ String offlineWords(WidgetRef ref, SyncFailure? failure, DateTime? syncedAt) {
   final names = ref.watch(signerNamesProvider);
   return offlineBody(
     syncedAt,
+    waitsForZcashServer: failure?.needsAnotherZcashServer ?? false,
     canCancel:
         vault.canSign && failure?.kind == SyncFailureKind.relayUnreachable,
     stillGoesOut: stillGoesOut(

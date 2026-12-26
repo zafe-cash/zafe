@@ -763,8 +763,9 @@ Learned while studying it:
   `Server`) into `WalletError::Remote { failure }` / `RelayClientError::Transport
   { failure }`; `wallet::check_server` (run by `sync_vault`) turns `GetLightdInfo` into
   `WrongNetwork` (mainnet vs not only: test networks report names inconsistently) or
-  `ServerBehind` (tip + 3 < wallet's known chain tip); `VaultWallet::create` reports a
-  birthday above the server tip + 1 as `ServerBehind`. The bridge maps them to
+  `ServerBehind` (tip + 3 < wallet's known chain tip). Creating and joining a
+  vault ask no Zcash server, so a dead one first shows on Home: `SyncFailure.needsAnotherZcashServer` names
+  it and offers another, on phone and computer (`test/zcash_server_down_test.dart`). The bridge maps them to
   `ZafeErrorKind::{Network, Tls, NetworkTimeout, ServerBehind, WrongNetwork,
   WalletDatabase}` plus `ZafeError.endpoint` (`Relay`/`Lightwalletd`/`None`). The relay
   client now has a 10 s connect / 60 s request timeout (it had none).

@@ -449,9 +449,13 @@ String backUpBody(Object? historyError) => isHistoryDamaged(historyError)
 String offlineBody(
   DateTime? syncedAt, {
   required bool canCancel,
+  bool waitsForZcashServer = false,
   String? stillGoesOut,
 }) => [
-  if (syncedAt != null) 'Shown as of ${momentOf(syncedAt)}.',
+  if (syncedAt != null)
+    'Shown as of ${momentOf(syncedAt)}.'
+  else if (waitsForZcashServer)
+    'The balance shows once it answers.',
   canCancel
       ? 'Nothing can be approved.'
       : 'Nothing can be approved or cancelled.',
