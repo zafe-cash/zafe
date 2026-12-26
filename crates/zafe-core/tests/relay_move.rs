@@ -14,7 +14,7 @@ use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     link::{computer, phone},
     log_cache::LogCache,
-    moves::{MoveLink, MoveMessage, MoveTarget},
+    moves::{MoveLink, MoveMessage, MoveTarget, MOVE_LINK_BASE},
     node::{
         self, followed_relay_in, install_log_copy, load_state, set_name, MoveStatus, NodeError,
         VaultMaterial,
@@ -180,7 +180,7 @@ async fn a_move_with_the_old_relay_alive() {
     let (new, new_hits) = serve_counting(Relay::new()).await;
     let started = w.move_to(0, &new).await.unwrap();
     assert_eq!(started.notified.len(), 2, "notices for both other members");
-    assert!(started.link.starts_with("https://zafe.cash/move#"));
+    assert!(started.link.starts_with(MOVE_LINK_BASE));
 
     w.name(2, "Carol").await.unwrap();
     let old_len = w.len(2, &w.old(2)).await;
