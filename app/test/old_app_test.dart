@@ -59,12 +59,13 @@ void main() {
     for (final text in [
       'zafe-invite-v5:00ff',
       'cash.zafe.app://invite?invite=zafe-invite-v5:00ff',
+      'https://zafe.cash/invite#zafe-invite-v5:00ff',
       'zafe-join-v2:00ff',
     ]) {
-      expect(nameInInvite(text), 'Grants', reason: text);
+      expect(nameInInvite(text, linkHost: 'zafe.cash'), 'Grants', reason: text);
     }
     for (final text in [null, '', 'https://zafe.cash/join#zafe-invite-v3:00']) {
-      expect(nameInInvite(text), isNull, reason: text);
+      expect(nameInInvite(text, linkHost: 'zafe.cash'), isNull, reason: text);
     }
   });
 
