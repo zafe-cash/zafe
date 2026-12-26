@@ -800,7 +800,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   (warning, amount, address, each payee, the whole message, stuck money) in `MustSee`; `AlertCard`,
   `PayeeChip`, `PaymentHero`, `PaymentMessage` and `RecipientsCard` already are. Something taller than
   the screen counts once every part was shown, not only its ends. Until all of it was on screen the button reads
-  **See the rest** and only scrolls (`seen_gate.dart`). `MustSee.what` carries the value: a new
+  **See the rest** and only scrolls (`seen_gate.dart`); a second way to approve (**Approve and leave
+  … behind**) stays off the bar until then (`SeenGate.allSeenIn`, `DeskOnceSeen`), and how to object is a
+  card in the page (`SayNoStrip`), never a note in the bar. `MustSee.what` carries the value: a new
   value must be seen again. Pages there build eagerly: a lazy list hides what it hasn't built.
 - `pubspec.yaml` has a single `flutter:` key; font names match it exactly.
 - Android themes keep `android:defaultFocusHighlightEnabled=false`: the FlutterView is

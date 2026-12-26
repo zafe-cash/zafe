@@ -580,13 +580,13 @@ class _DeskLimitChange extends ConsumerWidget {
               },
             ),
           ),
+          if (view.canApprove) SayNoStrip(view.sayNo, lifted: false),
           const DeskBlock(child: DeskRule()),
           DeskBlock(
             child: DeskHistory(
               steps: _changeSteps(change, view.me, view.names),
             ),
           ),
-          if (view.canApprove) DeskBlock(child: SayNoStrip(view.sayNo)),
         ],
       ),
     );

@@ -100,6 +100,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       when, nothing is blocked ([member-changes.md](member-changes.md)). Tests: `tests/log_records/declined.rs`.
 - [x] Screens for it (phone and computer): Decline on a change, who declined before Approve, a notice
       (`MemberChangeInfo.declined`, `PolicyChangeInfo.declined`, `decline_member_change`, `decline_policy_change`).
+      **Not now** is gone from a change of signers: going back leaves it under Needs you.
+- [ ] A linked computer that can't read the history doesn't check the chain for money that left; the phone
+      does (`money_out_on_chain` answers `OnYourPhone` there, pinned in `link_bridge.rs`).
 - [ ] "Read up to block X of Y" on Home, a payment and a change has its place (`reading_line.dart`,
       `stillReadingProvider`, empty): fill it from `ChainView.read_to` once the bridge sends it.
 - [x] Decided 2026-12-24: members who left don't help move late coins. A change that keeps fewer than the

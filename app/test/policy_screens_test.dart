@@ -221,7 +221,7 @@ void main() {
     expect(
       shown,
       allOf(
-        contains('One more approval raises the limit.'),
+        contains('One more approval raises the limit'),
         contains('If this looks wrong, call Ravi before Maya.'),
       ),
     );

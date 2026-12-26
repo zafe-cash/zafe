@@ -18,8 +18,8 @@ String _count(int count) => switch (count) {
 
 String moreApprovals(int left, {required String one, required String many}) =>
     left == 1
-    ? 'One more approval $one.'
-    : '${_count(left)} more approvals $many.';
+    ? 'One more approval $one'
+    : '${_count(left)} more approvals $many';
 
 List<String> whoCanStillApprove({
   required Iterable<String> members,
