@@ -778,6 +778,10 @@ pub struct BackupRecord {
 
 pub const MAX_NAME_CHARS: usize = 32;
 
+pub fn unnamed(member: &[u8; 32]) -> String {
+    hex::encode(&member[..4])
+}
+
 pub fn valid_name(name: &str) -> bool {
     name.trim() == name
         && name.chars().count() <= MAX_NAME_CHARS
@@ -887,6 +891,12 @@ impl VaultState {
                 .map_err(|error| VaultError::BadKeys(error.to_string()))?;
         }
         let rules = descriptor.policy.and_then(|policy| policy.rules());
+        let names = descriptor
+            .members
+            .iter()
+            .filter(|member| member.name != unnamed(&member.identity.sig_pk))
+            .map(|member| (member.identity.sig_pk, member.name.clone()))
+            .collect();
         let mut state = VaultState {
             vault: Arc::new(vault),
             vault_hash,
@@ -901,7 +911,7 @@ impl VaultState {
             descriptor,
             applied: first.header.index + 1,
             ignored: Vec::new(),
-            names: BTreeMap::new(),
+            names,
             backups: BTreeMap::new(),
             moves: Vec::new(),
             entry_hashes: Vec::new(),
@@ -1685,8 +1695,8 @@ impl VaultState {
                 name: self
                     .names
                     .get(&member.identity.sig_pk)
-                    .unwrap_or(&member.name)
-                    .clone(),
+                    .cloned()
+                    .unwrap_or_else(|| unnamed(&member.identity.sig_pk)),
                 keys: KeyRecord {
                     seed_fingerprint: fingerprint,
                     set: terms.set,
@@ -1721,7 +1731,7 @@ impl VaultState {
             }
             members.push(MemberInfo {
                 identity: joiner.identity,
-                name: hex::encode(&pk[..4]),
+                name: unnamed(&pk),
                 keys: joiner.keys.clone(),
                 pq_key: joiner.pq_key.clone(),
             });

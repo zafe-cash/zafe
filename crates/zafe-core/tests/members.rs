@@ -17,6 +17,7 @@ use zafe_core::{
     chain_access::VaultFiles,
     changes::{BlockerKind, BlockerState, ChangePreview, ChangeRequest, ChangeStatus},
     file_key::FileKey,
+    history::{Direction, HistoryRow},
     join::{join_dir, join_ready, join_step, say_my_name, JoinInvite, JoinProgress},
     log_cache::LogCache,
     member_keys::{member_seed, PolicyTerms},
@@ -442,6 +443,27 @@ fn next_address(material: &VaultMaterial) -> String {
 }
 
 #[tokio::test]
+async fn names_the_members_gave_themselves_survive_a_change_of_members() {
+    let mut world = world((2, 3), 1, None, &[30 * ZEC]).await;
+    let said = |name: &str| VaultEvent::Name { name: name.into() };
+    world.members[0].log(&said("Anna")).await.unwrap();
+    let bruno = world.members[1].pk();
+    world.members[1].log(&said("Bruno")).await.unwrap();
+    world.members[0].log(&said("")).await.unwrap();
+    let (change, ..) = world.replace_the_third(11).await;
+    for member in &mut world.members[0..2] {
+        member.approve_change(change).await.unwrap();
+    }
+    world.chain.mine(1);
+    assert!(world.members[1].follow().await.unwrap());
+    let names = world.members[1].state().await.names;
+    assert_eq!(
+        names,
+        std::collections::BTreeMap::from([(bruno, "Bruno".to_owned())])
+    );
+}
+
+#[tokio::test]
 async fn a_member_is_replaced_and_the_money_follows() {
     let mut world = world((2, 3), 1, None, &[30 * ZEC, 20 * ZEC]).await;
     let (change, joiner, material) = world.replace_the_third(11).await;
@@ -481,6 +503,19 @@ async fn a_member_is_replaced_and_the_money_follows() {
         assert_eq!(total, arrived);
         assert_eq!(member.material.descriptor, material.descriptor);
         assert_ne!(next_address(&member.material), world.address);
+    }
+    let overview = dana
+        .at(async |desk| Overview::of(desk))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(overview.unapproved, []);
+    let sent = |row: &&HistoryRow| row.direction == Direction::Sent;
+    let moved: Vec<_> = overview.rows.iter().filter(sent).collect();
+    assert!(!moved.is_empty());
+    for row in moved {
+        assert_eq!(row.amount_zat, 0);
+        assert!(row.fee_zat.is_some_and(|fee| fee > 0), "{row:?}");
     }
     let payment = world.members[0].pay(3 * ZEC).await.unwrap();
     dana.approve(payment).await.unwrap();
@@ -1967,7 +2002,7 @@ async fn a_move_takes_the_coins_of_a_declined_payment_and_of_one_proposed_again(
         ));
     }
     let overview = world.members[1]
-        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .at(async |desk| Overview::of(desk))
         .await
         .unwrap()
         .unwrap();
@@ -2484,7 +2519,7 @@ async fn a_cancel_from_before_the_change_is_no_unapproved_spend_afterwards() {
     ));
     let alerts = async |member: &mut Member| {
         member
-            .at(async |desk| zafe_core::overview::Overview::of(desk))
+            .at(async |desk| Overview::of(desk))
             .await
             .unwrap()
             .unwrap()
@@ -2667,9 +2702,9 @@ async fn what_is_left_behind_is_still_true_once_the_move_is_mined() {
     let after = amounts(&mut world.members[2], change).await;
     assert_eq!(
         (after.0, after.1),
-        (before.0, at_the_old_address),
-        "(moving, left behind) on the leaver's screen once the move is mined, against what moved \
-         and what is at the old address"
+        (before.0 - 2 * 20_000, at_the_old_address),
+        "(moving, left behind) on the leaver's screen once the move is mined, against what \
+         arrived and what is at the old address"
     );
 }
 
@@ -2727,7 +2762,7 @@ async fn a_payment_from_the_old_address_needs_the_old_vaults_approvals() {
         .unwrap();
     let needed = async |member: &mut Member| {
         let overview = member
-            .at(async |desk| zafe_core::overview::Overview::of(desk))
+            .at(async |desk| Overview::of(desk))
             .await
             .unwrap()
             .unwrap();
@@ -2747,7 +2782,7 @@ async fn a_payment_from_the_old_address_needs_the_old_vaults_approvals() {
     ));
     let own = world.members[0].pay(ZEC).await.unwrap();
     let overview = world.members[1]
-        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .at(async |desk| Overview::of(desk))
         .await
         .unwrap()
         .unwrap();
@@ -2970,7 +3005,7 @@ async fn a_new_member_after_the_move(seed: u64) -> Member {
     assert_eq!(late(&mut dana).await, []);
     world.members[0].approve_change(change).await.unwrap();
     let overview = world.members[1]
-        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .at(async |desk| Overview::of(desk))
         .await
         .unwrap()
         .unwrap();
@@ -2995,7 +3030,7 @@ async fn a_new_members_phone_shows_no_late_coins_for_the_move_itself() {
 async fn a_new_members_phone_raises_no_alert_for_the_move_itself() {
     let mut dana = a_new_member_after_the_move(93).await;
     let alerts = dana
-        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .at(async |desk| Overview::of(desk))
         .await
         .unwrap()
         .unwrap()
@@ -3007,7 +3042,7 @@ async fn a_new_members_phone_raises_no_alert_for_the_move_itself() {
 async fn a_new_members_phone_doesnt_read_the_move_as_money_received() {
     let mut dana = a_new_member_after_the_move(94).await;
     let seen = dana
-        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .at(async |desk| Overview::of(desk))
         .await
         .unwrap()
         .unwrap();
@@ -3033,7 +3068,7 @@ async fn payments_from_before_a_change_stay_known_to_those_who_stayed() {
     assert!(world.members[1].follow().await.unwrap());
     let look = async |member: &mut Member| {
         member
-            .at(async |desk| zafe_core::overview::Overview::of(desk))
+            .at(async |desk| Overview::of(desk))
             .await
             .unwrap()
             .unwrap()
@@ -3436,7 +3471,7 @@ async fn a_waiting_payment_blocks_a_change_that_would_strand_its_money_until_it_
         .unwrap();
     assert!(matches!(moved, Err(PayError::TooFewOldKeys)));
     let overview = world.members[0]
-        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .at(async |desk| Overview::of(desk))
         .await
         .unwrap()
         .unwrap();
@@ -4684,7 +4719,7 @@ async fn review3_a_second_change_doesnt_strand_what_waits_at_the_first_address()
     }
     assert!(world.members[0].total().await > 39 * ZEC);
     let overview = world.members[0]
-        .at(async |desk| zafe_core::overview::Overview::of(desk))
+        .at(async |desk| Overview::of(desk))
         .await
         .unwrap()
         .unwrap();
@@ -6273,7 +6308,7 @@ async fn a_cancel_after_the_switch(seed: u64, dice: &mut StdRng) {
         world.members[0].sync().await;
     } else {
         let overview = world.members[0]
-            .at(async |desk| zafe_core::overview::Overview::of(desk))
+            .at(async |desk| Overview::of(desk))
             .await
             .unwrap()
             .unwrap();

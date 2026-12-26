@@ -221,7 +221,8 @@ impl Seen {
             let Some(first) = rows.first() else {
                 continue;
             };
-            if first.proposal.is_empty() {
+            let stayed_ours = first.amount_zat == 0 && first.fee_zat.is_some();
+            if first.proposal.is_empty() && !stayed_ours {
                 found.push(Before::Unlogged {
                     id: *id,
                     left: u64::try_from(first.amount_zat).unwrap_or(0),
@@ -240,10 +241,14 @@ impl Seen {
     fn logged(&self, mined: TxId, facts: ChainFacts, rows: &[&HistoryRow]) -> Vec<Logged> {
         let first = rows[0];
         let known = self.log.get(&first.proposal);
-        let is_a_cancel = first.proposal != mined.to_string();
+        let is_logged = !first.proposal.is_empty();
+        let is_a_cancel = is_logged && first.proposal != mined.to_string();
         let base = Logged {
             kind: PastKind::Paid,
-            id: first.proposal.clone(),
+            id: match is_logged {
+                true => first.proposal.clone(),
+                false => mined.to_string(),
+            },
             mined,
             facts,
             fee: first.fee_zat.unwrap_or(0),
