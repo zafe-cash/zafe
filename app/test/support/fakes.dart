@@ -971,9 +971,11 @@ class RecordingChangeActions implements MemberChangeActions {
     this.declines = true,
     this.previewOf,
     this.isBackedUp = true,
+    Set<String> keptBackups = const {},
     PastChangeStore? past,
     this.ref,
-  }) : past = past ?? MemoryPastChanges();
+  }) : past = past ?? MemoryPastChanges(),
+       keptBackups = {...keptBackups};
   final Ref? ref;
   final PastChangeStore past;
   final members_api.MemberChangePreview Function(
@@ -1117,7 +1119,16 @@ class RecordingChangeActions implements MemberChangeActions {
   }
 
   @override
-  Future<bool> backedUp() async => isBackedUp;
+  Future<bool> backedUp(String changeId) async {
+    if (isBackedUp) keptBackups.add(changeId);
+    return isBackedUp;
+  }
+
+  final Set<String> keptBackups;
+
+  @override
+  Future<bool> hasNextBackup(String changeId) async =>
+      keptBackups.contains(changeId);
 }
 
 List<Override> changeOverrides({
@@ -1128,6 +1139,7 @@ List<Override> changeOverrides({
   bool followed = true,
   members_api.MemberChangePreview Function(List<String>, int, int)? previewOf,
   bool isBackedUp = true,
+  Set<String> keptBackups = const {},
   PastChangeStore? past,
   List<members_api.MemberChangeInfo>? next,
   bool isBusy = false,
@@ -1143,6 +1155,7 @@ List<Override> changeOverrides({
       followed: followed,
       previewOf: previewOf,
       isBackedUp: isBackedUp,
+      keptBackups: keptBackups,
       past: past,
       ref: ref,
     ),

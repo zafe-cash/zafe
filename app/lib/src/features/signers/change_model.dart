@@ -112,9 +112,11 @@ class ChangeInput {
     required this.clock,
     this.vaultName = 'the vault',
     this.isWatching = false,
+    this.hasNextBackup = false,
   });
 
   final rust.MemberChangeInfo change;
+  final bool hasNextBackup;
   final String? me;
   final SignerNames names;
   final ChainClock? clock;
@@ -657,7 +659,8 @@ rust.MemberChangeAction _actionSeen(ChangeInput input) {
       : rust.MemberChangeAction.waitForOthers;
 }
 
-ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
+ChangePageModel changePage(ChangeInput input) {
+  final backedUp = input.hasNextBackup;
   final c = input.change;
   final me = input.me;
   final iLeave = c.leaving.contains(me);
@@ -817,7 +820,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     case rust.MemberChangeAction.saveAndBackUp:
       title = backedUp ? 'Backup saved' : 'Save your new backup';
       body = backedUp
-          ? 'Telling the other signers.'
+          ? 'Finish tells the other signers.'
           : 'The vault gets new keys. This backup holds them.';
       icon = backedUp ? AppIcons.checkCircle : AppIcons.lock;
       primary = ChangeButton(

@@ -222,6 +222,8 @@ final pastChangesProvider = FutureProvider.autoDispose<List<PastChange>>((
   return ref.read(pastChangeStoreProvider).read(id);
 });
 
+String _backupKey(String changeId) => 'zafe_change_${changeId}_backup';
+
 String _inviteKey(String changeId) => 'zafe_change_${changeId}_invite';
 
 class MemberChangeActions {
@@ -249,10 +251,13 @@ class MemberChangeActions {
       joining: joining,
       threshold: threshold,
     );
-    if (proposed.invite case final invite?) {
+    final invite = proposed.invite;
+    if (invite == null) {
+      await _changed();
+    } else {
       await ZafeSecureStore.instance.writeNote(_inviteKey(proposed.id), invite);
+      unawaited(_changed());
     }
-    await _changed();
     return proposed;
   });
 
@@ -482,9 +487,18 @@ class MemberChangeActions {
     return payments;
   }
 
-  Future<bool> backedUp() async {
+  Future<bool> backedUp(String changeId) async {
     final id = _ref.read(vaultProvider).activeId;
-    return id != null && (await VaultSummaries.read(id)).backedUp;
+    if (id == null || !(await VaultSummaries.read(id)).backedUp) return false;
+    await ZafeSecureStore.instance.writeNote(_backupKey(changeId), '1');
+    return true;
+  }
+
+  Future<bool> hasNextBackup(String changeId) async {
+    final id = _ref.read(vaultProvider).activeId;
+    return id != null &&
+        (await VaultSummaries.read(id)).backedUp &&
+        await ZafeSecureStore.instance.readNote(_backupKey(changeId)) != null;
   }
 
   Future<List<String>> moveLate() async {
@@ -515,6 +529,10 @@ final changePreviewProvider = FutureProvider.autoDispose
 
 final changeInviteProvider = FutureProvider.autoDispose.family<String?, String>(
   (ref, id) => ref.read(memberChangeActionsProvider).invite(id),
+);
+
+final nextBackupProvider = FutureProvider.autoDispose.family<bool, String>(
+  (ref, id) => ref.read(memberChangeActionsProvider).hasNextBackup(id),
 );
 
 final memberChangeActionsProvider = Provider<MemberChangeActions>(

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 
+import '../core/security/desktop_secrets.dart' show thisDevice;
+import '../core/storage/old_vault.dart' show kLastOldVersion;
 import '../features/onboarding/invite_link.dart';
 import '../features/send/payment_link.dart';
 
@@ -23,6 +25,19 @@ bool isMoveLink(String link) {
           (kZafeLinkHost.isNotEmpty && host == kZafeLinkHost.toLowerCase())) &&
       (uri.path == '/move' || uri.path == '/move/');
 }
+
+String moveLinkNotForHere({
+  required bool isReadable,
+  required bool isOldVault,
+  required bool isSettingUp,
+}) => !isReadable
+    ? 'This link is incomplete or damaged. Ask for it again.'
+    : isOldVault
+    ? 'This link is for a vault made with an earlier Zafe. '
+          'Open it in Zafe $kLastOldVersion.'
+    : isSettingUp
+    ? 'This link is for a vault you haven\'t finished joining on $thisDevice.'
+    : 'This link is for a vault that isn\'t on $thisDevice.';
 
 StreamSubscription<String>? _subscription;
 
