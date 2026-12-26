@@ -261,7 +261,7 @@ Ship order (relays decode envelope kinds, so an old relay rejects move messages)
       100%), in review. Managed publishing is off, so it goes live once Google approves it.
 - [x] Restore: **Paste** says when the clipboard is empty or holds something that isn't a
       backup (and never pastes that into the field); it used to do nothing (2026-10-27).
-- [x] Backup **Copy as text** and **Copy words** show "On the clipboard for 42 s", then "No
+- [x] Backup **Copy as text** and **Copy words** show "Clears in 42 s if Zafe is open" (computer: "On the clipboard for 42 s"), then "No
       longer on the clipboard" (`ClipboardCountdown`, 2026-10-27).
 - [x] Menus (`AppMenu`) place themselves: hang from the anchor's trailing edge, inside 16 px
       margins on any screen and text size (MenuAnchor ran past the margin, or off a small

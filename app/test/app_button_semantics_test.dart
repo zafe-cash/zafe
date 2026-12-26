@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
+import 'package:zafe/src/core/widgets/app_icon.dart';
 
 Future<void> _pump(WidgetTester tester, Widget button) => tester.pumpWidget(
   MaterialApp(
@@ -74,6 +75,31 @@ void main() {
 
     tester.semantics.tap(find.semantics.byLabel('Add another recipient'));
     expect(taps, 1);
+    handle.dispose();
+  });
+
+  testWidgets('a button with an icon is a button, not an image', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _pump(
+      tester,
+      AppTheme(
+        data: AppThemeData.light,
+        child: AppButton(
+          onPressed: () {},
+          leading: const AppIcon(AppIcons.plus),
+          child: const Text('Create a vault'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final flags = _nodesWithLabel(
+      tester,
+      'Create a vault',
+    ).single.getSemanticsData().flagsCollection;
+    expect(flags.isButton, isTrue);
+    expect(flags.isImage, isFalse);
     handle.dispose();
   });
 

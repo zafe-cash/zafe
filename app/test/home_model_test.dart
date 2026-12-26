@@ -167,7 +167,7 @@ void main() {
     expect(items[1].ring, isNotNull);
     expect(
       items[2].detail,
-      'To u1k3v8m…f6d8s0a · "Q1 grants" · can still go out $out',
+      'To u1k3v8m…f6d8s0a · "Q1 grants"\nCan still go out $out',
     );
   });
 

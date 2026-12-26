@@ -793,12 +793,13 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         onDone: proposed,
       );
     }
-    Widget stepButton(String icon, VoidCallback? onTap) => AppButton(
-      size: AppButtonSize.medium,
-      variant: AppButtonVariant.secondary,
-      onPressed: onTap,
-      child: AppIcon(icon, size: 18),
-    );
+    Widget stepButton(String icon, String does, VoidCallback? onTap) =>
+        AppButton(
+          size: AppButtonSize.medium,
+          variant: AppButtonVariant.secondary,
+          onPressed: onTap,
+          child: AppIcon(icon, size: 18, semanticLabel: does),
+        );
     return ZafeScreen(
       title: title,
       commits: true,
@@ -901,11 +902,13 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
                 ),
                 stepButton(
                   AppIcons.cancel,
+                  'Fewer approvals',
                   k > 2 ? () => setState(() => _threshold = k - 1) : null,
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 stepButton(
                   AppIcons.plus,
+                  'More approvals',
                   k < n ? () => setState(() => _threshold = k + 1) : null,
                 ),
               ],

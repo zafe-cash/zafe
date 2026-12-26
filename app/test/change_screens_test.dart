@@ -164,10 +164,15 @@ void main() {
   testWidgets('plan: a clear preview says nothing extra and can be proposed', (
     tester,
   ) async {
+    final handle = tester.ensureSemantics();
     final calls = await _open(tester, '/signers/change?leave=$ravi');
     final shown = shownText(tester);
     expect(shown, isNot(contains('Every payment will need')));
     expect(shown, contains('The money moves when 2 of 3 approve'));
+    for (final label in ['Fewer approvals', 'More approvals']) {
+      expect(find.semantics.byLabel(label), findsOne, reason: label);
+    }
+    handle.dispose();
     await tester.tap(find.text('Propose'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose leave=1 join=0 k=2']);
