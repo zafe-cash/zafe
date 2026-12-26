@@ -148,7 +148,7 @@ void main() {
 
   Future<VaultNotifier> open() async {
     await store.add(id: vaultId, identity: Uint8List(32), invite: 'zafe');
-    await store.writeMaterial(vaultId, [1]);
+    await store.change((keys) => keys.writeMaterial(vaultId, [1], over: null));
     final container = ProviderContainer(
       overrides: [
         vaultBootstrapProvider.overrideWithValue(
@@ -164,7 +164,7 @@ void main() {
   test('the vault moved from is kept before the new one is saved', () async {
     final vaults = await open();
     api.movedFromWasKeptFirst = false;
-    await vaults.replaceMaterial(vaultId, [2]);
+    await vaults.replaceMaterial(vaultId, [2], madeFrom: [1]);
     expect(await store.readMovedFrom(vaultId), [1]);
     expect(api.movedFromWasKeptFirst, isTrue);
     await told(1);
@@ -172,9 +172,9 @@ void main() {
 
   test('a late answer about one change keeps the next one to tell', () async {
     final vaults = await open();
-    await vaults.replaceMaterial(vaultId, [2]);
+    await vaults.replaceMaterial(vaultId, [2], madeFrom: [1]);
     await told(1);
-    await vaults.replaceMaterial(vaultId, [3]);
+    await vaults.replaceMaterial(vaultId, [3], madeFrom: [2]);
     await told(2);
     api.tells[1].completeError(offlineError);
     await pumpEventQueue();
@@ -278,7 +278,11 @@ void main() {
   test('removing anyway doesn\'t wait for the server again', () async {
     final vaults = await open();
     await link('aa');
-    await vaults.removeVault(vaultId, leaveComputers: true);
+    await vaults.removeVault(
+      vaultId,
+      told: const ToldOfKey(KeyStage.finished),
+      leaveComputers: true,
+    );
     expect(api.unlinked, isEmpty);
     expect(await store.readAll(), isEmpty);
   });
@@ -298,7 +302,7 @@ void main() {
         ),
       );
     }
-    await vaults.removeVault(vaultId);
+    await vaults.removeVault(vaultId, told: const ToldOfKey(KeyStage.finished));
     expect(api.unlinked, [(1, 'aa'), (9, 'aa'), (1, 'bb'), (9, 'bb')]);
     expect(await store.readAll(), isEmpty);
   });

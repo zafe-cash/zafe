@@ -383,9 +383,7 @@ Future<void> removeLeftVault(
   rust.MemberChangeInfo change,
 ) async {
   final vault = ref.read(vaultProvider);
-  final isBackedUp =
-      change.lateCoinsCanFollow ||
-      (await VaultSummaries.read(vault.activeId!)).backedUp;
+  final isBackedUp = (await VaultSummaries.read(vault.activeId!)).backedUp;
   if (!context.mounted) return;
   unawaited(
     confirmRemoveVault(

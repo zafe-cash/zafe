@@ -2906,10 +2906,11 @@ List<_Case> _linkCases() => [
       vault: () => _StillLinkedVault(unlinked),
       after: (tester) async {
         await _askRemove(tester);
-        final rest = find.text('See the rest');
-        for (var i = 0; i < 20 && rest.evaluate().isNotEmpty; i++) {
+        final rest = find.text(ActionButton.seeRest);
+        for (var i = 0; i < 12 && rest.evaluate().isNotEmpty; i++) {
           await tester.tap(rest);
-          await settleTaps(tester);
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pump(const Duration(seconds: 1));
         }
         await tester.tap(find.textContaining('Remove from'));
       },

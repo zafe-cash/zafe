@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/security/unlock_gate.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/errors/zafe_error_copy.dart' show describeError;
+import '../../core/storage/vault_summaries.dart';
+import '../../core/storage/zafe_secure_store.dart';
 import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_menu.dart';
 import '../link/link_records.dart';
@@ -100,10 +103,13 @@ Future<void> confirmRemoveVault(
   bool linked = false,
   String? body,
 }) async {
-  final hasKey = ref
+  final vaults = ref.read(vaultProvider.notifier);
+  final stored = ref
       .read(vaultProvider)
       .vaults
-      .any((v) => v.id == vaultId && v.ready);
+      .where((v) => v.id == vaultId)
+      .firstOrNull;
+  final hasKey = stored?.ready ?? false;
   final signs = !linked && (threshold != null || (hasKey && body == null));
   final computers = signs
       ? {
@@ -114,10 +120,24 @@ Future<void> confirmRemoveVault(
         }.length
       : 0;
   if (!context.mounted) return;
-  if (await ref.read(vaultProvider.notifier).isSetupThatMayExist(vaultId)) {
+  if (!hasKey && !linked) {
+    final now = await vaults.keyStage(vaultId);
     if (!context.mounted) return;
-    return deleteSignedSetup(context, ref, vaultId: vaultId, name: name);
+    if (now == KeyStage.mayExist) {
+      return deleteSignedSetup(context, ref, vaultId: vaultId, name: name);
+    }
+    if (now == KeyStage.finished || now == KeyStage.unsaved) {
+      return afterRemoving(
+        context,
+        ref,
+        now == KeyStage.finished ? SetupLeft.finished : SetupLeft.unsaved,
+        vaultId: vaultId,
+        name: name,
+      );
+    }
   }
+  final isBackedUp =
+      !hasKey || body != null || (await VaultSummaries.read(vaultId)).backedUp;
   if (!context.mounted) return;
   final remove = await showAppConfirm(
     context,
@@ -127,7 +147,9 @@ Future<void> confirmRemoveVault(
         (linked
             ? 'It can be linked again from your phone.'
             : !signs
-            ? '$thisDeviceTitle leaves the setup.'
+            ? vaults.createdSetup(vaultId)
+                  ? 'The invite stops working and those who joined see that you cancelled.'
+                  : '$thisDeviceTitle leaves the setup.'
             : 'This deletes your key from $thisDevice. If '
                   '${threshold == null ? 'too few' : 'fewer than $threshold'} '
                   'signers keep theirs, the funds are lost for good.'
@@ -135,7 +157,8 @@ Future<void> confirmRemoveVault(
                     0 => '',
                     1 => ' It also unlinks the linked computer.',
                     _ => ' It also unlinks the $computers linked computers.',
-                  }}'),
+                  }}'
+                  '${isBackedUp ? '' : '\n\nNo backup was made on $thisDevice.'}'),
     confirmLabel: 'Remove from $thisDevice',
     cancelLabel: 'Keep it',
   );
@@ -148,7 +171,6 @@ Future<void> confirmRemoveVault(
   )) {
     return;
   }
-  final vaults = ref.read(vaultProvider.notifier);
   if (signs) {
     if (!context.mounted) return;
     final unlinked = await showAppWait(context, switch (computers) {
@@ -168,19 +190,112 @@ Future<void> confirmRemoveVault(
       if (!anyway) return;
     }
   }
-  if (vaults.isSetup(vaultId)) {
-    final left = await vaults.abandonSetup(vaultId);
-    if (!context.mounted) return;
-    if (left == SetupLeft.finished) return openFinished(context, ref, vaultId);
-    if (left == SetupLeft.mayExist) {
-      return deleteSignedSetup(context, ref, vaultId: vaultId, name: name);
-    }
-    context.go(ref.read(vaultProvider).landing);
-    return;
-  }
-  await vaults.removeVault(vaultId, leaveComputers: signs);
   if (!context.mounted) return;
-  context.go(ref.read(vaultProvider).landing);
+  await removeAsTold(
+    context,
+    ref,
+    vaultId: vaultId,
+    name: name,
+    remove: () => !linked && !hasKey && vaults.isSetup(vaultId)
+        ? vaults.abandonSetup(vaultId)
+        : vaults.removeVault(
+            vaultId,
+            told: ToldOfKey(
+              linked
+                  ? KeyStage.linked
+                  : hasKey
+                  ? KeyStage.finished
+                  : KeyStage.unfinished,
+              identity: stored?.identity,
+            ),
+            leaveComputers: signs,
+          ),
+  );
+}
+
+Future<void> removeAsTold(
+  BuildContext context,
+  WidgetRef ref, {
+  required String vaultId,
+  required String name,
+  required Future<SetupLeft> Function() remove,
+}) async {
+  while (true) {
+    try {
+      final left = await remove();
+      if (!context.mounted) return;
+      return await afterRemoving(
+        context,
+        ref,
+        left,
+        vaultId: vaultId,
+        name: name,
+      );
+    } catch (e) {
+      debugPrint('removing a vault: ${describeError(e)}');
+      if (!context.mounted) return;
+      final again = await showAppConfirm(
+        context,
+        title: 'Couldn\'t remove "$name"',
+        body: '$thisDeviceTitle couldn\'t change its saved keys.',
+        confirmLabel: 'Try again',
+        cancelLabel: 'Not now',
+      );
+      if (!again || !context.mounted) return;
+    }
+  }
+}
+
+Future<void> afterRemoving(
+  BuildContext context,
+  WidgetRef ref,
+  SetupLeft left, {
+  required String vaultId,
+  required String name,
+}) async {
+  switch (left) {
+    case SetupLeft.gone:
+      context.go(ref.read(vaultProvider).landing);
+    case SetupLeft.finished:
+      await openFinished(context, ref, vaultId);
+    case SetupLeft.mayExist:
+      await deleteSignedSetup(context, ref, vaultId: vaultId, name: name);
+    case SetupLeft.changed:
+      await openVault(context, ref, vaultId);
+    case SetupLeft.unsaved:
+      final saves = await showAppConfirm(
+        context,
+        title: 'Couldn\'t save "$name"',
+        body:
+            'The vault is ready, so your key wasn\'t deleted. $thisDeviceTitle '
+            'still has to save it.',
+        confirmLabel: 'Try again',
+        cancelLabel: 'Not now',
+        destructive: false,
+      );
+      if (saves && context.mounted) await openVault(context, ref, vaultId);
+    case SetupLeft.unchecked:
+      final anyway = await showAppConfirm(
+        context,
+        title: 'Couldn\'t check "$name"',
+        body:
+            'Zafe couldn\'t ask the vault\'s server, so nothing was deleted. '
+            'The others may already have this vault, with you as a signer. '
+            'Nothing brings this key back.',
+        confirmLabel: 'Delete anyway',
+        cancelLabel: 'Keep it',
+      );
+      if (!anyway || !context.mounted) return;
+      await removeAsTold(
+        context,
+        ref,
+        vaultId: vaultId,
+        name: name,
+        remove: () => ref
+            .read(vaultProvider.notifier)
+            .deleteSetup(vaultId, unchecked: true),
+      );
+  }
 }
 
 String deletingCosts({required int threshold, required int signers}) {
@@ -224,14 +339,17 @@ Future<void> deleteSignedSetup(
       !context.mounted) {
     return;
   }
-  final left = await showAppWait(
+  await removeAsTold(
     context,
-    'Checking the vault once more...',
-    vaults.deleteSetup(vaultId),
+    ref,
+    vaultId: vaultId,
+    name: name,
+    remove: () => showAppWait(
+      context,
+      'Checking the vault once more...',
+      vaults.deleteSetup(vaultId),
+    ),
   );
-  if (!context.mounted) return;
-  if (left == SetupLeft.finished) return openFinished(context, ref, vaultId);
-  context.go(ref.read(vaultProvider).landing);
 }
 
 (String, String)? stillLinkedText(UnlinkedAll unlinked) =>

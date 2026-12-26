@@ -830,6 +830,14 @@ Learned while studying it:
   10.3.4 holding a vault was updated in place (same signing key) to 11.2.0: same vault, address and signer
   key, zero `FlutterSecureStorage` errors, then a new vault (write path, keygen, first sync) worked. Repeat
   that in-place test whenever the plugin changes: it guards the key shares.
+- **Deleting a key** (2026-12-26): stages are unfinished, may exist (this device signed), finished, unsaved (the
+  vault is made but its material couldn't be saved) and linked. A person told about one stage deletes only that
+  stage or an earlier one. Deleting a signed setup looks at the server once more (20 s); with no answer nothing
+  is deleted and a second question offers **Delete anyway**. A join with confirmed words counts as unfinished:
+  the vault can't move money to its new address until the joiner reports a saved backup (`join::join_ready`).
+  Android's plugin defaults to `resetOnError: true`, which deletes the value (or all of them) when a read
+  fails; it is off, so a failed read at launch shows "Can't open your saved keys" instead: open again,
+  restart, and reinstall only with a backup of every vault.
 - **Strong unlock on Android** (2026-10-15, user's decision): `local_auth` always offers
   weak (class 2) biometrics such as camera face unlock, so Android uses
   `StrongDeviceAuthenticator` (`xyz.zafe/device_auth` in `MainActivity`): `BiometricPrompt`

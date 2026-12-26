@@ -14,7 +14,9 @@ Future<void> openFinished(
   String vaultId,
 ) async {
   await ref.read(vaultProvider.notifier).showVault(vaultId);
-  if (context.mounted) context.go('/backup-prompt');
+  if (!context.mounted) return;
+  final vault = ref.read(vaultProvider);
+  context.go(vault.isJoiningChange ? vault.landing : '/backup-prompt');
 }
 
 VoidCallback? wayOutOfWaiting(BuildContext context, WidgetRef ref) {

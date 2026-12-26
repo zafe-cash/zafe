@@ -173,7 +173,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     setState(() => _leaving = true);
     final notifier = ref.read(vaultProvider.notifier);
     final wasOpen = _isOpen;
-    final result = await notifier.cancelSetup(id);
+    final ({bool creator, bool deleted, SetupLeft left}) result;
+    try {
+      result = await notifier.cancelSetup(id);
+    } catch (e) {
+      return _notLeft(e);
+    }
     if (!mounted) return;
     if (result.left != SetupLeft.gone) return _afterLeaving(result.left);
     if (!wasOpen) return;
@@ -202,15 +207,29 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
     if (!go || !mounted) return;
     setState(() => _leaving = true);
-    final left = await ref.read(vaultProvider.notifier).abandonSetup(id);
+    final SetupLeft left;
+    try {
+      left = await ref.read(vaultProvider.notifier).abandonSetup(id);
+    } catch (e) {
+      return _notLeft(e);
+    }
     if (mounted) await _afterLeaving(left);
+  }
+
+  void _notLeft(Object e) {
+    debugPrint('leaving a setup: ${describeError(e)}');
+    if (!mounted) return;
+    setState(() {
+      _leaving = false;
+      _error = 'Couldn\'t remove the setup. Try again.';
+    });
   }
 
   Future<void> _afterLeaving(SetupLeft left) async {
     switch (left) {
-      case SetupLeft.finished:
+      case SetupLeft.finished || SetupLeft.changed:
         await openFinished(context, ref, _id!);
-      case SetupLeft.mayExist:
+      case SetupLeft.mayExist || SetupLeft.unsaved || SetupLeft.unchecked:
         setState(() {
           _leaving = false;
           _isSlow = true;
@@ -263,10 +282,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       }
       setState(() {
         _confirming = false;
-        _tapError = zafeErrorMessage(
-          e,
-          fallback: 'Couldn\'t start. Try again.',
-        );
+        _tapError = ref.read(vaultProvider.notifier).isUnsaved(id)
+            ? 'Couldn\'t save your key. Try again.'
+            : zafeErrorMessage(e, fallback: 'Couldn\'t start. Try again.');
       });
     } finally {
       slow.cancel();

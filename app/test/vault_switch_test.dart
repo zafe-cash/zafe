@@ -518,6 +518,7 @@ void main() {
     api.reset();
     SharedPreferences.setMockInitialValues({kNotificationsPrimedKey: true});
     FlutterSecureStorage.setMockInitialValues({});
+    ZafeSecureStore.instance.forgetTurns();
   });
   tearDownAll(() => support.deleteSync(recursive: true));
 
@@ -569,7 +570,7 @@ void main() {
   Future<ProviderContainer> open({List<Override> overrides = const []}) async {
     final store = ZafeSecureStore.instance;
     await store.add(id: vaultId, identity: Uint8List(32), invite: 'zafe');
-    await store.writeMaterial(vaultId, [1]);
+    await store.change((keys) => keys.writeMaterial(vaultId, [1], over: null));
     await LinkRecords.put(
       vaultId,
       LinkRecord(
@@ -699,7 +700,9 @@ void main() {
     expect(api.attested, [1]);
     api.backedUp = const [];
     expect(c.read(backupStatusProvider).value, isTrue);
-    await c.read(vaultProvider.notifier).replaceMaterial(vaultId, [2]);
+    await c
+        .read(vaultProvider.notifier)
+        .replaceMaterial(vaultId, [2], madeFrom: [1]);
     await c.read(proposalsProvider.notifier).refreshFresh();
     await until(c, about(2));
     expect(api.attested, [1, 2]);
@@ -713,7 +716,9 @@ void main() {
         ..backedUp = const []
         ..failedAttests = 1;
       await VaultSummaries.write(vaultId, backedUp: true);
-      await c.read(vaultProvider.notifier).replaceMaterial(vaultId, [3]);
+      await c
+          .read(vaultProvider.notifier)
+          .replaceMaterial(vaultId, [3], madeFrom: [1]);
       await c.read(proposalsProvider.notifier).refreshFresh();
       await settled(() => api.attested.length == 1);
       expect(api.attested, [3]);

@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/errors/zafe_error_copy.dart';
+import '../core/storage/zafe_secure_store.dart';
+import '../features/onboarding/leave_setup.dart' show openVault;
 import '../features/signers/change_model.dart' show kSwitchLabel;
 import '../providers/endpoints_provider.dart';
 import '../providers/vault_names_provider.dart';
@@ -243,7 +245,14 @@ class _DeskUnlinkedState extends ConsumerState<DeskUnlinked> {
       _error = null;
     });
     try {
-      await ref.read(vaultProvider.notifier).removeVault(widget.vaultId);
+      final left = await ref
+          .read(vaultProvider.notifier)
+          .removeVault(widget.vaultId, told: const ToldOfKey(KeyStage.linked));
+      if (left != SetupLeft.gone) {
+        if (!mounted) return;
+        setState(() => _removing = false);
+        return await openVault(context, ref, widget.vaultId);
+      }
       await ref.read(unlinkedDaysProvider.notifier).clear(widget.vaultId);
       if (mounted) context.go('/home');
     } catch (e) {

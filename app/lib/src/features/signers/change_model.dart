@@ -623,6 +623,7 @@ String keepBackupLine(DateTime? on) =>
 String removeLeftBody({required bool isNeeded, required bool isBackedUp}) =>
     !isNeeded
     ? 'This deletes your key from $thisDevice. The others don\'t need it any more.'
+          '${isBackedUp ? '' : ' No backup was made on $thisDevice.'}'
     : isBackedUp
     ? 'This deletes your key from $thisDevice. It still counts at the old address: keep its backup.'
     : 'No backup was made on $thisDevice. This deletes your key for good, and it still counts at the old address.';

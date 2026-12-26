@@ -4,9 +4,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../providers/setup_step.dart' show vaultMayExist;
 import '../../rust/api/desktop_store.dart'
     show desktopStoreDelete, desktopStoreRead, desktopStoreWrite;
 import '../security/desktop_secrets.dart' show usesSealedStore;
+import 'join_invite.dart' show isJoinInvite;
 
 class StoredVault {
   const StoredVault({
@@ -40,6 +42,148 @@ class KeyIsHere implements Exception {
   String toString() => 'this device already holds a key to this vault';
 }
 
+enum KeyStage {
+  unfinished(0),
+  mayExist(1),
+  finished(2),
+  unsaved(2),
+  linked(-1);
+
+  const KeyStage(this._reach);
+  final int _reach;
+
+  bool covers(KeyStage now) =>
+      now == this || this != linked && now != linked && now._reach <= _reach;
+}
+
+class ToldOfKey {
+  const ToldOfKey(this.stage, {this.identity});
+  final KeyStage stage;
+  final List<int>? identity;
+}
+
+class KeyChanges {
+  const KeyChanges._(this._store);
+  final ZafeSecureStore _store;
+
+  Future<StoredVault> read(String id) => _store.read(id);
+
+  Future<List<StoredVault>> readAll() => _store.readAll();
+
+  Future<KeyStage?> stageOf(String id) async {
+    if (!(await _store.vaultIds()).contains(id)) return null;
+    final v = await _store.read(id);
+    if (v.ready) return KeyStage.finished;
+    if (_store._unsaved.contains(id)) return KeyStage.unsaved;
+    if (v.linked) return KeyStage.linked;
+    return !isJoinInvite(v.invite) && await vaultMayExist(id)
+        ? KeyStage.mayExist
+        : KeyStage.unfinished;
+  }
+
+  Future<void> add({
+    required String id,
+    required List<int> identity,
+    required String invite,
+    String? createToken,
+    List<int>? material,
+  }) async {
+    await _store._keepOtherKey(id, identity, mayReplaceReader: false);
+    await _dropRemainsOfAnother(id, identity);
+    await _store._writeBytes(_store._key(id, 'identity'), identity);
+    await _store._storage.write(key: _store._key(id, 'invite'), value: invite);
+    if (createToken != null) {
+      await _store._storage.write(
+        key: _store._key(id, 'createToken'),
+        value: createToken,
+      );
+    }
+    if (material != null) {
+      await _store._writeBytes(_store._key(id, 'material'), material);
+    }
+    await _list(id);
+  }
+
+  Future<void> addLinked({
+    required String id,
+    required List<int> identity,
+    required List<int> view,
+  }) async {
+    await _store._keepOtherKey(id, identity, mayReplaceReader: true);
+    await _dropRemainsOfAnother(id, identity);
+    await _store._writeBytes(_store._key(id, 'identity'), identity);
+    await _store._writeBytes(_store._key(id, 'view'), view);
+    await _list(id);
+  }
+
+  Future<void> _dropRemainsOfAnother(String id, List<int> identity) async {
+    final before = await _store._readBytes(_store._key(id, 'identity'));
+    if (listEquals(before, identity)) return;
+    for (final field in _ofOneIdentity) {
+      await _store._storage.delete(key: _store._key(id, field));
+    }
+    _store._unsaved.remove(id);
+  }
+
+  static const _ofOneIdentity = [
+    'invite',
+    'material',
+    'view',
+    'movedFrom',
+    'createToken',
+  ];
+
+  Future<void> _list(String id) async {
+    final ids = await _store.vaultIds();
+    if (!ids.contains(id)) await _store._writeIds([...ids, id]);
+  }
+
+  Future<bool> writeMaterial(
+    String id,
+    List<int> material, {
+    required List<int>? over,
+    List<int>? identity,
+  }) async {
+    if (!(await _store.vaultIds()).contains(id)) return false;
+    final now = await _store.read(id);
+    if (!listEquals(now.material, over)) return false;
+    if (identity != null && !listEquals(now.identity, identity)) {
+      _store._unsaved.remove(id);
+      return false;
+    }
+    try {
+      await _store._writeBytes(_store._key(id, 'material'), material);
+      _store._unsaved.remove(id);
+    } catch (_) {
+      if (over == null) _store._unsaved.add(id);
+      rethrow;
+    }
+    return true;
+  }
+
+  Future<KeyStage?> remove(String id, {required ToldOfKey told}) async {
+    final now = await stageOf(id);
+    if (now != null) {
+      final here = await _store._readBytes(_store._key(id, 'identity'));
+      final isSameKey =
+          here == null ||
+          told.identity == null ||
+          listEquals(here, told.identity);
+      if (!isSameKey || !told.stage.covers(now)) return now;
+    }
+    await _store._erase(id);
+    return null;
+  }
+}
+
+class KeysUnreadable implements Exception {
+  const KeysUnreadable(this.cause);
+  final Object cause;
+
+  @override
+  String toString() => 'the saved keys can\'t be read';
+}
+
 class ZafeSecureStore {
   ZafeSecureStore._();
   static final instance = ZafeSecureStore._();
@@ -50,6 +194,7 @@ class ZafeSecureStore {
       ? const _SealedStorage()
       : const _PatientStorage(
           FlutterSecureStorage(
+            aOptions: AndroidOptions(resetOnError: false),
             iOptions: IOSOptions(
               accessibility: KeychainAccessibility.first_unlock_this_device,
             ),
@@ -60,7 +205,9 @@ class ZafeSecureStore {
           ),
         );
 
-  String _key(String id, String field) => 'zafe_vault_${id}_$field';
+  static const _vaultPrefix = 'zafe_vault_';
+
+  String _key(String id, String field) => '$_vaultPrefix${id}_$field';
 
   Future<Uint8List?> _readBytes(String key) async {
     final value = await _storage.read(key: key);
@@ -109,36 +256,48 @@ class ZafeSecureStore {
     if (!isReader || !mayReplaceReader) throw KeyIsHere(id);
   }
 
+  final _unsaved = <String>{};
+
+  void expectMaterial(String id) => _unsaved.add(id);
+
+  bool awaitsMaterial(String id) => _unsaved.contains(id);
+
+  Future<void> _turn = Future.value();
+
+  Future<T> change<T>(Future<T> Function(KeyChanges keys) act) {
+    final done = _turn.then((_) => act(KeyChanges._(this)));
+    _turn = done.then<void>((_) {}, onError: (_) {});
+    return done;
+  }
+
+  @visibleForTesting
+  void forgetTurns() {
+    _turn = Future.value();
+    _unsaved.clear();
+  }
+
   Future<void> add({
     required String id,
     required List<int> identity,
     required String invite,
     String? createToken,
-  }) async {
-    await _keepOtherKey(id, identity, mayReplaceReader: false);
-    await _writeBytes(_key(id, 'identity'), identity);
-    await _storage.write(key: _key(id, 'invite'), value: invite);
-    if (createToken != null) {
-      await _storage.write(key: _key(id, 'createToken'), value: createToken);
-    }
-    final ids = await vaultIds();
-    if (!ids.contains(id)) await _writeIds([...ids, id]);
-  }
-
-  Future<void> writeMaterial(String id, List<int> material) =>
-      _writeBytes(_key(id, 'material'), material);
+    List<int>? material,
+  }) => change(
+    (keys) => keys.add(
+      id: id,
+      identity: identity,
+      invite: invite,
+      createToken: createToken,
+      material: material,
+    ),
+  );
 
   Future<void> addLinked({
     required String id,
     required List<int> identity,
     required List<int> view,
-  }) async {
-    await _keepOtherKey(id, identity, mayReplaceReader: true);
-    await _writeBytes(_key(id, 'identity'), identity);
-    await _writeBytes(_key(id, 'view'), view);
-    final ids = await vaultIds();
-    if (!ids.contains(id)) await _writeIds([...ids, id]);
-  }
+  }) =>
+      change((keys) => keys.addLinked(id: id, identity: identity, view: view));
 
   Future<Uint8List?> readMovedFrom(String id) =>
       _readBytes(_key(id, 'movedFrom'));
@@ -161,9 +320,17 @@ class ZafeSecureStore {
 
   Future<String?> readNote(String key) => _storage.read(key: key);
 
-  Future<void> writeNote(String key, String? value) => value == null
-      ? _storage.delete(key: key)
-      : _storage.write(key: key, value: value);
+  Future<void> writeNote(String key, String? value) async {
+    final isVaultField =
+        key.startsWith(_vaultPrefix) &&
+        _vaultFields.any((field) => key.endsWith('_$field'));
+    if (key == _registryKey || isVaultField) {
+      throw ArgumentError('a note never changes a vault\'s own keys');
+    }
+    value == null
+        ? await _storage.delete(key: key)
+        : await _storage.write(key: key, value: value);
+  }
 
   static const _pendingLinkKey = 'zafe_pending_link';
 
@@ -187,25 +354,28 @@ class ZafeSecureStore {
   Future<void> writeBalance(String id, BigInt zat) =>
       _storage.write(key: _key(id, 'balance'), value: zat.toString());
 
-  Future<void> remove(String id) async {
-    for (final field in [
-      'identity',
-      'invite',
-      'material',
-      'balance',
-      'createToken',
-      'view',
-      'links',
-      'tries',
-      'movedFrom',
-      'walletKey',
-    ]) {
+  static const _vaultFields = [
+    'identity',
+    'invite',
+    'material',
+    'balance',
+    'createToken',
+    'view',
+    'links',
+    'tries',
+    'movedFrom',
+    'walletKey',
+  ];
+
+  Future<void> _erase(String id) async {
+    for (final field in _vaultFields) {
       await _storage.delete(key: _key(id, field));
     }
     await _writeIds([
       for (final x in await vaultIds())
         if (x != id) x,
     ]);
+    _unsaved.remove(id);
   }
 }
 

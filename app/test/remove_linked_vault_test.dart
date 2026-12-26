@@ -7,7 +7,9 @@ import 'package:zafe/src/features/link/link_records.dart';
 import 'package:zafe/src/features/link/link_screens.dart';
 import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/features/vaults/vault_actions.dart';
-import 'package:zafe/src/providers/vault_provider.dart' show UnlinkedAll;
+import 'package:zafe/src/providers/vault_provider.dart'
+    show SetupLeft, UnlinkedAll;
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/rust/api/link.dart' show LinkDevice;
 
 import 'support/fakes.dart';
@@ -28,8 +30,29 @@ class _Vault extends FakeVault {
   }
 
   @override
-  Future<void> removeVault(String id, {bool leaveComputers = false}) async =>
-      calls.add(leaveComputers ? 'remove' : 'remove and unlink');
+  Future<SetupLeft> removeVault(
+    String id, {
+    required ToldOfKey told,
+    bool leaveComputers = false,
+  }) async {
+    calls.add(leaveComputers ? 'remove' : 'remove and unlink');
+    return SetupLeft.gone;
+  }
+}
+
+Future<void> _openDialog(WidgetTester tester) async {
+  await tester.tap(find.text('Open'));
+  for (
+    var i = 0;
+    i < 1000 && find.text('Remove from this phone').evaluate().isEmpty;
+    i++
+  ) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
+  }
+  await settleTaps(tester);
 }
 
 Future<List<String>> _ask(
@@ -41,6 +64,7 @@ Future<List<String>> _ask(
   mockBridge();
   emptyPreferences();
   FakeApi.keptLinks.clear();
+  ZafeSecureStore.instance.forgetTurns();
   if (computer) {
     await tester.runAsync(
       () => LinkRecords.put(
@@ -88,8 +112,7 @@ Future<List<String>> _ask(
       ),
     ),
   );
-  await tester.tap(find.text('Open'));
-  await settleTaps(tester);
+  await _openDialog(tester);
   return calls;
 }
 
@@ -101,7 +124,8 @@ void main() {
     expect(
       find.text(
         'This deletes your key from this phone. If too few signers keep '
-        'theirs, the funds are lost for good.',
+        'theirs, the funds are lost for good.\n\nNo backup was made on this '
+        'phone.',
       ),
       findsOne,
     );
@@ -160,8 +184,7 @@ void main() {
     await tester.tap(find.text('Keep it'));
     await settleTaps(tester);
     expect(calls, ['unlink']);
-    await tester.tap(find.text('Open'));
-    await settleTaps(tester);
+    await _openDialog(tester);
     await tester.tap(find.text('Remove from this phone'));
     await settleTaps(tester);
     await tester.tap(find.text('Remove anyway'));

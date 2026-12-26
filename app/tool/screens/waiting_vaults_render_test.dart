@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Consumer;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/core/platform/instance_lock.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/features/vaults/manage_vaults_screen.dart';
+import 'package:zafe/src/features/vaults/vault_actions.dart';
 import 'package:zafe/src/features/vaults/vault_switcher_sheet.dart';
 import 'package:zafe/src/providers/setup_wait.dart';
 import 'package:zafe/src/providers/vault_names_provider.dart';
@@ -110,7 +113,8 @@ class _WaitingVault extends SetupVault {
   Future<bool> makeVault(String id) => Completer<bool>().future;
 
   @override
-  Future<bool> isSetupThatMayExist(String id) async => id == 'family';
+  Future<KeyStage?> keyStage(String id) async =>
+      id == 'family' ? KeyStage.mayExist : KeyStage.unfinished;
 
   @override
   rust.InviteInfo? setupTerms(String id) => state0.inviteInfo;
@@ -120,7 +124,8 @@ class _OpenVault extends FakeVault {
   _OpenVault(super.fake);
 
   @override
-  Future<bool> isSetupThatMayExist(String id) async => id == 'family';
+  Future<KeyStage?> keyStage(String id) async =>
+      id == 'family' ? KeyStage.mayExist : KeyStage.unfinished;
 }
 
 List<Override> _open(Map<String, SetupWait> waits) => [
@@ -179,11 +184,41 @@ Future<void> _go(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+Widget _after(SetupLeft left) => Consumer(
+  builder: (context, ref, _) => _asks(
+    then: (context) => afterRemoving(
+      context,
+      ref,
+      left,
+      vaultId: 'family',
+      name: 'Family savings',
+    ),
+  ),
+);
+
+Widget _fails() => Consumer(
+  builder: (context, ref, _) => _asks(
+    then: (context) => removeAsTold(
+      context,
+      ref,
+      vaultId: 'family',
+      name: 'Family savings',
+      remove: () async => throw StateError('no room'),
+    ),
+  ),
+);
+
 Future<void> _delete(WidgetTester tester) async {
   await tester.tap(find.bySemanticsLabel('More').first);
   await tester.pump(const Duration(seconds: 1));
   await tester.pump(const Duration(seconds: 1));
   await tester.tap(find.textContaining('Remove from this'));
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+  }
   await tester.pump(const Duration(seconds: 1));
   await tester.pump(const Duration(seconds: 1));
 }
@@ -226,6 +261,19 @@ void main() {
         const ManageVaultsScreen(),
         _delete,
       ),
+      '10-remove-without-backup': (
+        () => _open(_calm),
+        const ManageVaultsScreen(),
+        _delete,
+      ),
+      '11-unchecked': (() => _open(_calm), _after(SetupLeft.unchecked), _go),
+      '12-unsaved': (() => _open(_calm), _after(SetupLeft.unsaved), _go),
+      '13-not-removed': (() => _open(_calm), _fails(), _go),
+      '14-keys-unreadable': (
+        () => _open(_calm),
+        StartNotice(title: kKeysUnreadable, line: keysUnreadableLine),
+        null,
+      ),
     });
   });
 
@@ -259,6 +307,12 @@ void main() {
       DeskShot(
         '10-delete',
         () => _waiting(progress: _full, wait: _signed),
+        path: '/vaults',
+        act: _delete,
+      ),
+      DeskShot(
+        '11-remove-without-backup',
+        () => _open(_calm),
         path: '/vaults',
         act: _delete,
       ),
