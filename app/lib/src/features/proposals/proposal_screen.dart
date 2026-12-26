@@ -10,6 +10,7 @@ import '../relay_move/relay_move_screen.dart' show ServerAwayCard;
 import '../../providers/vault_names_provider.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
+import '../../rust/api/error.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
@@ -109,7 +110,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
 
   rust.ApproveResult? _approved;
 
-  Future<void> _approveRequest({bool hold = true}) async {
+  bool _isWarned = false;
+
+  Future<void> _approveRequest({
+    bool hold = true,
+    bool payAnyway = false,
+  }) async {
     if (_voting) throw const ActionCancelled();
     _voting = true;
     if (hold) setState(() => _holdRequest = true);
@@ -123,7 +129,9 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       )) {
         throw const ActionCancelled();
       }
-      final r = await ref.read(proposalsProvider.notifier).approve(widget.id);
+      final r = await ref
+          .read(proposalsProvider.notifier)
+          .approve(widget.id, payAnyway: payAnyway);
       _approved = r;
       unawaited(
         PaymentFeedback.play(
@@ -131,8 +139,16 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           sound: ref.read(paymentSoundsProvider),
         ),
       );
-    } catch (_) {
-      if (mounted) setState(() => _holdRequest = false);
+    } catch (e) {
+      final isWarning = e is ZafeError && e.blockingPayment != null;
+      if (mounted) {
+        setState(() {
+          _holdRequest = false;
+          _isWarned = _isWarned || isWarning;
+        });
+        if (isWarning) ref.invalidate(proposalReviewProvider(widget.id));
+      }
+      if (isWarning) throw const ActionCancelled();
       rethrow;
     } finally {
       _voting = false;
@@ -309,15 +325,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         if (note != null) ...[const SizedBox(height: AppSpacing.xs), note],
       ];
       final pinned = [
-        if (model.again case final again?)
-          AppButton(
-            expand: true,
-            onPressed: () => _proposeAgain(p),
-            child: Text(again.label),
-          ),
+        if (model.mayPayTwice != null)
+          AppButton(expand: true, onPressed: _leave, child: const Text(kWait)),
         if (asks)
           ActionButton(
-            label: isHiding ? kApproveAnyway : model.approveLabel,
+            label: isHiding && model.mayPayTwice == null
+                ? kApproveAnyway
+                : model.approveLabel,
             variant: isCareful
                 ? AppButtonVariant.secondary
                 : AppButtonVariant.primary,
@@ -325,7 +339,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             doneLabel: 'Approved',
             enabled: model.canApprove || _holdRequest,
             afterSeen: true,
-            onPressed: _approveRequest,
+            onPressed: () =>
+                _approveRequest(payAnyway: model.mayPayTwice != null),
             onDone: _afterApprove,
           ),
         if (isBeside)
@@ -444,31 +459,19 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       send == null &&
           p.stage == rust.ProposalStage.open &&
           (p.myVote == rust.MyVote.none || _reconsiders(p)) &&
-          (!p.isMine || _reconsiders(p)) &&
+          (!p.isMine || _isWarned || _reconsiders(p)) &&
           !p.isAtTheOldAddress &&
           !pastExpiry(p, clock);
 
   bool _canDecline(RequestModel model) =>
-      model.asksToApprove ||
-      _holdRequest ||
-      model.kind != RequestKind.over ||
-      model.isRefusedForAnother;
-
-  rust.PaymentQuote? _quoteOnceRefused(
-    rust.ProposalInfo p,
-    rust.ReviewInfo? review,
-  ) =>
-      review?.detail == rust.RefusalDetail.maySendTwice &&
-          p.proposedAgain == null
-      ? ref.watch(proposeAgainProvider(p.id)).value
-      : null;
+      model.asksToApprove || _holdRequest || model.kind != RequestKind.over;
 
   RequestModel _requestModel(rust.ProposalInfo p) =>
       _requestModelOf(p, ref.watch(proposalReviewProvider(p.id)).value);
 
   RequestModel _requestModelOf(rust.ProposalInfo p, rust.ReviewInfo? review) =>
       requestModel(
-        _input(p, quote: _quoteOnceRefused(p, review)),
+        _input(p),
         review: review,
         policy: ref.watch(policyProvider).value?.now,
         counted: ref.watch(policyProvider).value?.countedZat,

@@ -25,8 +25,6 @@ import '../payments/payment_widgets.dart';
 import 'paid_before_list.dart';
 import 'payment_drafts.dart';
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
-import '../../core/config/lightwalletd_presets.dart';
-import '../../providers/endpoints_provider.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
@@ -104,8 +102,13 @@ const kMaxRecipients = 50;
 const kPayAfterChange = 'You can pay once the change of signers is done.';
 const kCountsMessageFrom = 400;
 
-String proposeLabel({required bool isHiding, required bool isDoubted}) =>
-    isHiding
+String proposeLabel({
+  required bool isHiding,
+  required bool isDoubted,
+  bool mayPayTwice = false,
+}) => mayPayTwice
+    ? kPayAnyway
+    : isHiding
     ? '$kProposeAndApprove anyway'
     : isDoubted
     ? checkedIt(null, kProposeAndApprove)
@@ -220,7 +223,6 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     _reviewScroll.dispose();
     _quoteSoon?.cancel();
     _deskSoon?.cancel();
-    _cancelSoon?.cancel();
     _address.dispose();
     _addressFocus.dispose();
     _amount.dispose();
@@ -1024,38 +1026,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       _quoteFor = key;
       final asked = ref.read(proposalsProvider.notifier).quote(payments);
       _quote = asked;
-      _watchCancel(asked);
     }
     return _quote!;
   }
 
   String? _shownBeforeFor;
-
-  static const _cancelCheck = Duration(seconds: 10);
-  Timer? _cancelSoon;
-
-  void _watchCancel(Future<rust.PaymentQuote> asked) {
-    _cancelSoon?.cancel();
-    void later() => _cancelSoon = Timer(_cancelCheck, () {
-      if (mounted) setState(() => _quoteFor = null);
-    });
-    unawaited(
-      asked.then(
-        (quote) {
-          if (!mounted || !identical(asked, _quote)) return;
-          _isWaitingForCancel = quote.cancelFirst != null;
-          if (_isWaitingForCancel) later();
-        },
-        onError: (Object _) {
-          if (mounted && identical(asked, _quote) && _isWaitingForCancel) {
-            later();
-          }
-        },
-      ),
-    );
-  }
-
-  bool _isWaitingForCancel = false;
 
   Future<BigInt> _feeOf(List<rust.PaymentInput> payments) =>
       _quoteOf(payments).then((quote) => quote.feeZat);
@@ -1139,44 +1114,23 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   rust.ProposalInfo? _known(String id) => ref.read(proposalsProvider).byId(id);
 
-  (String, String) _cancelFirstWords(
-    String first,
-    List<rust.PaymentInput> payments, {
-    int? maySendTwiceUntil,
-  }) {
-    if (maySendTwiceUntil != null) {
-      return (
-        '${_describe(first)} may still go out',
-        waitsForTheFirst(
-          ref.read(chainClockProvider),
-          maySendTwiceUntil,
-          asksASecond:
-              secondServerFor(ref.read(endpointsProvider).lightwalletdUrl) !=
-              null,
-        ),
-      );
-    }
-    final blocking = _known(first);
-    final same =
-        blocking != null &&
-        blocking.payments.any(
-          (x) => payments.any((y) => isSamePayee(y.address, x.address)),
-        );
-    final needsAnother =
-        blocking != null && blocking.cancelSigners.length < blocking.threshold;
-    return (
-      'Waiting for a cancel to confirm',
-      [
-        same
-            ? 'The payment being cancelled pays the same address.'
-            : 'The payment being cancelled holds this money.',
-        needsAnother
-            ? 'It needs another signer\'s device first.'
-            : 'That $kCancelUsually.',
-        'You can propose this right after.',
-      ].join(' '),
-    );
-  }
+  String? _mayPayTwice(rust.PaymentQuote quote) => switch (quote.mayPayTwice) {
+    final found? => mayPayTwiceLine(
+      found,
+      earlier: _known(found.payment) == null
+          ? null
+          : _describe(found.payment).replaceFirstMapped(
+              RegExp('^.'),
+              (first) => first[0]!.toUpperCase(),
+            ),
+      clock: ref.read(chainClockProvider),
+    ),
+    null => null,
+  };
+
+  VoidCallback? _opens(String payment) => _known(payment) == null
+      ? null
+      : () => unawaited(context.push('/proposal/$payment'));
 
   String _waitsUntil(ChainClock? clock, int height) => clock == null
       ? 'Waits before it goes out'
@@ -1249,21 +1203,38 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         ),
       FutureBuilder<rust.PaymentQuote>(
         future: quoting,
-        builder: (context, snap) => ActionButton(
-          label: proposeLabel(
-            isHiding: isHiding,
-            isDoubted: lookalikes.isNotEmpty,
-          ),
-          variant: isHiding || lookalikes.isNotEmpty
-              ? AppButtonVariant.secondary
-              : AppButtonVariant.primary,
-          afterSeen: true,
-          busyLabel: 'Building transaction...',
-          icon: AppIcons.plane,
-          errorFallback: kNoProposal,
-          enabled: snap.hasData && snap.data!.cancelFirst == null,
-          onPressed: _propose,
-        ),
+        builder: (context, snap) {
+          final mayPayTwice = snap.data?.mayPayTwice != null;
+          final propose = ActionButton(
+            label: proposeLabel(
+              isHiding: isHiding,
+              isDoubted: lookalikes.isNotEmpty,
+              mayPayTwice: mayPayTwice,
+            ),
+            variant: isHiding || mayPayTwice || lookalikes.isNotEmpty
+                ? AppButtonVariant.secondary
+                : AppButtonVariant.primary,
+            afterSeen: true,
+            busyLabel: 'Building transaction...',
+            icon: AppIcons.plane,
+            errorFallback: kNoProposal,
+            enabled: snap.hasData,
+            onPressed: _propose,
+          );
+          if (!mayPayTwice) return propose;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppButton(
+                expand: true,
+                onPressed: () => context.pop(),
+                child: const Text(kWait),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              propose,
+            ],
+          );
+        },
       ),
     ];
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
@@ -1351,30 +1322,25 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                           builder: (context, snap) {
                             final quote = snap.data;
                             if (quote == null) return const SizedBox.shrink();
-                            final first = quote.cancelFirst;
-                            if (first != null) {
-                              final (title, body) = _cancelFirstWords(
-                                first,
-                                payments,
-                                maySendTwiceUntil: quote.maySendTwiceUntil,
-                              );
-                              return Padding(
-                                padding: const EdgeInsets.only(
-                                  top: AppSpacing.s,
-                                ),
-                                child: AlertCard(
-                                  title,
-                                  body: body,
-                                  onTap: _known(first) == null
-                                      ? null
-                                      : () => context.push('/proposal/$first'),
-                                ),
-                              );
-                            }
                             final at = quote.sendsAtHeight;
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                if (_mayPayTwice(quote) case final line?)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.s,
+                                    ),
+                                    child: MustSee(
+                                      what: line,
+                                      child: AlertCard(
+                                        line,
+                                        onTap: _opens(
+                                          quote.mayPayTwice!.payment,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 if (at != null)
                                   Padding(
                                     padding: const EdgeInsets.only(

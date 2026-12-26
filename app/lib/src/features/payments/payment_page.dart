@@ -384,6 +384,16 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
         const HiddenActivityCard(),
         const ReadingLine(),
         switch (model.kind) {
+          RequestKind.fine when model.mayPayTwice != null => MustSee(
+            what: model.mayPayTwice!,
+            child: AlertCard(
+              model.mayPayTwice!,
+              onTap: switch (input.find(review?.mayPayTwice?.payment ?? '')) {
+                final earlier? => () => openProposal(context, earlier.id),
+                null => null,
+              },
+            ),
+          ),
           RequestKind.fine || RequestKind.checking => const SizedBox.shrink(),
           RequestKind.dontApprove => AlertCard(
             model.pill!,

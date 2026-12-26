@@ -5722,7 +5722,7 @@ async fn review4_a_cancelled_payment_doesnt_go_out_because_its_proposer_paid_aga
     world.chain.mine(1);
     let right = world.members[0].pay(21 * ZEC).await;
     assert!(
-        matches!(right, Err(PayError::CancelFirst(id)) if id == wrong),
+        matches!(right, Err(PayError::MayPayTwice(found)) if found.payment == wrong),
         "{right:?}"
     );
     let second_tap = world.members[2]
@@ -5914,17 +5914,15 @@ async fn a_cancel_still_running_at_the_old_address_holds_back_the_same_payee() {
         let quoted = member
             .at(async |desk| {
                 desk.read_log_before().await;
-                desk.quote(vec![payee(ZEC)]).map(drop)
+                let (checked, _) = desk.quote(vec![payee(ZEC)]).unwrap();
+                desk.may_pay_twice(&[payee(ZEC)], &checked.coins)
             })
             .await
             .unwrap();
-        assert!(
-            matches!(quoted, Err(PayError::CancelFirst(id)) if id == payment),
-            "member {at}: {quoted:?}"
-        );
+        assert_eq!(quoted.map(|found| found.payment), Some(payment), "{at}");
         let paid = member.pay(ZEC).await;
         assert!(
-            matches!(paid, Err(PayError::CancelFirst(id)) if id == payment),
+            matches!(paid, Err(PayError::MayPayTwice(found)) if found.payment == payment),
             "member {at}: {paid:?}"
         );
     }
@@ -5943,7 +5941,7 @@ async fn a_cancel_still_running_at_the_old_address_holds_back_the_same_payee() {
     world.chain.mine(1);
     let at_once = world.members[0].pay(ZEC).await;
     assert!(
-        matches!(at_once, Err(PayError::MaySendTwice { payment: id, .. }) if id == payment),
+        matches!(at_once, Err(PayError::MayPayTwice(found)) if found.payment == payment),
         "{at_once:?}"
     );
     move_what_came_back(&mut world).await;
@@ -6451,7 +6449,7 @@ async fn paying_again_after_a_cancel(seed: u64, dice: &mut StdRng) {
     assert!(tapped.is_ok(), "seed {seed}: {tapped:?}");
     let again = world.members[0].pay(amount + ZEC).await;
     assert!(
-        matches!(again, Err(PayError::CancelFirst(id)) if id == wrong),
+        matches!(again, Err(PayError::MayPayTwice(found)) if found.payment == wrong),
         "seed {seed}: paid again before the cancel was through: {again:?}"
     );
     world.members[2].sync().await;
@@ -6879,7 +6877,7 @@ async fn a_newcomers_payment_waits_for_a_cancel_at_the_old_address() {
     let again = newcomer.pay(ZEC).await.unwrap();
     let refused = world.members[0].approve(again).await;
     assert!(
-        matches!(refused, Err(PayError::CancelFirst(id)) if id == payment),
+        matches!(refused, Err(PayError::MayPayTwice(found)) if found.payment == payment),
         "{refused:?}"
     );
     world.chain.set(|node| node.swallows = false);
@@ -6887,8 +6885,7 @@ async fn a_newcomers_payment_waits_for_a_cancel_at_the_old_address() {
     world.chain.mine(1);
     let refused = world.members[0].approve(again).await;
     assert!(
-        matches!(&refused, Err(PayError::Refused(why))
-            if why.contains(&Refusal::MaySendTwice(payment))),
+        matches!(refused, Err(PayError::MayPayTwice(found)) if found.payment == payment),
         "{refused:?}"
     );
     move_what_came_back(&mut world).await;
@@ -7730,7 +7727,7 @@ async fn a_newcomer_among((k, n): (u16, u16), seed: u64) -> CancelledBefore {
 }
 
 fn is_refused_for(refused: &Result<(), PayError>, payment: TxId) -> bool {
-    matches!(refused, Err(PayError::Refused(why)) if *why == [Refusal::MaySendTwice(payment)])
+    matches!(refused, Err(PayError::MayPayTwice(found)) if found.payment == payment)
 }
 
 async fn seen_again(member: &mut Member, payment: TxId) -> Option<ProposedAgain> {

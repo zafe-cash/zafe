@@ -2,12 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/formatting/payee_key.dart';
 import 'package:zafe/src/core/storage/payment_tries.dart';
-import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/features/home/home_model.dart';
 import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/payment_drafts.dart';
-import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'support/fakes.dart';
@@ -22,7 +20,7 @@ rust.ProposedAgainInfo _again({String author = ravi, bool approved = false}) =>
 
 final _refused = reviewRefused(
   rust.RefusalReason.over,
-  detail: rust.RefusalDetail.maySendTwice,
+  detail: rust.RefusalDetail.rival,
   rival: 'gone',
 );
 
@@ -33,20 +31,24 @@ void main() {
   });
 
   group('a request that would pay the same address twice', () {
-    test('says why and offers to propose it again', () {
-      final model = requestModel(inputOf(pay('a')), review: _refused);
-      expect(model.kind, RequestKind.over);
-      expect(model.asksToApprove, isFalse);
-      expect(model.pill, 'Can\'t be approved as it is');
-      expect(
-        model.line,
-        'An earlier payment to this address may still go out. '
-        'Propose this one again, so only one of them can.',
+    final until = tipHeight + 1152;
+
+    test('says so in one line and can still be approved', () {
+      final model = requestModel(
+        inputOf(pay('a')),
+        review: reviewOk(mayPayTwice: mayPayTwice('gone', until)),
       );
-      expect(model.again?.act, PageAct.proposeAgain);
+      expect(model.kind, RequestKind.fine);
+      expect(model.approveLabel, kPayAnyway);
+      expect(
+        model.mayPayTwice,
+        startsWith(
+          'An earlier payment to this address may still go out until ',
+        ),
+      );
     });
 
-    test('names the earlier payment when this device lists it', () {
+    test('names the earlier payment and counts the others', () {
       final gone = pay(
         'gone',
         amount: 3,
@@ -55,23 +57,18 @@ void main() {
       );
       final model = requestModel(
         inputOf(pay('a'), all: [gone]),
-        review: _refused,
+        review: reviewOk(mayPayTwice: mayPayTwice('gone', until, others: 2)),
       );
       expect(
-        model.line!.replaceAll('\u00a0', ' '),
-        startsWith('Ravi\'s 3 TAZ pays the same address and may still go out.'),
+        model.mayPayTwice!.replaceAll('\u00a0', ' '),
+        'Ravi\'s 3 TAZ and 2 more to this address may still go out.',
       );
     });
 
-    test('with no free coin gives the day, and no button', () {
-      final model = requestModel(
-        inputOf(pay('a'), maySendTwiceUntil: tipHeight + 1152),
-        review: _refused,
-      );
-      expect(model.again, isNull);
-      expect(model.pill, 'Can\'t be approved yet');
-      expect(model.line, contains('This one can be approved after '));
-      expect(model.line, isNot(contains('propose')));
+    test('an ordinary second bill says nothing', () {
+      final model = requestModel(inputOf(pay('a')), review: reviewOk());
+      expect(model.mayPayTwice, isNull);
+      expect(model.approveLabel, isNot(kPayAnyway));
     });
 
     test('points at the new one once somebody proposed it again', () {
@@ -81,7 +78,7 @@ void main() {
       );
       expect(model.pill, 'Ravi proposed it again');
       expect(model.line, 'Approve that one. $kOnlyOneGoesOut');
-      expect((model.opens, model.again), ('new', null));
+      expect(model.opens, 'new');
       final mine = requestModel(
         inputOf(pay('a', again: _again(author: me, approved: true))),
         review: _refused,
@@ -240,18 +237,14 @@ void main() {
 
   for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
     for (final scale in [1.0, if (platform == TargetPlatform.android) 2.0]) {
-      testWidgets('proposing again opens the review with the same payment, '
-          '$platform text $scale', (tester) async {
-        Object? opened;
+      testWidgets('a payment that may be a second one asks, and can be '
+          'approved anyway, $platform text $scale', (tester) async {
+        final calls = <String>[];
         await pumpRoute(
           tester,
           location: '/proposal/a',
           routes: {
             '/proposal/:id': (s) => ProposalScreen(id: s.pathParameters['id']!),
-            '/send': (s) {
-              opened = s.extra;
-              return const SizedBox();
-            },
           },
           size: platform == TargetPlatform.android
               ? const Size(360, 640)
@@ -259,19 +252,20 @@ void main() {
           textScale: scale,
           overrides: vaultOverrides(
             items: [pay('a')],
-            calls: [],
-            review: _refused,
+            calls: calls,
+            review: reviewOk(mayPayTwice: mayPayTwice('gone', tipHeight + 9)),
           ),
         );
-        expect(find.textContaining('may still go out.'), findsOneWidget);
-        expect(find.widgetWithText(AppButton, 'Approve'), findsNothing);
-        await tester.tap(find.text('Propose again').hitTestable());
-        await tester.pumpAndSettle();
-        final to = (opened! as SendPrefill).payments.single;
-        expect(
-          (to.address, to.amountZat, to.memo),
-          (payee, zat(80), 'Q1 grants'),
-        );
+        expect(find.textContaining('may still go out'), findsOneWidget);
+        expect(find.text('Approve'), findsNothing);
+        expect(find.text(kWait), findsOneWidget);
+        while (find.text(kPayAnyway).evaluate().isEmpty) {
+          await tester.tap(find.text('See the rest'));
+          await settleTaps(tester);
+        }
+        await tester.tap(find.text(kPayAnyway).hitTestable());
+        await settleTaps(tester);
+        expect(calls, contains('approve a anyway'));
       }, variant: TargetPlatformVariant.only(platform));
     }
   }

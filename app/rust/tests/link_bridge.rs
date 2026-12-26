@@ -371,7 +371,7 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
         ),
         (
             "approve",
-            kind(vault_ops::approve_proposal(from(), url(), id())),
+            kind(vault_ops::approve_proposal(from(), url(), id(), false)),
         ),
         (
             "reject",

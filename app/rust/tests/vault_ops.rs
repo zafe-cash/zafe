@@ -84,7 +84,8 @@ fn the_vault_answers_from_its_log_and_checks_input_before_any_server() {
         kind(vault_ops::approve_proposal(
             member(),
             nobody(),
-            "00".repeat(16)
+            "00".repeat(16),
+            false
         )),
         ZafeErrorKind::InvalidInput
     );

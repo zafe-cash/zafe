@@ -259,8 +259,8 @@ guess in 2^44. Linking a computer is the same: one phone per code.
 **Any one member can cancel a payment that can still go out, always.** Apps sign a cancel when a member
 taps it, and complete every cancel someone asked for, whatever a change says and whoever asked. There is
 no case in which an app refuses, and none in which it holds back: a payment its proposer made afterwards
-doesn't count as a correction that makes the cancel unnecessary. Paying again waits for the cancel
-instead (`PayError::CancelFirst`, which names the payment), and works from the block that mines it.
+doesn't count as a correction that makes the cancel unnecessary. Paying again leaves the cancel its coins, and warns
+(`PayError::MayPayTwice`) until the cancel is mined.
 
 A cancel spends the largest coin of the payment and returns it as one coin, so it takes that coin away
 from a move:

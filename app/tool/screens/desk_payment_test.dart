@@ -83,11 +83,7 @@ void main() {
       page(
         '07b-same-payee',
         now,
-        review: reviewRefused(
-          rust.RefusalReason.over,
-          detail: rust.RefusalDetail.maySendTwice,
-          rival: 'gone',
-        ),
+        review: reviewOk(mayPayTwice: mayPayTwice('gone', heightAt(goesOut))),
       ),
       page(
         '07c-proposed-again',

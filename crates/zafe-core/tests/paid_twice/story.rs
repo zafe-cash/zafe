@@ -207,6 +207,7 @@ struct Story {
     let_go: BTreeMap<TxId, usize>,
     asked_for: BTreeSet<TxId>,
     being_cancelled: BTreeSet<TxId>,
+    was_warned: BTreeSet<(MemberId, TxId)>,
     sent: BTreeMap<TxId, Vec<u8>>,
     change: Option<[u8; 32]>,
     was_asked_to_call_off: bool,
@@ -267,10 +268,8 @@ fn is_agreed(status: PaymentStatus) -> bool {
 
 fn named_by(error: &PayError) -> Option<TxId> {
     match error {
-        PayError::CancelFirst(id) => Some(*id),
-        PayError::MaySendTwice { payment, .. } => Some(*payment),
         PayError::Refused(why) => why.iter().find_map(|refusal| match refusal {
-            Refusal::MaySendTwice(id) | Refusal::CoinHeld(id) => Some(*id),
+            Refusal::CoinHeld(id) => Some(*id),
             _ => None,
         }),
         _ => None,
@@ -314,6 +313,7 @@ impl Story {
             let_go: BTreeMap::new(),
             asked_for: BTreeSet::new(),
             being_cancelled: BTreeSet::new(),
+            was_warned: BTreeSet::new(),
             sent: BTreeMap::new(),
             change: None,
             was_asked_to_call_off: false,
@@ -553,13 +553,24 @@ impl Story {
         let (to, amount) = (self.invoices[index].payee, self.invoices[index].amount);
         let address = address_of(to, self.dice.gen_bool(0.25));
         let before = self.members[who].book().await;
-        let answer = self.members[who].pay(terms(address, amount)).await;
+        let mut answer = self.members[who].pay(terms(address.clone(), amount)).await;
+        let warned = matches!(answer, Err(PayError::MayPayTwice(_)));
+        if warned {
+            self.say(|| format!("{who} is warned: {answer:?}"));
+            if self.dice.gen_bool(0.5) {
+                return;
+            }
+            answer = self.members[who].pay_anyway(terms(address, amount)).await;
+        }
         self.say(|| match &answer {
             Ok(id) => format!("{who} pays invoice {index} to {to}: {}", short(id)),
             Err(error) => format!("{who} can't pay invoice {index} to {to}: {error}"),
         });
         match answer {
             Ok(id) => {
+                if warned {
+                    self.was_warned.insert((self.members[who].key(), id));
+                }
                 self.explain(id, index, &before);
                 self.invoices[index].attempts.push(id);
                 let made = Made {
@@ -714,7 +725,15 @@ impl Story {
         let Some(id) = wanted.choose(&mut self.dice).copied() else {
             return;
         };
-        let answer = self.members[who].approve(id).await;
+        let mut answer = self.members[who].approve(id).await;
+        if matches!(answer, Err(PayError::MayPayTwice(_))) {
+            self.say(|| format!("{who} is warned about {}: {answer:?}", short(&id)));
+            if self.dice.gen_bool(0.5) {
+                return;
+            }
+            self.was_warned.insert((mine, id));
+            answer = self.members[who].approve_anyway(id).await;
+        }
         self.say(|| format!("{who} approves {}: {answer:?}", short(&id)));
         let Err(error) = answer else {
             return;
@@ -1185,7 +1204,9 @@ impl Story {
                 .collect();
             for (position, one) in ids.iter().enumerate() {
                 for other in &ids[position + 1..] {
-                    if let Some(all) = ending.together(*one, *other) {
+                    let was_told = self.was_everyone_warned(one, book)
+                        || self.was_everyone_warned(other, book);
+                    if let (false, Some(all)) = (was_told, ending.together(*one, *other)) {
                         found.push((index, *one, *other, all));
                     }
                 }
@@ -1204,6 +1225,12 @@ impl Story {
             };
             self.breaks(hole, why);
         }
+    }
+
+    fn was_everyone_warned(&self, id: &TxId, book: &Book) -> bool {
+        let honest = self.honest_keys();
+        let mut signers = book.signed[id].signers.iter();
+        signers.all(|key| !honest.contains(key) || self.was_warned.contains(&(*key, *id)))
     }
 
     async fn really_mined(&self, all: &BTreeSet<TxId>, book: &Book) -> bool {

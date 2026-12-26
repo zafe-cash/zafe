@@ -202,6 +202,19 @@ impl Member {
             .await
     }
 
+    pub async fn pay_anyway(&mut self, terms: PayeeTerms) -> Result<TxId, PayError> {
+        let mut dice = self.next_dice();
+        self.at(async |desk| desk.pay_anyway(vec![terms], &mut dice).await)
+            .await
+            .map(|(id, _)| id)
+    }
+
+    pub async fn approve_anyway(&mut self, id: TxId) -> Result<(), PayError> {
+        let mut dice = self.next_dice();
+        self.at(async |desk| desk.approve_anyway(&id, &mut dice).await.map(drop))
+            .await
+    }
+
     pub async fn give_up(&mut self, id: TxId) -> Result<Cancelled, PayError> {
         let mut dice = self.next_dice();
         self.at(async |desk| desk.cancel(&id, &mut dice).await)

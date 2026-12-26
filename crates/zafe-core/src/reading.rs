@@ -1,6 +1,5 @@
 use zafe_bonsai::{
     keys::{MemberKey, MemberSeed},
-    spending::REORG_MARGIN_BLOCKS,
     vault::Vault,
 };
 use zafe_proto::{Identity, MailboxId};
@@ -94,14 +93,7 @@ impl Reading {
     pub fn may_go_out_until(&self, payment: &LoggedPayment) -> Option<u32> {
         self.facts
             .may_have_run_out(payment)
-            .then(|| self.height_past(payment.live.expiry))
-    }
-
-    pub(crate) fn height_past(&self, expiry: u32) -> u32 {
-        let after_the_line = expiry
-            .saturating_add(REORG_MARGIN_BLOCKS + 1)
-            .saturating_sub(self.facts.view.surely_reached);
-        self.facts.height().saturating_add(after_the_line)
+            .then(|| self.facts.height_past(payment.live.expiry))
     }
 
     pub(crate) async fn open<S: ChainServer>(

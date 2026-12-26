@@ -1,9 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config/lightwalletd_presets.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../providers/chain_clock_provider.dart';
-import '../../providers/endpoints_provider.dart';
 import '../../providers/member_names_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/proposals_provider.dart';
@@ -35,13 +33,6 @@ PaymentPageInput paymentInputOf(
     hideAmounts: ref.watch(privacyModeProvider),
     cancelFailed: cancelFailed,
     replacesOld: quote?.replaces.contains(p.id),
-    cancelFirst: quote?.cancelFirst,
-    maySendTwiceUntil: quote?.maySendTwiceUntil,
-    asksASecond:
-        secondServerFor(
-          ref.watch(endpointsProvider.select((e) => e.lightwalletdUrl)),
-        ) !=
-        null,
     earlier: proposals.earlierPayments,
     payees: checksPayees && !proposalClosed(p)
         ? payeeChecks(proposals.payees, [for (final x in p.payments) x.address])

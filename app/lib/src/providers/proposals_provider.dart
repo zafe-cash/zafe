@@ -624,7 +624,11 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     proposalId: id,
   );
 
-  Future<rust.ApproveResult> approve(String id, {bool refresh = true}) async {
+  Future<rust.ApproveResult> approve(
+    String id, {
+    bool refresh = true,
+    bool payAnyway = false,
+  }) async {
     final vault = _vault;
     final result = await ref
         .read(relaunchGuardProvider)
@@ -634,6 +638,7 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
             source: vault.source!,
             lightwalletdUrl: _lightwalletdUrl,
             proposalId: id,
+            payAnyway: payAnyway,
           ),
         );
     if (state.sends[id] case final send? when !send.running) {

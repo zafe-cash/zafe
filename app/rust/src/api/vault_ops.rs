@@ -17,7 +17,9 @@ use zafe_core::{
     history,
     node::{self, NodeError},
     overview::{Overview, PaymentView, Spender, Stage},
-    payments::{self, Cancelled, PayError, SendResult, Shown, TermsBefore},
+    payments::{
+        self, Cancelled, IfPaidTwice, MayPayTwice, PayError, SendResult, Shown, TermsBefore,
+    },
     second_server::Backing,
     vault::{PayeeTerms, Step, StepKind},
 };
@@ -204,7 +206,6 @@ pub enum RefusalDetail {
     PolicyChanged,
     TooLate,
     Rival,
-    MaySendTwice,
     Other,
 }
 
@@ -326,6 +327,23 @@ pub struct ReviewInfo {
     pub change_zat: u64,
     pub is_public: bool,
     pub waits: bool,
+    pub may_pay_twice: Option<MayPayTwiceInfo>,
+}
+
+pub struct MayPayTwiceInfo {
+    pub payment: String,
+    pub until_height: u32,
+    pub others: u32,
+}
+
+impl From<MayPayTwice> for MayPayTwiceInfo {
+    fn from(found: MayPayTwice) -> Self {
+        Self {
+            payment: found.payment.to_string(),
+            until_height: found.until,
+            others: u32::try_from(found.others).unwrap_or(u32::MAX),
+        }
+    }
 }
 
 pub struct PaymentQuote {
@@ -335,8 +353,7 @@ pub struct PaymentQuote {
     pub counted_zat: u64,
     pub competes_with: Vec<String>,
     pub replaces: Vec<String>,
-    pub cancel_first: Option<String>,
-    pub may_send_twice_until: Option<u32>,
+    pub may_pay_twice: Option<MayPayTwiceInfo>,
     pub change_zat: Option<u64>,
 }
 
@@ -964,35 +981,7 @@ pub fn quote_payment(
     let payees = payees(&seat.material.descriptor.network, payments)?;
     seat.at_desk(&lightwalletd_url, async |desk| {
         desk.read_log_before().await;
-        let (quote, replaces) = match desk.quote(payees) {
-            Err(PayError::CancelFirst(blocking)) => {
-                return Ok(PaymentQuote {
-                    fee_zat: 0,
-                    sends_at_height: None,
-                    approve_by_height: None,
-                    counted_zat: 0,
-                    competes_with: Vec::new(),
-                    replaces: Vec::new(),
-                    cancel_first: Some(blocking.to_string()),
-                    may_send_twice_until: None,
-                    change_zat: None,
-                })
-            }
-            Err(PayError::MaySendTwice { payment, until }) => {
-                return Ok(PaymentQuote {
-                    fee_zat: 0,
-                    sends_at_height: None,
-                    approve_by_height: None,
-                    counted_zat: 0,
-                    competes_with: Vec::new(),
-                    replaces: Vec::new(),
-                    cancel_first: Some(payment.to_string()),
-                    may_send_twice_until: Some(until),
-                    change_zat: None,
-                })
-            }
-            quoted => quoted?,
-        };
+        let (quote, replaces) = desk.quote(payees.clone())?;
         Ok(PaymentQuote {
             fee_zat: quote.fee,
             sends_at_height: quote.wait.map(|wait| wait.lock_height),
@@ -1006,8 +995,7 @@ pub fn quote_payment(
                 .map(ToString::to_string)
                 .collect(),
             replaces: replaces.iter().map(ToString::to_string).collect(),
-            cancel_first: None,
-            may_send_twice_until: None,
+            may_pay_twice: desk.may_pay_twice(&payees, &quote.coins).map(Into::into),
             change_zat: Some(quote.change),
         })
     })
@@ -1182,6 +1170,10 @@ pub fn propose_payment_as_quoted(
             .iter()
             .map(|id| read_id(id))
             .collect::<Result<_, _>>()?,
+        if_paid_twice: match quote.may_pay_twice {
+            Some(_) => IfPaidTwice::PayAnyway,
+            None => IfPaidTwice::Ask,
+        },
     };
     seat.at_desk(&lightwalletd_url, async |desk| {
         let (id, _) = desk.pay_as_quoted(payees, &shown, &mut OsRng).await?;
@@ -1361,7 +1353,10 @@ pub fn review_proposal(
         Viewing::Member(seat) => seat.at_desk(&lightwalletd_url, async |desk| {
             match desk.terms_before(&id) {
                 Some(old) => Ok(review_before(&old)),
-                None => review_of(desk.review(&id)),
+                None => Ok(ReviewInfo {
+                    may_pay_twice: desk.may_pay_twice_with(&id).map(Into::into),
+                    ..review_of(desk.review(&id))?
+                }),
             }
         }),
         Viewing::Linked(seat) => {
@@ -1384,6 +1379,7 @@ fn review_before(old: &TermsBefore) -> ReviewInfo {
         change_zat: old.change,
         is_public: old.is_public,
         waits: old.waits,
+        may_pay_twice: None,
     }
 }
 
@@ -1399,6 +1395,7 @@ fn review_of(checked: Result<Checked, PayError>) -> Result<ReviewInfo, ZafeError
             change_zat: checked.change,
             is_public: checked.paid_as.iter().any(|paid| *paid != PaidAs::Shielded),
             waits: checked.wait.is_some(),
+            may_pay_twice: None,
         }),
         Err(PayError::Refused(refusals)) => Ok(ReviewInfo {
             verified: false,
@@ -1410,13 +1407,14 @@ fn review_of(checked: Result<Checked, PayError>) -> Result<ReviewInfo, ZafeError
             refusal: strongest(&refusals).map(|refusal| reason_of(refusal.kind())),
             detail: strongest(&refusals).map(detail_of),
             rival: refusals.iter().find_map(|refusal| match refusal {
-                Refusal::CoinHeld(rival) | Refusal::MaySendTwice(rival) => Some(rival.to_string()),
+                Refusal::CoinHeld(rival) => Some(rival.to_string()),
                 _ => None,
             }),
             fee_zat: 0,
             change_zat: 0,
             is_public: false,
             waits: false,
+            may_pay_twice: None,
         }),
         Err(PayError::OffTheClock) => Ok(ReviewInfo {
             verified: false,
@@ -1428,6 +1426,7 @@ fn review_of(checked: Result<Checked, PayError>) -> Result<ReviewInfo, ZafeError
             change_zat: 0,
             is_public: false,
             waits: false,
+            may_pay_twice: None,
         }),
         Err(error) => Err(error.into()),
     }
@@ -1449,7 +1448,6 @@ fn detail_of(refusal: &Refusal) -> RefusalDetail {
         Refusal::MustNotWait | Refusal::WaitTooLong => RefusalDetail::PolicyChanged,
         Refusal::TooLateToSign | Refusal::Expired => RefusalDetail::TooLate,
         Refusal::CoinHeld(_) => RefusalDetail::Rival,
-        Refusal::MaySendTwice(_) => RefusalDetail::MaySendTwice,
         _ => RefusalDetail::Other,
     }
 }
@@ -1466,12 +1464,16 @@ pub fn approve_proposal(
     source: VaultSource,
     lightwalletd_url: String,
     proposal_id: String,
+    pay_anyway: bool,
 ) -> Result<ApproveResult, ZafeError> {
     let id = read_id(&proposal_id)?;
     source
         .acting_seat()?
         .at_desk(&lightwalletd_url, async |desk| {
-            desk.approve(&id, &mut OsRng).await?;
+            match pay_anyway {
+                true => desk.approve_anyway(&id, &mut OsRng).await?,
+                false => desk.approve(&id, &mut OsRng).await?,
+            };
             let seen = Overview::of(desk)?;
             let stage = seen.payment(&id).map(|payment| payment.stage);
             Ok(ApproveResult {

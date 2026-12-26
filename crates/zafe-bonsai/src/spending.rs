@@ -64,7 +64,6 @@ pub struct Ended {
     pub cant_be_beside: Vec<TxId>,
     pub outflow: u64,
     pub payees: Vec<PayeeId>,
-    pub may_still_go_out: bool,
 }
 
 impl Ended {

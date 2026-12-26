@@ -36,7 +36,7 @@ use zafe_core::{
         VaultMaterial,
     },
     payments::{
-        send_ready, vault_address, Cancelled, Desk, PayError, PaymentStatus, SendResult, Shown,
+        send_ready, vault_address, Cancelled, Desk, IfPaidTwice, PayError, PaymentStatus, SendResult, Shown,
     },
     relay_client::{set_relay_alias, RelayClient},
     vault::{PayeeTerms, Purpose, VaultEvent, VaultState},
@@ -648,7 +648,7 @@ async fn the_same_payment_is_proposed_again_at_once_or_once_its_cancel_is_mined(
         if waits {
             assert!(matches!(
                 world.members[0].pay(20 * ZEC).await,
-                Err(PayError::CancelFirst(id)) if id == first
+                Err(PayError::MayPayTwice(found)) if found.payment == first
             ));
             world.members[2].sync().await;
             world.chain.mine(1);
@@ -1082,7 +1082,7 @@ async fn paying_again_after_a_cancel_without_enough_signatures_never_pays_twice(
     assert_eq!(world.members[0].status(old).await, PaymentStatus::Cancelled);
     assert!(matches!(
         world.members[4].pay(5 * ZEC).await,
-        Err(PayError::CancelFirst(_))
+        Err(PayError::MayPayTwice(_))
     ));
     world.members[2].sync().await;
     world.chain.mine(1);
@@ -1119,7 +1119,7 @@ async fn a_new_payment_never_takes_the_money_of_a_cancel_on_its_way() {
     let refused = world.members[4]
         .at(async |desk| desk.pay(other(), &mut rng()).await)
         .await;
-    assert!(matches!(refused.unwrap(), Err(PayError::CancelFirst(_))));
+    assert!(matches!(refused.unwrap(), Err(PayError::MayPayTwice(_))));
     world.members[2].sync().await;
     world.chain.mine(1);
     world.members[4]
@@ -1136,12 +1136,12 @@ async fn paying_again_waits_for_the_cancel_of_the_mistake_and_works_once_it_is_m
     world.members[0].cancel(mistake).await.unwrap();
     assert!(matches!(
         world.members[0].pay(5 * ZEC).await,
-        Err(PayError::CancelFirst(id)) if id == mistake
+        Err(PayError::MayPayTwice(found)) if found.payment == mistake
     ));
     assert_eq!(world.members[2].sync().await, [SendResult::Accepted]);
     assert!(matches!(
         world.members[0].pay(5 * ZEC).await,
-        Err(PayError::CancelFirst(_))
+        Err(PayError::MayPayTwice(_))
     ));
     world.chain.mine(1);
     let right = world.members[0].pay(5 * ZEC).await.unwrap();
@@ -1168,7 +1168,7 @@ async fn a_phone_completes_a_cancel_whatever_its_proposer_tried_after_it() {
         })
         .await
         .unwrap();
-    assert!(matches!(again, Err(PayError::CancelFirst(_))), "{again:?}");
+    assert!(matches!(again, Err(PayError::MayPayTwice(_))), "{again:?}");
     assert_eq!(tried.len(), 1);
     world.chain.mine(1);
     assert!(matches!(
@@ -1192,7 +1192,7 @@ async fn a_correction_drafted_before_the_cancel_was_ready_waits_for_it() {
         })
         .await
         .unwrap();
-    assert!(matches!(refused, Err(PayError::CancelFirst(id)) if id == mistake));
+    assert!(matches!(refused, Err(PayError::MayPayTwice(found)) if found.payment == mistake));
 }
 
 #[tokio::test]
@@ -1221,7 +1221,7 @@ async fn a_new_payment_never_holds_back_the_cancel_of_one_that_others_approved()
     world.members[0].cancel(old).await.unwrap();
     assert!(matches!(
         world.members[0].pay(5 * ZEC).await,
-        Err(PayError::CancelFirst(_))
+        Err(PayError::MayPayTwice(_))
     ));
     assert_eq!(world.members[2].sync().await, [SendResult::Accepted]);
 }
@@ -2722,7 +2722,7 @@ async fn real_cancels_nobody_wanted_hold_the_others_one_day_at_most() {
         let blocked = world.members[1].pay(ZEC).await;
         match round {
             0 => assert!(
-                matches!(blocked, Err(PayError::CancelFirst(_))),
+                matches!(blocked, Err(PayError::MayPayTwice(_))),
                 "{blocked:?}"
             ),
             _ => assert!(blocked.is_ok(), "round {round}: {blocked:?}"),
@@ -2744,6 +2744,7 @@ async fn a_payment_goes_out_only_as_shown() {
         fee: quoted.fee,
         sends_at: quoted.wait.map(|wait| wait.lock_height),
         replaces: vec![],
+        if_paid_twice: IfPaidTwice::Ask,
     };
     assert!(shown.sends_at.is_some());
     let others = [
@@ -3970,7 +3971,7 @@ async fn a_member_doesnt_approve_a_payee_whose_cancel_is_running() {
     world.members[2].cancel(mistake).await.unwrap();
     let refused = world.members[1].approve(right).await;
     assert!(
-        matches!(refused, Err(PayError::CancelFirst(id)) if id == mistake),
+        matches!(refused, Err(PayError::MayPayTwice(found)) if found.payment == mistake),
         "{refused:?}"
     );
     world.chain.set(|node| node.swallows = false);
@@ -3978,7 +3979,7 @@ async fn a_member_doesnt_approve_a_payee_whose_cancel_is_running() {
     world.chain.mine(1);
     let refused = world.members[1].approve(right).await;
     assert!(
-        matches!(&refused, Err(PayError::Refused(why)) if *why == [Refusal::MaySendTwice(mistake)]),
+        matches!(refused, Err(PayError::MayPayTwice(found)) if found.payment == mistake),
         "{refused:?}"
     );
     let again = world.members[0].pay(5 * ZEC).await.unwrap();

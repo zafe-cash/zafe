@@ -124,13 +124,6 @@ extension _DeskProposal on _ProposalScreenState {
     if (!asks) {
       return [
         ?decline,
-        if (model.again case final again?)
-          DeskButton(
-            key: const ValueKey('propose again'),
-            label: again.label,
-            large: true,
-            onPressed: () => _proposeAgain(p),
-          ),
         if (model.canCancel) _deskCancel(p, DeskButtonKind.secondary),
       ];
     }
@@ -139,7 +132,9 @@ extension _DeskProposal on _ProposalScreenState {
       ?decline,
       DeskActionButton(
         key: const ValueKey('approve'),
-        label: isHiding ? kApproveAnyway : model.approveLabel,
+        label: isHiding && model.mayPayTwice == null
+            ? kApproveAnyway
+            : model.approveLabel,
         large: true,
         kind: isHiding || model.isCareful
             ? DeskButtonKind.secondary
@@ -147,9 +142,16 @@ extension _DeskProposal on _ProposalScreenState {
         doneLabel: 'Approved',
         enabled: model.canApprove || _holdRequest,
         afterSeen: true,
-        onPressed: _approveRequest,
+        onPressed: () => _approveRequest(payAnyway: model.mayPayTwice != null),
         onDone: _afterApprove,
       ),
+      if (model.mayPayTwice != null)
+        DeskButton(
+          key: const ValueKey('wait'),
+          label: kWait,
+          large: true,
+          onPressed: _leave,
+        ),
     ];
   }
 

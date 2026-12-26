@@ -359,8 +359,8 @@ async fn paid_again(case: Case, seed: u64) -> [bool; 2] {
     };
     let again = match members[honest].pay(address_of(SHOP), ZEC).await {
         Ok(again) => again,
-        Err(PayError::CancelFirst(id)) => {
-            assert_eq!(id, first);
+        Err(PayError::MayPayTwice(found)) => {
+            assert_eq!(found.payment, first);
             return mined(None);
         }
         Err(error) => panic!("{case:?}: {error:?}"),
@@ -538,10 +538,10 @@ async fn a_repeat_waits_for_a_cancel_that_was_agreed() {
         panic!("{answer:?}")
     };
     members[1].approve(way_out).await;
-    let quote = members[2].quote(address_of(SHOP), ZEC).await;
+    let warned = members[2].pay(address_of(SHOP), ZEC).await;
     assert!(
-        matches!(quote, Err(PayError::CancelFirst(id)) if id == first),
-        "{quote:?}"
+        matches!(warned, Err(PayError::MayPayTwice(found)) if found.payment == first),
+        "{warned:?}"
     );
     let other = members[2].quote(address_of(SOMEONE_ELSE), ZEC).await;
     assert!(other.is_ok(), "{other:?}");

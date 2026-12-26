@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
+import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/vault_address_provider.dart';
@@ -180,52 +181,20 @@ void main() {
     );
   });
 
-  testWidgets('refused while the last payment is cancelling', (tester) async {
-    final calls = await _review(
-      tester,
-      quote: quoteOf(cancelFirst: 'c1'),
-      items: [
-        pay(
-          'c1',
-          approvals: [maya, me],
-          stage: rust.ProposalStage.cancelling,
-          cancelSigners: [me, maya],
-        ),
-      ],
-    );
-    final shown = shownText(tester);
-    expect(shown, contains('Waiting for a cancel to confirm'));
-    expect(shown, contains('pays the same address'));
-    expect(shown, contains('You can propose this right after.'));
-    await tester.tap(find.text('Propose and approve'), warnIfMissed: false);
-    await settleTaps(tester);
-    expect(calls, isEmpty);
-    await tester.tap(find.text('Waiting for a cancel to confirm'));
-    await settleTaps(tester);
-    expect(find.text('PAYMENT c1'), findsOneWidget);
-  });
-
-  testWidgets('it can be proposed by itself once the cancel confirms', (
+  testWidgets('an earlier payment that may still go out asks before the tap', (
     tester,
   ) async {
     final calls = await _review(
       tester,
-      quote: quoteOf(cancelFirst: 'c1'),
-      items: const [],
+      quote: quoteOf(mayPayTwice: mayPayTwice('c1', heightAt(goesOut))),
+      items: [
+        pay('c1', approvals: [maya, me], stage: rust.ProposalStage.cancelling),
+      ],
     );
-    await tester.tap(find.text('Propose and approve'), warnIfMissed: false);
-    await settleTaps(tester);
-    expect(calls, isEmpty);
-    final container = ProviderScope.containerOf(
-      tester.element(find.text('Propose and approve')),
-    );
-    (container.read(proposalsProvider.notifier) as RecordingProposals)
-            .nextQuote =
-        quoteOf();
-    await tester.pump(const Duration(seconds: 11));
-    await settleTaps(tester);
-    expect(find.text('Waiting for a cancel to confirm'), findsNothing);
-    await tester.tap(find.text('Propose and approve'));
+    expect(shownText(tester), contains('to this address may still go out'));
+    expect(find.text('Propose and approve'), findsNothing);
+    expect(find.text(kWait), findsOneWidget);
+    await tester.tap(find.text(kPayAnyway));
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose 1']);
   });

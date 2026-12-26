@@ -400,33 +400,6 @@ void main() {
     expect(page([me]).note, contains('once the cancel confirms'));
   });
 
-  test('propose again waits while another cancel is on its way', () {
-    final blocker = pay(
-      'b',
-      amount: 15,
-      author: ravi,
-      stage: rust.ProposalStage.cancelling,
-      cancelSigners: [me],
-    );
-    final mine = pay(
-      'a',
-      author: me,
-      approvals: [me],
-      waits: false,
-      stage: rust.ProposalStage.notApproved,
-    );
-    final m = paymentPage(
-      inputOf(mine, all: [mine, blocker], cancelFirst: 'b'),
-    );
-    expect(m.buttons, const [
-      PageButton(PageAct.proposeAgain, _filled, enabled: false),
-    ]);
-    expect(m.note, contains('15'));
-    expect(m.note, contains('needs another signer\'s device'));
-    expect(m.note, contains('You can propose again once that confirms.'));
-    expect(paymentPage(inputOf(mine)).buttons.single.enabled, isTrue);
-  });
-
   test('a payment at the old address: no approval, its cancel stays', () {
     PaymentPageModel page(rust.ProposalInfo p) =>
         paymentPage(inputOf(atOld(p)));
@@ -526,23 +499,6 @@ void main() {
       ),
     );
     expect(m.alert!.title, kServersDiffer);
-  });
-
-  test('paying again says until when the first may still go out', () {
-    final clock = clockAt(now);
-    final until = heightAt(expires);
-    expect(
-      waitsForTheFirst(clock, until, asksASecond: true),
-      'Zafe can\'t rule out that both go out. You can propose this after ${dayOf(expires)}, or once a second Zcash server confirms the cancel.',
-    );
-    expect(
-      waitsForTheFirst(clock, until, asksASecond: false),
-      endsWith('after ${dayOf(expires)}.'),
-    );
-    expect(
-      waitsForTheFirst(clock, clock.height, asksASecond: true),
-      kTakeBackTheOther,
-    );
   });
 
   test('a cancel that waits for days says since when, not 15 minutes', () {

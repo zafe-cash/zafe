@@ -46,7 +46,6 @@ async fn shrink(mut plan: Plan, hole: Hole) -> Plan {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "today's code still has the holes of review 15, docs/tracker.md"]
 async fn whatever_dishonest_members_do_nobody_is_paid_twice() {
     let first = number("ZAFE_TWICE_FIRST_SEED").unwrap_or(0);
     let count = number("ZAFE_TWICE_SEEDS").unwrap_or(SEEDS);

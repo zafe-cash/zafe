@@ -199,12 +199,11 @@ either. The ones that lose money when broken:
   proposed.
 - **"Mined" is one server's word** (spec "A payment that ended because another was mined"): a payment with k
   approvals or mine that lost its coins is `spending::Ended`, not gone, until `is_surely_past`. A new one to the
-  same payee must spend a coin that exists only if the first didn't go out (`Refusal::MaySendTwice`), and the limit
+  same payee spends a coin that exists only if the first didn't go out, or the phone warns, and the limit
   counts both unless it does. Planner and check read the same `Facts::ended`; never lift it by log order (a proposer
   picks that) or the server's height. `second_server` asks another operator by transaction ID: a hint that lifts the
   same-payee rule and the words, never the limit, never awaited by a tap, none for a custom server
-  (`secondServerFor`). A payment this phone refuses for it is proposed again from here (`refused_here`), with coins
-  of both; never add a log record for it. **Compare payees by `PayeeId`, in Dart `isSamePayee`/`PayeeKey`, never as
+  (`secondServerFor`). **Compare payees by `PayeeId`, in Dart `isSamePayee`/`PayeeKey`, never as
   text.** `TestChain::send` refuses missing inputs like a real node; keep it so.
 - **Only `ChainView::is_surely_past` ends a cancel**: `send_kept`, `back_cancels` and `cancel` never
   forget or skip one by a server's height or history. `check_cancel` judges it against the payment
@@ -219,9 +218,7 @@ either. The ones that lose money when broken:
   `state.payment` where `Facts` is at hand.
 - **The limit reads `Facts::left`**, which dates a payment by its own evidence (`Movement::at_least_at`) and
   adds approved ones of the earlier log.
-- **One member's entry may block the others only while it is real**: `Reading::is_worth_waiting_for` (possible,
-  its cancel signable, signed by others or the author's first in a day). A new rule that refuses because of
-  someone's entry needs the same bound.
+- **One member's entry never blocks the others' payments**: it warns (`MayPayTwice`), and a tap on Pay anyway goes on.
 - **A cancel goes to the chain first, the log second** (`Desk::cancel`, `open_to_cancel`, `log_kept_cancels`):
   no relay, full log or bad chain copy may stop it, nor a server that never finishes answering
   (`LONGEST_READ_BEFORE_THE_COPY`, for the log and for the chain). Due payments go out from the log copy too
@@ -242,7 +239,7 @@ either. The ones that lose money when broken:
   software can keep back the signature, so never call the cancel guaranteed. **The one signature made without
   a tap**: `back_cancels` signs a cancel another member asked for while signatures are missing; it can only
   return a coin to the vault. Until the cancel is mined the payment keeps its coins: a new payment that needs them
-  or pays the same address is refused (`CancelFirst`), or the cancel would beat it;
+  has to wait, and one to the same address warns (`MayPayTwice`);
   only its proposer may pay again at once, while nobody else approved (`is_corrected`). `TakeBack` is only for payments
   that don't wait. Changes of members or policy
   must stay at k, or a member could block their own removal.
@@ -274,9 +271,9 @@ either. The ones that lose money when broken:
   earlier address warns and never blocks** (user decision 2026-12-24; `stuck_at_earlier`,
   `Desk::approve_change_seeing` refuses with `StuckAtOldAddresses` when more is there than the person saw).
   Members who left never help move money. **No payment counts as proposed again**: a cancel is completed
-  whatever came after it, and paying again waits (`CancelFirst`). **After the switch the old vault stays a
-  desk** while a payment there can still go out (a cancel running there also holds the same payee back in the new
-  vault: `read_log_before`, `cancelling_before`; `Desk::resend_earlier` syncs it, `Desk::cancel` reaches it,
+  whatever came after it, and paying again warns (`MayPayTwice`). **After the switch the old vault stays a
+  desk** while a payment there can still go out (paying the same payee in the new vault warns:
+  `read_log_before`, `Facts::before`; `Desk::resend_earlier` syncs it, `Desk::cancel` reaches it,
   `Overview` lists it). An app signs a set only with a quarter day of signing time left
   (`LEAST_SIGNING_BLOCKS`, `Facts::has_time`) and, when enough old members stay, only one payment per coin
   (`MoveTerms.one_coin_each`); the second done path needs `Clock::is_sure`.
@@ -299,11 +296,15 @@ either. The ones that lose money when broken:
   has seeded runs (`seeded_runs_keep_cancels_working_and_strand_nothing`, `ZAFE_MEMBER_SEEDS`,
   `ZAFE_MEMBER_FIRST_SEED`): seven scenarios, and the default seven seeds fail when one of their rules is
   switched off. Add a scenario with each new rule and check that.
-- **A payment that looks over can still be mined until its expiry** (taken back, declined or
-  late: `Desk::is_given_up`; or short of approvals with a cancel proposed that others must sign), because other software
-  can add the missing signatures. A new
-  payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a
-  payment as safe. `Facts::still_replaced` drops replaced payments that expired, or later approvals fail.
+- **A payment that looks over can still be mined until its expiry** (taken back, declined, late or being cancelled),
+  because other software can add the missing signatures. **Paying its payee again has one rule**
+  (`Facts::earlier_to`, `may_pay_twice`; spec "Paying the same payee again"): the new payment spends a coin of
+  each where it fits, every approver's phone asks its own list, and what isn't ruled out is one sentence with Wait or
+  Pay anyway. Warn, never refuse; an approval is final, so nothing may need an earlier approver's phone again.
+  The list counts signatures of the transaction, never one record's author or approvals. Never show such a payment as safe.
+  `Facts::still_replaced` drops replaced payments that expired, or later approvals fail. After changing the planner run
+  the adversary test with more seeds: `ZAFE_TWICE_SEEDS=240 cargo test -p zafe-core --test paid_twice` (`ZAFE_TWICE_FIRST_SEED`,
+  `ZAFE_TWICE_SHRINK=1` for a short story).
 - **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide. So does the
   coin that rules out an ended payment, if there is a choice; a replaced payment's coin is always the largest, so that
   two repeats of it collide on purpose.

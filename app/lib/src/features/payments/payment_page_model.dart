@@ -167,9 +167,6 @@ class PaymentPageInput {
     this.all = const [],
     this.cancelFailed,
     this.replacesOld,
-    this.cancelFirst,
-    this.maySendTwiceUntil,
-    this.asksASecond = false,
     this.hideAmounts = false,
     this.earlier,
     this.isServerDown = false,
@@ -197,9 +194,6 @@ class PaymentPageInput {
   final List<rust.ProposalInfo> all;
   final CancelFailure? cancelFailed;
   final bool? replacesOld;
-  final String? cancelFirst;
-  final int? maySendTwiceUntil;
-  final bool asksASecond;
   final bool hideAmounts;
 
   String amount(BigInt zat) =>
@@ -383,36 +377,20 @@ String? _againNote(PaymentPageInput input) => switch (input.replacesOld) {
   _ => null,
 };
 
-String waitsForTheFirst(
-  ChainClock? clock,
-  int until, {
-  required bool asksASecond,
-}) => clock == null || clock.reached(until)
-    ? kTakeBackTheOther
-    : 'Zafe can\'t rule out that both go out. You can propose this after ${clock.day(until)}${asksASecond ? ', or once a second Zcash server confirms the cancel' : ''}.';
+const kPayAnyway = 'Pay anyway';
+const kWait = 'Wait';
 
-const kTakeBackTheOther =
-    'Zafe can\'t rule out that it was sent. Cancel the payment that holds its money, then propose this.';
-
-String _approvableOnce(PaymentPageInput input, int until) {
-  final clock = input.clock;
-  if (clock == null || clock.reached(until)) {
-    return 'This one can be approved once that is settled.';
+String mayPayTwiceLine(
+  rust.MayPayTwiceInfo found, {
+  required String? earlier,
+  required ChainClock? clock,
+}) {
+  final first = earlier ?? 'An earlier payment';
+  if (found.others > 0) {
+    return '$first and ${found.others} more to this address may still go out.';
   }
-  final or = input.asksASecond
-      ? ', or once a second Zcash server confirms the cancel'
-      : '';
-  return 'This one can be approved after ${clock.day(until)}$or.';
-}
-
-String _againAfter(PaymentPageInput input, String cancelling) {
-  if (input.maySendTwiceUntil case final until?) {
-    return '${input.describe(cancelling)} may still go out. ${waitsForTheFirst(input.clock, until, asksASecond: input.asksASecond)}';
-  }
-  final other = input.find(cancelling);
-  final needsPhone =
-      other != null && other.cancelSigners.length < other.threshold;
-  return '${input.describe(cancelling)} is being cancelled${needsPhone ? ', which needs another signer\'s device' : ''}. You can propose again once that confirms.';
+  final until = clock == null ? '' : ' until ${clock.day(found.untilHeight)}';
+  return '$first to this address may still go out$until.';
 }
 
 const kServersDiffer = 'Zcash servers disagree';
@@ -529,25 +507,11 @@ List<PageButton> _afterFailedCancel(CancelFailure failed) => [
 ];
 
 PaymentPageModel paymentPage(PaymentPageInput input) {
-  final own =
+  final model =
       input.proposal.isAtTheOldAddress &&
           !pastExpiry(input.proposal, input.clock)
       ? _atOldAddress(input)
       : _pageOf(input);
-  final first = input.cancelFirst;
-  final model =
-      first == null ||
-          !own.buttons.any((b) => b.act == PageAct.proposeAgain && b.enabled)
-      ? own
-      : own.copyWith(
-          note: _againAfter(input, first),
-          buttons: [
-            for (final b in own.buttons)
-              b.act == PageAct.proposeAgain
-                  ? PageButton(b.act, b.style, enabled: false)
-                  : b,
-          ],
-        );
   if (_proposedAgain(input, model) case final again?) return again;
   final cancel = input.proposal.replacedBy;
   final live = switch (input.proposal.stage) {
@@ -1084,15 +1048,12 @@ class RequestModel {
     this.lookalikes = const [],
     this.opensStatus = false,
     this.opens,
-    this.again,
-    this.isRefusedForAnother = false,
+    this.mayPayTwice,
   });
 
-  final bool isRefusedForAnother;
+  final String? mayPayTwice;
 
   final String? opens;
-
-  final PageButton? again;
 
   final List<LookalikeWarning> lookalikes;
 
@@ -1432,18 +1393,18 @@ RequestModel requestModel(
     String? line,
     bool opensStatus = false,
     String? opens,
-    PageButton? again,
-    bool isRefusedForAnother = false,
+    String? mayPayTwice,
   }) => RequestModel(
     kind: kind,
-    isRefusedForAnother: isRefusedForAnother,
+    mayPayTwice: mayPayTwice,
     opens: opens,
-    again: again,
     opensStatus: opensStatus,
-    approveLabel: isDoubted
+    approveLabel: mayPayTwice != null
+        ? kPayAnyway
+        : isDoubted
         ? checkedIt(p.author == input.me ? null : input.who(p.author), label)
         : label,
-    isCareful: isDoubted,
+    isCareful: isDoubted || mayPayTwice != null,
     pill: pill,
     line: line,
     waitPill: kind == RequestKind.over ? null : waitPill,
@@ -1466,7 +1427,21 @@ RequestModel requestModel(
     );
   }
   if (review == null) return of(RequestKind.checking);
-  if (review.verified) return of(RequestKind.fine);
+  if (review.verified) {
+    return of(
+      RequestKind.fine,
+      mayPayTwice: switch (review.mayPayTwice) {
+        final found? => mayPayTwiceLine(
+          found,
+          earlier: input.find(found.payment) == null
+              ? null
+              : input.describe(found.payment),
+          clock: input.clock,
+        ),
+        null => null,
+      },
+    );
+  }
   final again = p.author == input.me
       ? 'Propose it again.'
       : 'Nothing to do. ${input.who(p.author)} must propose it again.';
@@ -1480,27 +1455,6 @@ RequestModel requestModel(
             : 'Approve that one. $kOnlyOneGoesOut',
         opens: again.id,
       );
-    }
-    if (review.detail == rust.RefusalDetail.maySendTwice &&
-        review.rival != null) {
-      final before = input.find(review.rival!) == null
-          ? 'An earlier payment to this address may still go out.'
-          : '${input.describe(review.rival!)} pays the same address and may still go out.';
-      return switch (input.maySendTwiceUntil) {
-        final until? => of(
-          RequestKind.over,
-          isRefusedForAnother: true,
-          pill: 'Can\'t be approved yet',
-          line: '$before ${_approvableOnce(input, until)}',
-        ),
-        null => of(
-          RequestKind.over,
-          isRefusedForAnother: true,
-          pill: 'Can\'t be approved as it is',
-          line: '$before Propose this one again, so only one of them can.',
-          again: const PageButton(PageAct.proposeAgain, PageButtonStyle.filled),
-        ),
-      };
     }
   }
   switch (review.refusal) {
