@@ -53,8 +53,15 @@ import { appName } from '../../config';
     <div><dt>The vault received many payments</dt><dd>One payment can use up to 50 of them. Send it, then use <b>Send all</b> again until the vault is empty.</dd></div>
     <div><dt>You once received a tiny amount</dt><dd>A single payment of 0.00001 ZEC or less costs more to send than it is worth. It can’t be moved, and the balance doesn’t count it.</dd></div>
     <div><dt>There is no Send all</dt><dd>It needs version 0.1.33 of the old app, on the phone.</dd></div>
+    <div><dt>The old app can’t reach the server</dt><dd>Members approve through the vault’s server. If it stays down, the old app can move the vault to another one that runs the old version. The money is on Zcash, not on the server.</dd></div>
     <div><dt>Someone lost their phone</dt><dd>They restore their backup in the old app on another phone. The others can also move the money without them if enough members are left.</dd></div>
   </dl>
+
+  <h2>If a setup was half done</h2>
+  <p>
+    The old app no longer creates or joins vaults, and its invites no longer work. Open the unfinished vault
+    there and tap <b>Cancel setup</b>. No money is in it. Then start a new vault in {appName}.
+  </p>
 
   <h2>Which app is which</h2>
   <ul>

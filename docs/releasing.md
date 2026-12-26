@@ -41,12 +41,15 @@ Nothing below exists yet. In this order:
 5. **Play Console.** Create the app "Zafe 2" with its own listing and answers. Upload the first bundle to
    internal testing by hand: the API can't make a new app's first release. A package name can never be changed.
 6. **Play access.** Give both service accounts access to the new app: the uploader only to testing tracks, the
-   other to production.
+   other to production. In the GitHub environment `play-production` allow the branch `old-vaults` next to
+   `main`: each app is promoted from its own branch.
 7. **Certificate again.** Add Play's own SHA-256 (App integrity) after the upload key, separated by a comma,
    and run the Site workflow. Until then links open the browser on Play installs.
-8. **DNS.** Nothing for links: both apps use `zafe.cash` and `testnet.zafe.cash`. The new server needs its two
+8. **Site.** When Play shows the new app to everyone, set the variable `ZAFE_PLAY_LIVE` to `1` and run the Site
+   workflow. Until then the site has no Play buttons for it.
+9. **DNS.** Nothing for links: both apps use `zafe.cash` and `testnet.zafe.cash`. The new server needs its two
    records ([two-servers.md](two-servers.md), step 5).
-9. **Old listing.** Once the new app is out, say in the old app's store text that new vaults are made in
+10. **Old listing.** Once the new app is out, say in the old app's store text that new vaults are made in
    Zafe 2. Don't unpublish it: people need it to move their money.
 
 ## Each release

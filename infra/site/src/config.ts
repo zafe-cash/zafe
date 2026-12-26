@@ -9,6 +9,7 @@ export const testnetUrl = process.env.ZAFE_TESTNET_URL || '';
 export const xUrl = 'https://x.com/zafecash';
 export const sourceUrl = process.env.ZAFE_SOURCE_URL || repo;
 export const playUrl = `https://play.google.com/store/apps/details?id=${appScheme}`;
+export const isOnPlay = process.env.ZAFE_PLAY_LIVE === '1';
 export const oldAppPlayUrl = 'https://play.google.com/store/apps/details?id=xyz.zafe.zafe';
 export const oldAppReleaseUrl = process.env.ZAFE_OLD_APP_URL || `${repo}/releases`;
 const tag = downloadUrl.match(/\/releases\/tag\/(app-mainnet-v([0-9][0-9A-Za-z.+-]*))$/);

@@ -73,8 +73,8 @@ gets its fixes from `old-vaults`. Nobody is updated from one to the other.
 
 8. **Agent and owner: merge `bonsai` into `main`,** only now. The push builds
    `ghcr.io/zafe-cash/zafe-relay-bonsai` and deploys the new testnet. *Live users: the website and its docs
-   change to the new app at once, so the download page points at a listing that
-   isn't there yet: keep steps 8 to 12 close together, or merge the site last. Neither old server is touched.* Owner: make the new image public in
+   change to the new app at once. Until step 12 the download page says it isn't out
+   yet and still offers the old app. Neither old server is touched.* Owner: make the new image public in
    GitHub's package settings, or people who run their own server can't get it.
    Rollback: `sudo zafe-bonsai testnet stop` on the machine; revert the merge for the website.
 9. **Agent: point the new app at the name.** `kMainnetRelayUrl` in
@@ -90,7 +90,8 @@ gets its fixes from `old-vaults`. Nobody is updated from one to the other.
     `sqlite3` (`PRAGMA integrity_check`).
     Rollback: `sudo zafe-bonsai mainnet rollback`, or `stop` for the first one.
 12. **Owner: release the new app.** First delete `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again, or nobody can create a vault. Then
-    tag `app-mainnet-v2.0.0` and promote it ([releasing.md](releasing.md)). *Live users of the old app: nothing
+    tag `app-mainnet-v2.0.0` and promote it ([releasing.md](releasing.md)). Once Play shows it, set the
+    repository variable `ZAFE_PLAY_LIVE` to `1` and run the Site workflow. *Live users of the old app: nothing
     changes, it is another app.* Rollback: halt the rollout in Play. Whoever has the new app keeps it.
 
 ## While both run

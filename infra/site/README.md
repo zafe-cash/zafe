@@ -103,6 +103,7 @@ ZAFE_ANDROID_CERT_SHA256=<release cert SHA-256>[,<Play's>] \   # the old app
 ZAFE_IOS_APP_IDS=<TeamID>.cash.zafe.app \   # optional, once there is an iOS build
 ZAFE_DOWNLOAD_URL=https://… \               # optional: the mainnet release page; unset: no APK on /download
 ZAFE_TESTNET_URL=https://… \                # optional: the testnet release page
+ZAFE_PLAY_LIVE=1 \                        # once the new app is public on Google Play; else no Play buttons
 ZAFE_OLD_APP_URL=https://… \                 # optional: the old app's release page
 ZAFE_SOURCE_URL=https://… \                 # optional, default: the GitHub repo
 infra/site/build.sh                          # same as npm run build

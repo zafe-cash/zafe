@@ -1,7 +1,7 @@
 ---
 import QRCode from 'qrcode';
 import BrandIcon from './BrandIcon.astro';
-import { appName, playUrl } from '../config';
+import { appName, isOnPlay, playUrl } from '../config';
 
 interface Props {
   id: string;
@@ -11,7 +11,7 @@ interface Props {
 const { id, icon = false, class: className } = Astro.props;
 const cls = className ?? (icon ? 'tab-icon' : 'hx-play');
 const content = Astro.slots.has('default') ? await Astro.slots.render('default') : null;
-const label = icon ? `Get ${appName} on Google Play` : undefined;
+const label = icon ? (isOnPlay ? `Get ${appName} on Google Play` : `Get ${appName}`) : undefined;
 const qr = (await QRCode.toString(playUrl, {
   type: 'svg',
   margin: 0,
@@ -20,6 +20,7 @@ const qr = (await QRCode.toString(playUrl, {
 })).replace('<svg ', `<svg class="play-qr-code" role="img" aria-label="QR code for ${appName} on Google Play" `);
 ---
 
+{isOnPlay ? <>
 <a class={`${cls} play-direct`} href={playUrl} target="_blank" rel="noopener noreferrer" aria-label={label}>{content ? <Fragment set:html={content} /> : <><BrandIcon name="googleplay" />{!icon && <span>Get it on Google Play</span>}</>}</a>
 <button class={`${cls} play-open`} type="button" popovertarget={id} aria-label={label}>{content ? <Fragment set:html={content} /> : <><BrandIcon name="googleplay" />{!icon && <span>Get it on Google Play</span>}</>}</button>
 <div class="play-pop" id={id} popover>
@@ -27,3 +28,4 @@ const qr = (await QRCode.toString(playUrl, {
   <p class="play-pop-title">Scan with your phone</p>
   <p class="play-pop-links"><a href={playUrl} target="_blank" rel="noopener noreferrer">Open Google Play</a><button type="button" popovertarget={id} popovertargetaction="hide">Close</button></p>
 </div>
+</> : <a class={cls} href="/download" aria-label={label}>{content ? <Fragment set:html={content} /> : icon ? <BrandIcon name="googleplay" /> : <span>Get {appName}</span>}</a>}

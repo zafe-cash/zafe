@@ -4,12 +4,12 @@ import PlayButton from '../components/PlayButton.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import Waitlist from '../components/Waitlist.astro';
-import { apkCertSha256, apkUrl, apkVersion, appName, downloadUrl, oldAppPlayUrl, oldAppReleaseUrl, testnetUrl } from '../config';
+import { apkCertSha256, apkUrl, apkVersion, appName, downloadUrl, isOnPlay, oldAppPlayUrl, oldAppReleaseUrl, testnetUrl } from '../config';
 ---
 
 <Base
   title={`Download ${appName} for Android`}
-  description={`Install ${appName} from Google Play or as an APK, check the file is ours, and set up a vault with your co-signers.`}
+  description={`Install ${appName} on Android, check the file is ours, and set up a vault with your co-signers.`}
   bodyClass="home landing dl-page"
 >
   <Nav />
@@ -18,11 +18,13 @@ import { apkCertSha256, apkUrl, apkVersion, appName, downloadUrl, oldAppPlayUrl,
     <h1>Get {appName}</h1>
     <p class="dl-lead">Beta, not yet audited. Start small.</p>
 
-    <section class="dl-option dl-play" aria-labelledby="play-title">
+    {!isOnPlay && !apkUrl && <p class="dl-lead">{appName} isn’t out yet.</p>}
+
+    {isOnPlay && <section class="dl-option dl-play" aria-labelledby="play-title">
       <h2 id="play-title">Google Play</h2>
       <p>Updates itself.</p>
       <PlayButton id="play-dl" />
-    </section>
+    </section>}
 
     {apkUrl && (
       <section class="dl-option" aria-labelledby="apk-title">

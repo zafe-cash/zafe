@@ -53,7 +53,7 @@ join_quoted() { local IFS=,; local q=(); for v in "$@"; do q+=("\"$v\""); done; 
 
 cd "$here"
 [[ -d node_modules ]] || npm ci --no-audit --no-fund
-ZAFE_DOWNLOAD_URL="$download" ZAFE_TESTNET_URL="$testnet" ZAFE_SOURCE_URL="$source_url" ZAFE_OLD_APP_URL="$old_app" ASTRO_TELEMETRY_DISABLED=1 \
+ZAFE_DOWNLOAD_URL="$download" ZAFE_TESTNET_URL="$testnet" ZAFE_SOURCE_URL="$source_url" ZAFE_OLD_APP_URL="$old_app" ZAFE_PLAY_LIVE="${ZAFE_PLAY_LIVE:-}" ASTRO_TELEMETRY_DISABLED=1 \
   npx --no-install astro build --silent
 touch "$out/.nojekyll"
 
