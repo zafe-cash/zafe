@@ -260,8 +260,17 @@ included, could do it to every listed relay.
 ## 5. During an outage
 
 Home's status line turns orange: `Can't reach server`. It opens the Status screen
-(`sync_status_screen.dart`): "Payments can't be approved until the server is back or the vault moves to another. Your funds
-are safe.", with "Down since 09:14" and **Move to another server**. No notification.
+(`sync_status_screen.dart`): "Check your connection. Payments can't be approved until the server
+answers.", with "Down since 09:14". No notification.
+
+One phone's bad network never suggests moving everyone's vault. Status offers **Move to another
+server** only when the evidence points to the server (`server_down_provider.dart`): each time a sync
+fails there, the app asks its own Zcash server for the tip (no new contact), and the Zcash server has
+to have answered twice, at least 30 minutes apart (`kServerDownFor`), during one outage of ours. Half
+an hour outlasts a reboot, a deploy or a short provider outage, and a payment can wait that long. The
+first answer is saved, so a restart keeps it; an outage saved while the phone itself was offline
+counts for nothing. The words then ask first: "Ask another signer if theirs works. If not, the vault
+can move to another server." The Server screen always has the move.
 
 After 6 hours down (`kSuggestMoveAfter`) the Status screen suggests the first listed relay
 other than the current one that answers and can hold the vault: "Move Grants to …? Still down
@@ -269,7 +278,7 @@ after 6 hours. Your funds are safe, and payments go on once enough members move.
 Pick another server. With one listed relay per network today, the suggestion needs a second
 one first (§12).
 
-The same Move button shows for every failure a move can fix: unreachable, rolled back, lost
+The same Move button shows at once for every other failure a move can fix: rolled back, lost
 vault, forked, wrong membership, outdated relay (`SyncFailure.canMoveRelay`).
 
 | Keeps working | Stops |

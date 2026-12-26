@@ -120,20 +120,24 @@ void main() {
     expect(failure.explanation, contains('Pick another Zcash server'));
   });
 
-  test('a vault server that hangs or can\'t be verified can be left', () {
-    for (final kind in [
-      ZafeErrorKind.network,
-      ZafeErrorKind.networkTimeout,
-      ZafeErrorKind.tls,
-    ]) {
-      final relay = classifySyncFailure(err(kind, ZafeEndpoint.relay));
-      expect(relay.isVaultServerAway, isTrue, reason: '$kind');
-      expect(relay.canMoveRelay, isTrue, reason: '$kind');
-      final zcash = classifySyncFailure(err(kind, ZafeEndpoint.lightwalletd));
-      expect(zcash.isVaultServerAway, isFalse, reason: '$kind');
-      expect(zcash.canMoveRelay, isFalse, reason: '$kind');
-    }
-  });
+  test(
+    'a vault server that hangs or can\'t be verified is away, not yet dead',
+    () {
+      for (final kind in [
+        ZafeErrorKind.network,
+        ZafeErrorKind.networkTimeout,
+        ZafeErrorKind.tls,
+      ]) {
+        final relay = classifySyncFailure(err(kind, ZafeEndpoint.relay));
+        expect(relay.isVaultServerAway, isTrue, reason: '$kind');
+        expect(relay.canMoveRelay, isFalse, reason: '$kind');
+        expect(relay.explanation, contains('Check your connection'));
+        final zcash = classifySyncFailure(err(kind, ZafeEndpoint.lightwalletd));
+        expect(zcash.isVaultServerAway, isFalse, reason: '$kind');
+        expect(zcash.canMoveRelay, isFalse, reason: '$kind');
+      }
+    },
+  );
 
   test('a busy server is said as such, never as a failure', () {
     final f = classifySyncFailure(
@@ -160,13 +164,28 @@ void main() {
       expect(f.endpoint, isNull);
     });
 
+    test('a Wi-Fi sign-in page in front of both reads as offline', () {
+      for (final (zcash, vault) in [
+        (ZafeErrorKind.tls, ZafeErrorKind.tls),
+        (ZafeErrorKind.networkTimeout, ZafeErrorKind.networkTimeout),
+        (ZafeErrorKind.tls, ZafeErrorKind.network),
+      ]) {
+        final f = homeSyncFailure(
+          syncError: err(zcash, ZafeEndpoint.lightwalletd),
+          relayError: err(vault, ZafeEndpoint.relay),
+        )!;
+        expect(f.kind, SyncFailureKind.offline);
+        expect(f.canMoveRelay, isFalse);
+      }
+    });
+
     test('the wallet sync failure comes first, then the relay', () {
       expect(
         homeSyncFailure(
-          syncError: err(ZafeErrorKind.tls, ZafeEndpoint.lightwalletd),
+          syncError: err(ZafeErrorKind.wrongNetwork, ZafeEndpoint.lightwalletd),
           relayError: err(ZafeErrorKind.network, ZafeEndpoint.relay),
         )!.kind,
-        SyncFailureKind.tls,
+        SyncFailureKind.wrongNetwork,
       );
       final relayOnly = homeSyncFailure(
         relayError: err(ZafeErrorKind.networkTimeout),

@@ -1,3 +1,6 @@
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:zafe/src/providers/vault_relay.dart';
+import 'package:zafe/src/rust/api/vault.dart' show VaultRelaySettings;
 import 'package:zafe/src/providers/relay_move_provider.dart';
 import 'package:zafe/src/rust/api/relay_move.dart';
 
@@ -6,6 +9,14 @@ import 'payments.dart';
 
 String moveLinkTo(String vault, {String host = 'relay.dao.org'}) =>
     'https://zafe.cash/move-server#$host,$vault';
+
+Override serverOf(String host) => activeVaultRelayProvider.overrideWithValue(
+  VaultRelaySettings(
+    url: 'https://$host',
+    label: 'label',
+    hasCreateToken: false,
+  ),
+);
 
 RelayMoveStatus moveStatus({
   String host = 'relay.dao.org',

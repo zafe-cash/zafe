@@ -665,11 +665,15 @@ class FakeApi implements RustLibApi {
   static final keptLinks = <String, String>{};
 
   static BigInt? relayReached;
+  static BigInt? relayDownSince;
   static RelayCheck? relayAnswers;
 
   @override
   RelayStatusInfo crateApiVaultVaultRelayStatus({required String vaultId}) =>
-      RelayStatusInfo(lastReached: relayReached);
+      RelayStatusInfo(
+        lastReached: relayReached,
+        unreachableSince: relayDownSince,
+      );
 
   @override
   Future<RelayCheck> crateApiEndpointsCheckRelay({
