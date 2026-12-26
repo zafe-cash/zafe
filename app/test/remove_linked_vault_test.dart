@@ -49,6 +49,7 @@ Future<List<String>> _ask(
   mockBridge();
   emptyPreferences();
   FakeApi.keptLinks.clear();
+  ZafeSecureStore.instance.forgetTurns();
   if (computer) {
     await tester.runAsync(
       () => LinkRecords.put(
@@ -97,6 +98,16 @@ Future<List<String>> _ask(
     ),
   );
   await tester.tap(find.text('Open'));
+  for (
+    var i = 0;
+    i < 1000 && find.text('Remove from this phone').evaluate().isEmpty;
+    i++
+  ) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
+  }
   await settleTaps(tester);
   return calls;
 }
@@ -109,7 +120,8 @@ void main() {
     expect(
       find.text(
         'This deletes your key from this phone. If too few signers keep '
-        'theirs, the funds are lost for good.',
+        'theirs, the funds are lost for good.\n\nNo backup was made on this '
+        'phone.',
       ),
       findsOne,
     );

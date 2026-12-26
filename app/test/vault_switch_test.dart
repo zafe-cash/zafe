@@ -516,6 +516,7 @@ void main() {
     api.reset();
     SharedPreferences.setMockInitialValues({kNotificationsPrimedKey: true});
     FlutterSecureStorage.setMockInitialValues({});
+    ZafeSecureStore.instance.forgetTurns();
   });
   tearDownAll(() => support.deleteSync(recursive: true));
 

@@ -226,6 +226,7 @@ void main() {
     api.kept.clear();
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
+    ZafeSecureStore.instance.forgetTurns();
   });
   tearDownAll(() => support.deleteSync(recursive: true));
 

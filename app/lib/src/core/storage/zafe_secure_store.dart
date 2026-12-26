@@ -321,7 +321,10 @@ class ZafeSecureStore {
   Future<String?> readNote(String key) => _storage.read(key: key);
 
   Future<void> writeNote(String key, String? value) async {
-    if (key == _registryKey || key.startsWith(_vaultPrefix)) {
+    final isVaultField =
+        key.startsWith(_vaultPrefix) &&
+        _vaultFields.any((field) => key.endsWith('_$field'));
+    if (key == _registryKey || isVaultField) {
       throw ArgumentError('a note never changes a vault\'s own keys');
     }
     value == null
@@ -351,19 +354,21 @@ class ZafeSecureStore {
   Future<void> writeBalance(String id, BigInt zat) =>
       _storage.write(key: _key(id, 'balance'), value: zat.toString());
 
+  static const _vaultFields = [
+    'identity',
+    'invite',
+    'material',
+    'balance',
+    'createToken',
+    'view',
+    'links',
+    'tries',
+    'movedFrom',
+    'walletKey',
+  ];
+
   Future<void> _erase(String id) async {
-    for (final field in [
-      'identity',
-      'invite',
-      'material',
-      'balance',
-      'createToken',
-      'view',
-      'links',
-      'tries',
-      'movedFrom',
-      'walletKey',
-    ]) {
+    for (final field in _vaultFields) {
       await _storage.delete(key: _key(id, field));
     }
     await _writeIds([
