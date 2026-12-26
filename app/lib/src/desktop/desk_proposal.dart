@@ -107,7 +107,7 @@ extension _DeskProposal on _ProposalScreenState {
 
   List<Widget> _deskRequestActions(rust.ProposalInfo p, RequestModel model) {
     final asks = model.asksToApprove || _holdRequest;
-    if (!asks && model.kind == RequestKind.over) return const [];
+    if (!_canDecline(model)) return const [];
     final isHiding = ref.watch(hiddenActivityProvider) != null;
     final decline = _reconsiders(p)
         ? null
@@ -122,6 +122,13 @@ extension _DeskProposal on _ProposalScreenState {
     if (!asks) {
       return [
         ?decline,
+        if (model.again case final again?)
+          DeskButton(
+            key: const ValueKey('propose again'),
+            label: again.label,
+            large: true,
+            onPressed: () => _proposeAgain(p),
+          ),
         if (model.canCancel) _deskCancel(p, DeskButtonKind.secondary),
       ];
     }

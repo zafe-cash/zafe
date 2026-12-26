@@ -287,6 +287,13 @@ pub struct ProposalInfo {
     pub still_held: Option<StillHeld>,
     pub may_go_out_until_height: Option<u32>,
     pub server_doubt: Option<ServerDoubt>,
+    pub proposed_again: Option<ProposedAgainInfo>,
+}
+
+pub struct ProposedAgainInfo {
+    pub id: String,
+    pub author: String,
+    pub i_approved: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -570,6 +577,11 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
         still_held: None,
         may_go_out_until_height: None,
         server_doubt: None,
+        proposed_again: payment.proposed_again.map(|again| ProposedAgainInfo {
+            id: again.id.to_string(),
+            author: hex::encode(again.author),
+            i_approved: again.i_approved,
+        }),
         id,
     }
 }
@@ -774,6 +786,7 @@ fn past_payment(logged: &Logged, me: [u8; 32], doubt: Option<ServerDoubt>) -> Pa
             still_held: None,
             may_go_out_until_height: None,
             server_doubt: doubt,
+            proposed_again: None,
         },
     }
 }

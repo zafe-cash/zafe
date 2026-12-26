@@ -153,6 +153,24 @@ impl Member {
             at: self.now,
         })
         .await;
+        self.approve_with_a_coin_that_is_gone(made.id, &made.pczt, coin, &payees)
+            .await;
+        made.id
+    }
+
+    async fn approve_with_a_coin_that_is_gone(
+        &mut self,
+        id: TxId,
+        pczt: &[u8],
+        coin: Coin,
+        payees: &[Payee],
+    ) {
+        let chain = self.at(async |desk| desk.chain().chain.clone()).await;
+        let vault = self.material.descriptor.vault().unwrap();
+        let tip = Tip {
+            height: self.chain.height(),
+            time_secs: self.now,
+        };
         let seed = member_seed(&self.id);
         let coins = [coin];
         let view = View {
@@ -175,9 +193,9 @@ impl Member {
             ended: &[],
             window: WEEK,
         };
-        let approval = approve(&view, &made.pczt, Intent::Pay(&payees), &[], &seed).unwrap();
+        let approval = approve(&view, pczt, Intent::Pay(payees), &[], &seed).unwrap();
         let record = self
-            .at(async |desk| desk.state().payment(&made.id).unwrap().record)
+            .at(async |desk| desk.state().payment(&id).unwrap().record)
             .await;
         self.log(&VaultEvent::Approval {
             record,
@@ -186,7 +204,6 @@ impl Member {
             at: self.now,
         })
         .await;
-        made.id
     }
 }
 
@@ -281,6 +298,52 @@ async fn one_signers_dead_payments_cost_the_others_nothing_in_a_3_of_5() {
 #[tokio::test]
 async fn one_signers_dead_payments_cost_the_others_nothing_in_a_5_of_6() {
     one_signers_dead_payments((5, 6), 1313).await;
+}
+
+#[tokio::test]
+async fn an_amount_two_signers_made_up_never_makes_the_others_wait() {
+    let policy = PolicyTerms {
+        limit: 10 * ZEC,
+        period_days: 7,
+        delay_days: 1,
+    };
+    let deposits = [30 * ZEC; 3];
+    let (mut members, chain) = members_of((2, 3), 1314, Some(policy), &deposits).await;
+    let at_first = members[1]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await;
+    let id = members[0].pay(address_of(SOMEONE_ELSE), ZEC).await.unwrap();
+    members[1].approve(id).await;
+    chain.mine(1);
+    let_blocks_pass(&chain, &mut members, 40);
+    let left = members[0]
+        .at(async |desk| desk.chain().history.coins_of(0))
+        .await;
+    let mut spent = *at_first
+        .iter()
+        .find(|coin| !left.iter().any(|other| other.id == coin.id))
+        .unwrap();
+    spent.value = 300 * ZEC;
+    let invented = 250 * ZEC;
+    let id = members[1]
+        .log_a_payment_with_a_coin_that_is_gone(spent, invented)
+        .await;
+    let pczt = members[2]
+        .at(async |desk| desk.state().payment(&id).unwrap().pczt.clone())
+        .await;
+    let payees = [Payee {
+        address: address_of(SHOP),
+        amount: invented,
+        memo: None,
+    }];
+    members[2]
+        .approve_with_a_coin_that_is_gone(id, &pczt, spent, &payees)
+        .await;
+    let (checked, _) = members[0]
+        .at(async |desk| desk.quote(terms_for(address_of(SOMEONE_ELSE), ZEC)))
+        .await
+        .unwrap();
+    assert!(checked.wait.is_none());
 }
 
 async fn both_go_out(second_address: String, seed: u64) -> [bool; 2] {

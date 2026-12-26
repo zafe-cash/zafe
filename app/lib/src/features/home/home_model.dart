@@ -1,3 +1,4 @@
+import '../../core/formatting/payee_key.dart';
 import '../../core/formatting/quoted_message.dart';
 import '../../notifications/actionable.dart' show isDeclinedBy;
 import '../../core/config/network_config.dart';
@@ -111,7 +112,7 @@ String? memoBefore(rust.ProposalInfo p, List<rust.ProposalInfo> items) {
     for (final x in items)
       if (x.stage == rust.ProposalStage.sent &&
           x.payments.length == 1 &&
-          x.payments.first.address == address &&
+          isSamePayee(x.payments.first.address, address) &&
           quotedMessage(x.payments.first.memo) != null)
         if (recentTime(x) case final sent? when sent < at)
           (sent, x.payments.first.memo),
@@ -132,6 +133,7 @@ bool needsMe(rust.ProposalInfo p, ChainClock? clock, {bool isMoving = false}) =>
     !pastExpiry(p, clock) &&
     ((p.stage == rust.ProposalStage.open &&
             p.myVote == rust.MyVote.none &&
+            !(p.proposedAgain?.iApproved ?? false) &&
             !isMoving) ||
         p.stage == rust.ProposalStage.approved);
 

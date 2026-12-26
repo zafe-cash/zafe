@@ -9,6 +9,7 @@ import '../core/formatting/quoted_message.dart';
 import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/formatting/zec_amount.dart';
+import '../core/layout/detail_pane.dart';
 import '../core/layout/mobile/seen_gate.dart';
 import '../core/privacy/amount_display.dart';
 import '../core/privacy/privacy_mask.dart';
@@ -90,7 +91,10 @@ class DeskPaymentRequest extends ConsumerWidget {
               body: model.line,
               icon: DeskIcons.warn,
               tone: DeskTone.warn,
-              onTap: model.opensStatus ? status : null,
+              onTap: switch (model.opens) {
+                final id? => () => openProposal(context, id),
+                null => model.opensStatus ? status : null,
+              },
             ),
           ),
         if (!doubted)

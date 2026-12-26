@@ -109,6 +109,13 @@ fn info_of(found: Lookalike) -> LookalikeInfo {
 }
 
 #[frb(sync)]
+pub fn payee_key(network_name: String, address: String) -> Option<String> {
+    let net = network(&network_name).ok()?;
+    let read = PayeeAddress::read(&net, &address)?;
+    Some(hex::encode(read.payee.bytes()))
+}
+
+#[frb(sync)]
 pub fn check_payees(
     network_name: String,
     book: PayeeBook,

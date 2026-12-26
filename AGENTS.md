@@ -203,7 +203,9 @@ either. The ones that lose money when broken:
   counts both unless it does. Planner and check read the same `Facts::ended`; never lift it by log order (a proposer
   picks that) or the server's height. `second_server` asks another operator by transaction ID: a hint that lifts the
   same-payee rule and the words, never the limit, never awaited by a tap, none for a custom server
-  (`secondServerFor`). `TestChain::send` refuses missing inputs like a real node; keep it so.
+  (`secondServerFor`). A payment this phone refuses for it is proposed again from here (`refused_here`), with coins
+  of both; never add a log record for it. **Compare payees by `PayeeId`, in Dart `isSamePayee`/`PayeeKey`, never as
+  text.** `TestChain::send` refuses missing inputs like a real node; keep it so.
 - **Only `ChainView::is_surely_past` ends a cancel**: `send_kept`, `back_cancels` and `cancel` never
   forget or skip one by a server's height or history. `check_cancel` judges it against the payment
   (`Cancels`), not the tip. `refused: None` means a server took it.

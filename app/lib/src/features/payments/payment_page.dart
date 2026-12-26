@@ -6,6 +6,7 @@ import '../../core/config/network_config.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/storage/member_names.dart';
+import '../../core/layout/detail_pane.dart';
 import '../../core/layout/mobile/seen_gate.dart';
 import '../../core/privacy/amount_display.dart';
 import '../../core/privacy/privacy_mask.dart';
@@ -393,6 +394,11 @@ class _PaymentRequestBodyState extends ConsumerState<PaymentRequestBody> {
             model.pill!,
             body: model.line,
             onTap: () => context.push('/status'),
+          ),
+          RequestKind.over when model.opens != null => AlertCard(
+            model.pill!,
+            body: model.line,
+            onTap: () => openProposal(context, model.opens!),
           ),
           RequestKind.cantCheck || RequestKind.over => InfoStrip(
             model.pill!,

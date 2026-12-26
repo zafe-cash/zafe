@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../errors/zafe_error_copy.dart' show describeError;
+import '../formatting/payee_key.dart';
 import 'zafe_secure_store.dart';
 
 typedef PaidTo = (String address, BigInt amountZat, String memo);
@@ -15,9 +16,12 @@ class PaymentTry {
 
   bool pays(List<PaidTo> others) {
     if (others.length != payments.length) return false;
-    final left = [...others];
-    return payments.every(left.remove);
+    final left = [for (final other in others) _keyed(other)];
+    return payments.every((one) => left.remove(_keyed(one)));
   }
+
+  static (PayeeKey, BigInt, String) _keyed(PaidTo to) =>
+      (PayeeKey.of(to.$1), to.$2, to.$3);
 
   Map<String, Object> _toJson() => {
     'since': since,

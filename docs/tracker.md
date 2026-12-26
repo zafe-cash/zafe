@@ -87,8 +87,14 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `two_operators_list_the_coins_of_an_address_like_ours`, 2026-12-26); try a funded one first. The second learns the address, which it already does from the transaction IDs.
 - [ ] Before real money: find a second operator for the test network, and try `second_server` with a real cancel. Two
       live mainnet operators already agree on a mined transaction and on an unknown ID (`tests/tls.rs`, 2026-12-26).
-- [ ] A new member can propose a payment the others refuse with "may still go out": they don't have the earlier
-      vault's log. Its words tell them to propose again; only an earlier member can.
+- [x] A new member's payment that the others refuse with "may still go out" is proposed again from a phone that refuses
+      it, with coins of both (2026-12-26, [spec](bonsai-spec.md#a-payment-that-ended-because-another-was-mined)).
+- [x] Review 13a (2026-12-26): one stuck coin no longer blocks moving late money, payees are compared by receiver, and
+      one signer's dead payments can't fill a payment (`tests/dead_payments.rs`, `tests/members.rs`).
+- [ ] k newcomers who all lack the earlier log can approve a payment to a payee the earlier group cancelled one to; if
+      the server lied about that cancel, both could go out. It needs k of them new at once, a lying server and the
+      same payee within the cancelled payment's time. They could read the earlier log from the server, as a restored
+      member does, but only with its key, and would then see all earlier payments and messages. Not done: privacy.
 - [ ] Before launch: delete the secret `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again (it is for
       testing; [how](../infra/relay/README.md#the-new-server-bonsai)).
 - [ ] Known and left (review 10): "Get history again" stops when one member's note disagrees, true or not. Leaving

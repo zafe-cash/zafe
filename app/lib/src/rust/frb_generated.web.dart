@@ -107,6 +107,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PaymentQuote dco_decode_box_autoadd_payment_quote(dynamic raw);
 
   @protected
+  ProposedAgainInfo dco_decode_box_autoadd_proposed_again_info(dynamic raw);
+
+  @protected
   ReadProgress dco_decode_box_autoadd_read_progress(dynamic raw);
 
   @protected
@@ -436,6 +439,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LookalikeInfo? dco_decode_opt_box_autoadd_lookalike_info(dynamic raw);
 
   @protected
+  ProposedAgainInfo? dco_decode_opt_box_autoadd_proposed_again_info(
+    dynamic raw,
+  );
+
+  @protected
   ReadProgress? dco_decode_opt_box_autoadd_read_progress(dynamic raw);
 
   @protected
@@ -533,6 +541,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProposalStepInfo dco_decode_proposal_step_info(dynamic raw);
+
+  @protected
+  ProposedAgainInfo dco_decode_proposed_again_info(dynamic raw);
 
   @protected
   ReadProgress dco_decode_read_progress(dynamic raw);
@@ -766,6 +777,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PaymentQuote sse_decode_box_autoadd_payment_quote(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProposedAgainInfo sse_decode_box_autoadd_proposed_again_info(
     SseDeserializer deserializer,
   );
 
@@ -1185,6 +1201,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ProposedAgainInfo? sse_decode_opt_box_autoadd_proposed_again_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReadProgress? sse_decode_opt_box_autoadd_read_progress(
     SseDeserializer deserializer,
   );
@@ -1310,6 +1331,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProposalStepInfo sse_decode_proposal_step_info(SseDeserializer deserializer);
+
+  @protected
+  ProposedAgainInfo sse_decode_proposed_again_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReadProgress sse_decode_read_progress(SseDeserializer deserializer);
@@ -1576,6 +1602,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_payment_quote(
     PaymentQuote self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_proposed_again_info(
+    ProposedAgainInfo self,
     SseSerializer serializer,
   );
 
@@ -2120,6 +2152,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_proposed_again_info(
+    ProposedAgainInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_read_progress(
     ReadProgress? self,
     SseSerializer serializer,
@@ -2272,6 +2310,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_proposal_step_info(
     ProposalStepInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_proposed_again_info(
+    ProposedAgainInfo self,
     SseSerializer serializer,
   );
 

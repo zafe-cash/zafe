@@ -308,8 +308,9 @@ extension _DeskCompose on _SendScreenState {
             false;
     if (!mounted) return;
     final here = [..._added, if (keepsTyped && _deskIsTyped) _current];
-    bool isHere(rust.PaymentInput p) =>
-        here.any((x) => x.address == p.address && x.amountZat == p.amountZat);
+    bool isHere(rust.PaymentInput p) => here.any(
+      (x) => isSamePayee(x.address, p.address) && x.amountZat == p.amountZat,
+    );
     final again = payments.where(isHere).length;
     var take = payments;
     if (again > 0) {
@@ -1005,7 +1006,9 @@ extension _DeskCompose on _SendScreenState {
     final proposals = ref.watch(proposalsProvider);
     return [
       for (final k in paidBefore(proposals.items, proposals.earlierPayments))
-        if (!_isOwn(k.address) && !_added.any((a) => a.address == k.address)) k,
+        if (!_isOwn(k.address) &&
+            !_added.any((a) => isSamePayee(a.address, k.address)))
+          k,
     ];
   }
 

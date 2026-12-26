@@ -214,24 +214,46 @@ isn't surely past its expiry (+ 30 blocks) and has k approvals, or this phone's,
 of its own coins became (what the cancel or the move paid, and change from that) exists only if it did *not* go
 out. So a transaction that spends such a coin can never be mined beside it: the network refuses one of the two.
 
-- **Same payee**: a new payment to an address the ended one pays must spend such a coin (`Refusal::MaySendTwice`).
-  It doesn't matter which of the two was proposed first.
+- **Same payee**: a new payment to a payee the ended one pays must spend such a coin (`Refusal::MaySendTwice`).
+  It doesn't matter which of the two was proposed first. Payees are compared by what their addresses decode to
+  (`PayeeId`; in the app `PayeeKey`), never as text: one payee can be written in several ways.
 - **The limit**: the ended payment still counts for its period, unless the new one spends such a coin. Then only the
   larger of the two counts. It never counts beside what took its place.
-- The proposer's app adds the coin, whatever its size, next to the others. The approvers' apps check it.
+- The proposer's app adds the coin, whatever its size, next to the others. The approvers' apps check it. It must add
+  one only for payments that may still go out. Those of one signer alone are added while they fit, so they can't fill
+  a payment (tested with ten in a 2-of-3, 3-of-5 and 5-of-6).
+- **Every other payment** takes a returned coin too when that adds no input and no fee, and is never refused for
+  lack of one. It narrows the case of a payee who gives a truly different address while the server lies. It isn't
+  added as an extra input: one input is 17 to 39 kB, about as much as an ordinary payment, so the fee would double.
+- **Amounts are checked against the chain**: a payment that states another amount for a coin the phone knows is
+  ignored. It can never be mined, and k removed signers could otherwise log one at the earlier vault and make every
+  payment wait.
+- The page's "used this period" doesn't count ended payments. The next payment usually spends the returned coin, and
+  then only the larger counts, so showing both would mislead. The review shows what counts for that payment.
 - **No such coin left** (spent, or held by another payment): over the limit the new payment waits, as any other. To
   the same payee it can't be proposed until the ended one is surely past its expiry or a second server confirms
   (layer 2). Every other payment goes on.
 - **Nobody can block others with it**: an ended payment only matters with k approvals or this phone's own. It holds
   no coins.
-- **Member changes**: payments of the earlier vault count the same way for those who were there. A new member doesn't
-  have the earlier log: they can propose without the coin, and the others refuse it.
+- **Member changes**: payments of the earlier vault count the same way for those who were there. A phone restored from
+  an older backup reads the earlier log from the server again. A new member doesn't have it: see below.
 - **A cancel at the earlier address** pays that address back. A payment from the new one can't spend that coin: move
   the money over (the late-money card), then its descendant counts. That needs enough holders of the old keys; without
   them it's the date or the second server, as for any other.
 - **A called-off change**: the app can't make a withheld move impossible. If it is mined later, the money is at the
   new address, which every member who stays controls, and the payments made since are void: they spend coins the
   call-off returned. Every phone follows the move then.
+
+**When the others refuse a newcomer's payment.** A new member pays someone the earlier group had cancelled a payment
+to. Their app can't know, the others refuse, and proposing it again from the same phone gives the same payment. So
+the way on is on the phone that refuses: **Propose again** there makes the same payment (payees, amounts, messages,
+through the usual review). `Desk::plan` treats the refused one as given up: the new one names it in `replaces`, and
+spends one of its coins *and* one that rules out the cancelled payment. Of the three only one can ever be mined, and
+if two members do it at once, one of theirs. The refusing member's approval counts, the newcomer approves the new
+one. No new kind of log entry is needed. The newcomer's page opens the new one (`Desk::proposed_again`), and after a
+day without an answer it says to ask. Without a free coin the refusing page gives the date instead. On mainnet it is
+rare: once the second server confirms the cancel, the newcomer's own payment is approved as it is. A request from a
+linked computer is planned on its phone, so the same holds.
 
 **A payment that ran out while a server hid it** (`Facts::ran_out_unseen`): it had k approvals, it is past its time
 and one of its coins still looks unspent. A new payment to the same address has to spend one of its coins, if one is
@@ -263,10 +285,16 @@ doesn't show a cancel, it asks for the cancelled payment too.
 - *Lift the limit too once a second server confirms.* That is still only somebody's word, and the limit is the
   protection against a thief with k keys.
 - *Require the second server.* A server that is down, or your own server, would then stop payments.
+- *Tell newcomers about ended payments with a signed list in the new log.* A permanent format, and one signer could
+  put invented entries in it to block payees.
+- *Let a newcomer work it out from the chain.* It shows the move and the cancel, not whom the cancelled one paid. They
+  would have to add coins, and fees, to every payment.
+- *Give newcomers the earlier log.* The server has it, but it takes the earlier log key and shows them every payment
+  and message from before they joined.
 - *Read the whole history from two servers.* Twice the traffic, and it answers more than was asked.
 - *Take the server's height for "surely past".* A server that jumps ahead would end the wait (tested with 30,000 blocks).
 
-**What remains**: a payment falsely shown as sent, sent after its period ended, counts in the wrong period. A payment the
+**What remains**: k newcomers who all lack the earlier log can approve such a payment among themselves (tracker). A payment falsely shown as sent, sent after its period ended, counts in the wrong period. A payment the
 app never knew was approved (its log entry withheld by the vault's server too) can't be counted. Deposits left out and
 invented ones are the same on both servers' word, see the tracker.
 

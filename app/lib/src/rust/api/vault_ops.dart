@@ -920,6 +920,7 @@ class ProposalInfo {
   final StillHeld? stillHeld;
   final int? mayGoOutUntilHeight;
   final ServerDoubt? serverDoubt;
+  final ProposedAgainInfo? proposedAgain;
 
   const ProposalInfo({
     required this.id,
@@ -954,6 +955,7 @@ class ProposalInfo {
     this.stillHeld,
     this.mayGoOutUntilHeight,
     this.serverDoubt,
+    this.proposedAgain,
   });
 
   @override
@@ -989,7 +991,8 @@ class ProposalInfo {
       isAtTheOldAddress.hashCode ^
       stillHeld.hashCode ^
       mayGoOutUntilHeight.hashCode ^
-      serverDoubt.hashCode;
+      serverDoubt.hashCode ^
+      proposedAgain.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1027,7 +1030,8 @@ class ProposalInfo {
           isAtTheOldAddress == other.isAtTheOldAddress &&
           stillHeld == other.stillHeld &&
           mayGoOutUntilHeight == other.mayGoOutUntilHeight &&
-          serverDoubt == other.serverDoubt;
+          serverDoubt == other.serverDoubt &&
+          proposedAgain == other.proposedAgain;
 }
 
 enum ProposalStage {
@@ -1077,6 +1081,30 @@ class ProposalStepInfo {
           step == other.step &&
           author == other.author &&
           at == other.at;
+}
+
+class ProposedAgainInfo {
+  final String id;
+  final String author;
+  final bool iApproved;
+
+  const ProposedAgainInfo({
+    required this.id,
+    required this.author,
+    required this.iApproved,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ author.hashCode ^ iApproved.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProposedAgainInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          author == other.author &&
+          iApproved == other.iApproved;
 }
 
 class ReceivedInfo {

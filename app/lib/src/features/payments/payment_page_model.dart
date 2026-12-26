@@ -1,3 +1,4 @@
+import '../../core/formatting/payee_key.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart' show kCantTellYet;
 import '../../core/formatting/chain_day.dart';
@@ -379,6 +380,17 @@ String waitsForTheFirst(
 const kTakeBackTheOther =
     'Zafe can\'t rule out that it was sent. Cancel the payment that holds its money, then propose this.';
 
+String _approvableOnce(PaymentPageInput input, int until) {
+  final clock = input.clock;
+  if (clock == null || clock.reached(until)) {
+    return 'This one can be approved once that is settled.';
+  }
+  final or = input.asksASecond
+      ? ', or once a second Zcash server confirms the cancel'
+      : '';
+  return 'This one can be approved after ${clock.day(until)}$or.';
+}
+
 String _againAfter(PaymentPageInput input, String cancelling) {
   if (input.maySendTwiceUntil case final until?) {
     return '${input.describe(cancelling)} may still go out. ${waitsForTheFirst(input.clock, until, asksASecond: input.asksASecond)}';
@@ -522,6 +534,7 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
                   : b,
           ],
         );
+  if (_proposedAgain(input, model) case final again?) return again;
   final cancel = input.proposal.replacedBy;
   final live = switch (input.proposal.stage) {
     rust.ProposalStage.open ||
@@ -545,6 +558,60 @@ PaymentPageModel paymentPage(PaymentPageInput input) {
         if (b.act != PageAct.cancel && b.act != PageAct.takeBack) b,
     ],
   );
+}
+
+const kOnlyOneGoesOut = 'Only one of the two can go out.';
+
+String _proposedItAgain(PaymentPageInput input, rust.ProposedAgainInfo again) =>
+    '${again.author == input.me ? 'You' : input.who(again.author)} proposed it again';
+
+PaymentPageModel? _proposedAgain(
+  PaymentPageInput input,
+  PaymentPageModel model,
+) {
+  final again = input.proposal.proposedAgain;
+  if (again == null || model.alert != null) return null;
+  return PaymentPageModel(
+    title: model.title,
+    nextTitle: model.nextTitle,
+    icon: model.icon,
+    approvalsWorkUntil: model.approvalsWorkUntil,
+    alert: PageAlert(
+      _proposedItAgain(input, again),
+      again.iApproved ? kOnlyOneGoesOut : 'Approve that one. $kOnlyOneGoesOut',
+      opens: again.id,
+      isFirst: true,
+    ),
+    buttons: [
+      for (final b in model.buttons)
+        if (b.act != PageAct.proposeAgain && b.act != PageAct.tellThem) b,
+    ],
+  );
+}
+
+String? _askWhy(PaymentPageInput input) {
+  final who = [
+    for (final r in input.proposal.rejections)
+      if (r != input.me) input.who(r),
+  ];
+  return who.isEmpty
+      ? null
+      : 'Ask ${joinAnd(who)} why before you propose it again.';
+}
+
+const _quietAfter = Duration(days: 1);
+
+String? _askThem(PaymentPageInput input, List<String> undecided) {
+  final p = input.proposal;
+  final clock = input.clock;
+  if (clock == null || !p.isMine || p.approvals.length > 1) return null;
+  final proposed = DateTime.fromMillisecondsSinceEpoch(
+    p.createdAt.toInt() * 1000,
+  );
+  if (clock.now.difference(proposed) < _quietAfter) return null;
+  final rest = input.others(undecided);
+  if (rest.isEmpty) return null;
+  return 'Nobody else has approved it yet. Ask ${nameSome(rest)} what Zafe shows them.';
 }
 
 PaymentPageModel _pageOf(PaymentPageInput input) {
@@ -598,7 +665,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         return PaymentPageModel(
           title: 'Proposed',
           nextTitle: _needs(p),
-          nextBody: pair ?? _byThenOut(input),
+          nextBody: _askThem(input, undecided) ?? pair ?? _byThenOut(input),
           ring: _approvalShare(input),
           buttons: const [
             PageButton(PageAct.tellThem, PageButtonStyle.quiet),
@@ -611,6 +678,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         title: 'Proposed',
         nextTitle: _needs(p),
         nextBody:
+            _askThem(input, undecided) ??
             pair ??
             (rest.isEmpty
                 ? null
@@ -634,7 +702,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         nextBody: kWontSend,
         approvalsWorkUntil: _approvalsWorkUntil(input),
         icon: AppIcons.cross,
-        note: p.isMine ? _againNote(input) : null,
+        note: p.isMine ? _joined([?_askWhy(input), ?_againNote(input)]) : null,
         buttons: [
           if (waits) const PageButton(PageAct.cancel, PageButtonStyle.quiet),
           if (p.isMine)
@@ -989,7 +1057,16 @@ class RequestModel {
     this.paidBefore,
     this.lookalikes = const [],
     this.opensStatus = false,
+    this.opens,
+    this.again,
+    this.isRefusedForAnother = false,
   });
+
+  final bool isRefusedForAnother;
+
+  final String? opens;
+
+  final PageButton? again;
 
   final List<LookalikeWarning> lookalikes;
 
@@ -1024,10 +1101,12 @@ bool firstPaymentTo(
 ]) {
   if (earlier != null && !earlier.isKnown) return false;
   final before = earlier?.payments ?? const <rust.EarlierPayment>[];
-  if (before.any((x) => x.address == address)) return false;
+  if (before.any((x) => isSamePayee(x.address, address))) return false;
   final sent = all.where((p) => p.stage == rust.ProposalStage.sent);
   final wanted = sent.where((p) => !p.sentAnyway);
-  if (wanted.any((p) => p.payments.any((x) => x.address == address))) {
+  if (wanted.any(
+    (p) => p.payments.any((x) => isSamePayee(x.address, address)),
+  )) {
     return false;
   }
   return before.isNotEmpty || sent.isNotEmpty;
@@ -1052,7 +1131,7 @@ List<PaidBefore> paidBefore(
   List<rust.ProposalInfo> all, [
   rust.EarlierPayments? earlier,
 ]) {
-  final found = <String, PaidBefore>{};
+  final found = <PayeeKey, PaidBefore>{};
   final sent = [
     for (final p in all)
       if (p.stage == rust.ProposalStage.sent &&
@@ -1064,23 +1143,25 @@ List<PaidBefore> paidBefore(
   sent.sort((a, b) => at(b).compareTo(at(a)));
   for (final p in sent) {
     final when = at(p) > BigInt.zero ? at(p) : null;
-    for (final address in {for (final x in p.payments) x.address}) {
-      final before = found[address];
-      found[address] = PaidBefore(
-        address: address,
+    final paid = {
+      for (final x in p.payments.reversed) PayeeKey.of(x.address): x,
+    };
+    for (final MapEntry(:key, value: x) in paid.entries) {
+      final before = found[key];
+      found[key] = PaidBefore(
+        address: x.address,
         times: (before?.times ?? 0) + 1,
         last: before == null ? when : before.last,
-        memo: before == null
-            ? p.payments.firstWhere((x) => x.address == address).memo
-            : before.memo,
+        memo: before == null ? x.memo : before.memo,
       );
     }
   }
   final before = [...?earlier?.payments]
     ..sort((a, b) => b.minedHeight.compareTo(a.minedHeight));
   for (final x in before) {
-    final known = found[x.address];
-    found[x.address] = PaidBefore(
+    final key = PayeeKey.of(x.address);
+    final known = found[key];
+    found[key] = PaidBefore(
       address: x.address,
       times: (known?.times ?? 0) + 1,
       last:
@@ -1104,7 +1185,7 @@ String? _paidBeforeLine(
     return paidLine(known.times, known.lastPaidSecs);
   }
   for (final known in paidBefore(all, earlier)) {
-    if (known.address == addresses.single) return known.line;
+    if (isSamePayee(known.address, addresses.single)) return known.line;
   }
   return null;
 }
@@ -1324,8 +1405,14 @@ RequestModel requestModel(
     String? pill,
     String? line,
     bool opensStatus = false,
+    String? opens,
+    PageButton? again,
+    bool isRefusedForAnother = false,
   }) => RequestModel(
     kind: kind,
+    isRefusedForAnother: isRefusedForAnother,
+    opens: opens,
+    again: again,
     opensStatus: opensStatus,
     approveLabel: isDoubted
         ? checkedIt(p.author == input.me ? null : input.who(p.author), label)
@@ -1357,6 +1444,39 @@ RequestModel requestModel(
   final again = p.author == input.me
       ? 'Propose it again.'
       : 'Nothing to do. ${input.who(p.author)} must propose it again.';
+  if (review.refusal == rust.RefusalReason.over) {
+    if (p.proposedAgain case final again?) {
+      return of(
+        RequestKind.over,
+        pill: _proposedItAgain(input, again),
+        line: again.iApproved
+            ? kOnlyOneGoesOut
+            : 'Approve that one. $kOnlyOneGoesOut',
+        opens: again.id,
+      );
+    }
+    if (review.detail == rust.RefusalDetail.maySendTwice &&
+        review.rival != null) {
+      final before = input.find(review.rival!) == null
+          ? 'An earlier payment to this address may still go out.'
+          : '${input.describe(review.rival!)} pays the same address and may still go out.';
+      return switch (input.maySendTwiceUntil) {
+        final until? => of(
+          RequestKind.over,
+          isRefusedForAnother: true,
+          pill: 'Can\'t be approved yet',
+          line: '$before ${_approvableOnce(input, until)}',
+        ),
+        null => of(
+          RequestKind.over,
+          isRefusedForAnother: true,
+          pill: 'Can\'t be approved as it is',
+          line: '$before Propose this one again, so only one of them can.',
+          again: const PageButton(PageAct.proposeAgain, PageButtonStyle.filled),
+        ),
+      };
+    }
+  }
   switch (review.refusal) {
     case rust.RefusalReason.dontApprove:
       final rest = input.others(input.members);
@@ -1375,8 +1495,6 @@ RequestModel requestModel(
         line: switch (review.detail) {
           rust.RefusalDetail.rival when review.rival != null =>
             '${input.describe(review.rival!)} was approved first. $again',
-          rust.RefusalDetail.maySendTwice when review.rival != null =>
-            '${input.describe(review.rival!)} pays the same address and may still go out. $again',
           rust.RefusalDetail.overTheLimit => 'It is over the limit now. $again',
           rust.RefusalDetail.policyChanged => 'The limit changed. $again',
           rust.RefusalDetail.tooLate =>

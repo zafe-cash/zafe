@@ -1,3 +1,4 @@
+import '../../core/formatting/payee_key.dart';
 import '../../core/formatting/quoted_message.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -456,7 +457,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
 
   bool _isOwn(String address) {
     final own = ref.read(vaultAddressProvider).value;
-    if (own != null && own == address.trim()) return true;
+    if (own != null && isSamePayee(own, address)) return true;
     final known = _checksOf([address]).firstOrNull?.known;
     return known?.standing == PayeeStanding.ours;
   }
@@ -743,7 +744,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                           ref.watch(proposalsProvider).earlierPayments,
                         ))
                           if (!_isOwn(k.address) &&
-                              !_added.any((a) => a.address == k.address))
+                              !_added.any(
+                                (a) => isSamePayee(a.address, k.address),
+                              ))
                             k,
                       ],
                       onPick: (address) {
@@ -1156,7 +1159,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final same =
         blocking != null &&
         blocking.payments.any(
-          (x) => payments.any((y) => y.address == x.address),
+          (x) => payments.any((y) => isSamePayee(y.address, x.address)),
         );
     final needsAnother =
         blocking != null && blocking.cancelSigners.length < blocking.threshold;

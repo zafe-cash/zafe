@@ -143,6 +143,37 @@ final _trustedAsk = change(
   waitSecs: 2 * 86400,
 );
 
+final _paysTwice = reviewRefused(
+  rust.RefusalReason.over,
+  detail: rust.RefusalDetail.maySendTwice,
+  rival: 'gone',
+);
+
+rust.ProposedAgainInfo _proposedAgain({required String by}) =>
+    rust.ProposedAgainInfo(id: 'n', author: by, iApproved: false);
+
+rust.ProposalInfo _newcomers({
+  String author = maya,
+  rust.ProposedAgainInfo? again,
+}) => pay(
+  'a',
+  amount: 30,
+  memo: 'Hosting',
+  author: author,
+  approvals: [author],
+  waits: false,
+  again: again,
+);
+
+final _secondTry = pay(
+  'n',
+  amount: 30,
+  memo: 'Hosting',
+  author: ravi,
+  approvals: [ravi],
+  waits: false,
+);
+
 class _Case {
   const _Case(
     this.name,
@@ -1050,6 +1081,46 @@ List<_Case> _cases() => [
         holds: 0,
       ),
     ],
+  ),
+  _Case(
+    'request-same-payee',
+    '/proposal/a',
+    review: _paysTwice,
+    again: quoteOf(),
+    items: [_newcomers()],
+  ),
+  _Case(
+    'request-same-payee-until',
+    '/proposal/a',
+    review: _paysTwice,
+    again: quoteOf(maySendTwiceUntil: heightAt(goesOut)),
+    items: [_newcomers()],
+  ),
+  _Case(
+    'request-proposed-again',
+    '/proposal/a',
+    review: _paysTwice,
+    items: [
+      _newcomers(again: _proposedAgain(by: ravi)),
+      _secondTry,
+    ],
+  ),
+  _Case(
+    'proposed-again-by-another',
+    '/proposal/a',
+    items: [
+      _newcomers(
+        author: me,
+        again: _proposedAgain(by: ravi),
+      ),
+      _secondTry,
+    ],
+  ),
+  _Case(
+    'nobody-answered',
+    '/proposal/a',
+    clockNow: proposedAt.add(const Duration(hours: 30)),
+    items: [_newcomers(author: me)],
   ),
   _Case('review-within', '/send?amount=12.5&memo=Audit', quote: quoteOf()),
   _Case(

@@ -279,7 +279,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       final asks = model.asksToApprove || _holdRequest;
       final isHiding = ref.watch(hiddenActivityProvider) != null;
       final isCareful = isHiding || model.isCareful;
-      final decline = _reconsiders(p) || !asks && model.kind == RequestKind.over
+      final decline = _reconsiders(p) || !_canDecline(model)
           ? null
           : ActionButton(
               label: 'Decline',
@@ -309,6 +309,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         if (note != null) ...[const SizedBox(height: AppSpacing.xs), note],
       ];
       final pinned = [
+        if (model.again case final again?)
+          AppButton(
+            expand: true,
+            onPressed: () => _proposeAgain(p),
+            child: Text(again.label),
+          ),
         if (asks)
           ActionButton(
             label: isHiding ? kApproveAnyway : model.approveLabel,
@@ -442,26 +448,45 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
           !p.isAtTheOldAddress &&
           !pastExpiry(p, clock);
 
-  RequestModel _requestModel(rust.ProposalInfo p) => requestModel(
-    _input(p),
-    review: ref.watch(proposalReviewProvider(p.id)).value,
-    policy: ref.watch(policyProvider).value?.now,
-    counted: ref.watch(policyProvider).value?.countedZat,
-    isMoving:
-        !_holdRequest &&
-        ref.watch(
+  bool _canDecline(RequestModel model) =>
+      model.asksToApprove ||
+      _holdRequest ||
+      model.kind != RequestKind.over ||
+      model.isRefusedForAnother;
+
+  rust.PaymentQuote? _quoteOnceRefused(
+    rust.ProposalInfo p,
+    rust.ReviewInfo? review,
+  ) =>
+      review?.detail == rust.RefusalDetail.maySendTwice &&
+          p.proposedAgain == null
+      ? ref.watch(proposeAgainProvider(p.id)).value
+      : null;
+
+  RequestModel _requestModel(rust.ProposalInfo p) =>
+      _requestModelOf(p, ref.watch(proposalReviewProvider(p.id)).value);
+
+  RequestModel _requestModelOf(rust.ProposalInfo p, rust.ReviewInfo? review) =>
+      requestModel(
+        _input(p, quote: _quoteOnceRefused(p, review)),
+        review: review,
+        policy: ref.watch(policyProvider).value?.now,
+        counted: ref.watch(policyProvider).value?.countedZat,
+        isMoving:
+            !_holdRequest &&
+            ref.watch(
+              memberChangesProvider.select(
+                (c) => c.changes.any(changeHoldsPayments),
+              ),
+            ),
+        isAuthorLeaving: ref.watch(
           memberChangesProvider.select(
-            (c) => c.changes.any(changeHoldsPayments),
+            (c) => c.changes.any(
+              (x) => changeHoldsPayments(x) && x.leaving.contains(p.author),
+            ),
           ),
         ),
-    isAuthorLeaving: ref.watch(
-      memberChangesProvider.select(
-        (c) => c.changes.any(
-          (x) => changeHoldsPayments(x) && x.leaving.contains(p.author),
-        ),
-      ),
-    ),
-  );
+      );
 
   PaymentPageModel _pageModel(rust.ProposalInfo p, rust.PastPayment? past) {
     final first = pastPage(paymentPage(_input(p)), past?.kind);

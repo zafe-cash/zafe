@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/formatting/payee_key.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
@@ -49,8 +50,9 @@ class PaymentDraft {
 String recipientsText(int count) =>
     count == 1 ? '1 recipient' : '$count recipients';
 
-List<String> _paid(Iterable<(String, BigInt)> payments) =>
-    [for (final (address, amount) in payments) '$address $amount']..sort();
+List<String> _paid(Iterable<(String, BigInt)> payments) => [
+  for (final (address, amount) in payments) '${PayeeKey.of(address)} $amount',
+]..sort();
 
 class SentToPhone {
   SentToPhone({

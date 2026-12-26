@@ -9,7 +9,8 @@ use rust_lib_zafe::api::{
     vault_log,
     vault_ops::{
         self, ChangeDeclineResult, MyVote, PastKind, PastPayment, PaymentInput, ProposalInfo,
-        ProposalStage, SentBefore, SpenderKind, VaultSource, VaultSourceKind,
+        ProposalStage, RefusalDetail, RefusalReason, SentBefore, SpenderKind, VaultSource,
+        VaultSourceKind,
     },
 };
 
@@ -658,10 +659,23 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     mine(1);
     let total = carol.balance().total_zat;
     assert!(total > arrived + 2 * ZEC - ZEC / 100, "{total}");
-    let paid = vault_ops::propose_payment(carol.source(), server(), pay(ZEC)).unwrap();
-    vault_ops::approve_proposal(phones[1].source(), server(), paid.clone()).unwrap();
+    let hers = vault_ops::propose_payment(carol.source(), server(), pay(ZEC)).unwrap();
+    let review = vault_ops::review_proposal(phones[1].source(), server(), hers.clone()).unwrap();
+    assert_eq!(review.refusal, Some(RefusalReason::Over));
+    assert_eq!(review.detail, Some(RefusalDetail::MaySendTwice));
+    assert!(carol.payment(&hers).proposed_again.is_none());
+    let paid = vault_ops::propose_payment(phones[1].source(), server(), pay(ZEC)).unwrap();
+    let again = carol.payment(&hers).proposed_again.unwrap();
+    assert_eq!(again.id, paid);
+    assert!(!again.i_approved);
+    assert!(phones[1].payment(&hers).proposed_again.unwrap().i_approved);
+    let hers_again = carol.payment(&paid);
+    assert_eq!(hers_again.payments[0].address, PAYEE);
+    assert_eq!((hers_again.total_zat, hers_again.approvals.len()), (ZEC, 1));
+    vault_ops::approve_proposal(carol.source(), server(), paid.clone()).unwrap();
     mine(1);
     assert_eq!(carol.payment(&paid).stage, ProposalStage::Sent);
+    assert_ne!(carol.payment(&hers).stage, ProposalStage::Sent);
 }
 
 #[test]

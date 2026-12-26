@@ -86,7 +86,9 @@ rust.ProposalInfo pay(
   int? mayGoOutUntil,
   rust.ServerDoubt? doubt,
   int threshold = 2,
+  rust.ProposedAgainInfo? again,
 }) => rust.ProposalInfo(
+  proposedAgain: again,
   serverDoubt: doubt,
   mayGoOutUntilHeight: mayGoOutUntil,
   id: id,
@@ -201,7 +203,11 @@ PaymentPageInput inputOf(
   bool hasLimit = false,
   List<PayeeCheck> payees = const [],
   bool isServerDown = false,
+  int? maySendTwiceUntil,
+  bool asksASecond = false,
 }) => PaymentPageInput(
+  maySendTwiceUntil: maySendTwiceUntil,
+  asksASecond: asksASecond,
   isServerDown: isServerDown,
   hasLimit: hasLimit,
   proposal: p,

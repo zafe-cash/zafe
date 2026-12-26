@@ -33,6 +33,7 @@ bool needsMyAction(rust.ProposalInfo p, {int? height, bool isMoving = false}) =>
     !(height != null && p.expiryHeight > 0 && height >= p.expiryHeight) &&
     ((p.stage == rust.ProposalStage.open &&
             p.myVote == rust.MyVote.none &&
+            !(p.proposedAgain?.iApproved ?? false) &&
             !isMoving) ||
         p.stage == rust.ProposalStage.approved);
 

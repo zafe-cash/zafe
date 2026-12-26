@@ -165,6 +165,10 @@ fn destination_of(address: &Address) -> Option<Destination> {
 pub struct PayeeId([u8; 32]);
 
 impl PayeeId {
+    pub fn bytes(&self) -> [u8; 32] {
+        self.0
+    }
+
     fn of(paid: &Destination) -> Self {
         let mut hash = blake2b_simd::Params::new()
             .hash_length(32)

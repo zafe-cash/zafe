@@ -80,6 +80,31 @@ void main() {
           detail: rust.RefusalDetail.clock,
         ),
       ),
+      page(
+        '07b-same-payee',
+        now,
+        review: reviewRefused(
+          rust.RefusalReason.over,
+          detail: rust.RefusalDetail.maySendTwice,
+          rival: 'gone',
+        ),
+      ),
+      page(
+        '07c-proposed-again',
+        pay(
+          'now',
+          amount: 4.25,
+          memo: 'Hosting',
+          author: me,
+          approvals: [me],
+          waits: false,
+          again: const rust.ProposedAgainInfo(
+            id: 'n',
+            author: ravi,
+            iApproved: false,
+          ),
+        ),
+      ),
       page('08-long', longAsk, more: sentTwo),
       page('09-many', manyAsk, more: sentTwo),
       page(

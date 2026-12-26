@@ -342,7 +342,9 @@ rust.PaymentQuote quoteOf({
   List<String> competesWith = const [],
   List<String> replaces = const [],
   String? cancelFirst,
+  int? maySendTwiceUntil,
 }) => rust.PaymentQuote(
+  maySendTwiceUntil: maySendTwiceUntil,
   feeZat: BigInt.from(fee),
   sendsAtHeight: sendsAt,
   approveByHeight: approveBy,
