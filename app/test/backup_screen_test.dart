@@ -77,6 +77,7 @@ void main() {
   });
   setUp(() {
     api.refused = null;
+    VaultSummaries.forgetQueue();
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final vaults = Directory('${support.path}/vaults');
@@ -100,6 +101,7 @@ void main() {
     double textScale = 1,
     Object? relayError,
     List<Override> overrides = const [],
+    FakeVault Function()? notifier,
   }) async {
     await pumpRoute(
       tester,
@@ -111,6 +113,7 @@ void main() {
           items: const [],
           calls: [],
           vault: _Vault(),
+          notifier: notifier,
           relayError: relayError,
         ),
         ...overrides,
@@ -142,6 +145,11 @@ void main() {
     await settle(tester);
   }
 
+  Future<bool> isMarked(WidgetTester tester, [String id = vaultId]) async {
+    final kept = await tester.runAsync(() => VaultSummaries.read(id));
+    return kept?.backedUp ?? false;
+  }
+
   Future<void> copy(WidgetTester tester, {required Finder until}) async {
     await tester.tap(find.text('Copy as text'));
     final waited = Stopwatch()..start();
@@ -151,23 +159,26 @@ void main() {
     expect(until, findsOneWidget);
   }
 
-  testWidgets('a copied backup ends with Done, never back at the prompt', (
-    tester,
-  ) async {
+  testWidgets('a copied backup counts once I say it is saved', (tester) async {
     await tester.runAsync(loadFonts);
     await open(tester, '/backup-prompt');
     await tester.tap(find.text('Back up now'));
     await settle(tester);
     await make(tester);
     expect(find.text('Backup ready'), findsOneWidget);
-    expect(find.text('Done'), findsNothing);
-    await copy(tester, until: find.text('Done'));
-    final summary = await tester.runAsync(
-      () => VaultSummaries.read(FakeVaultState().activeId!),
-    );
-    expect(summary!.backedUp, isTrue);
+    expect(find.text(kDidYouSave), findsNothing);
+    await copy(tester, until: find.text(kSavedIt));
+    expect(find.text(kDidYouSave), findsOneWidget);
+    expect(await isMarked(tester), isFalse, reason: 'a copy is no backup yet');
     await tester.binding.handlePopRoute();
     await settle(tester);
+    expect(find.text('Leave without the backup?'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await settle(tester);
+    expect(await isMarked(tester), isFalse);
+    await tester.tap(find.text(kSavedIt));
+    await settle(tester);
+    expect(await isMarked(tester), isTrue);
     expect(find.text('Later'), findsNothing);
     expect(find.text('HOME ROUTE'), findsOneWidget);
 
@@ -181,8 +192,8 @@ void main() {
         await tester.tap(find.text('SETTINGS ROUTE'));
         await settle(tester);
         await make(tester);
-        await copy(tester, until: find.text('Done'));
-        await tester.tap(find.text('Done'));
+        await copy(tester, until: find.text(kSavedIt));
+        await tester.tap(find.text(kSavedIt));
         await settle(tester);
         expect(find.text('SETTINGS ROUTE'), findsOneWidget);
       } finally {
@@ -192,6 +203,103 @@ void main() {
     await tester.pump(const Duration(minutes: 2));
   });
 
+  for (final isDesktop in [false, true]) {
+    final where = isDesktop ? 'computer' : 'phone';
+    Future<SwitchingVault> ready(WidgetTester tester) async {
+      final vaults = SwitchingVault();
+      await open(
+        tester,
+        '/settings',
+        size: const Size(1280, 1600),
+        notifier: () => vaults,
+      );
+      await tester.tap(find.text('SETTINGS ROUTE'));
+      await settle(tester);
+      await make(tester);
+      expect(find.text('Backup ready'), findsOneWidget);
+      return vaults;
+    }
+
+    testWidgets('$where: the vault it was opened for is the one marked', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = isDesktop
+          ? TargetPlatform.linux
+          : null;
+      try {
+        final vaults = await ready(tester);
+        vaults.show(TwoVaultsState(open: 'other'));
+        await settle(tester);
+        await copy(tester, until: find.text(kSavedIt));
+        await tester.tap(find.text(kSavedIt));
+        await settle(tester);
+        expect(await isMarked(tester), isTrue);
+        expect(await isMarked(tester, 'other'), isFalse);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+      await tester.pump(const Duration(minutes: 2));
+    });
+
+    testWidgets('$where: a backup of keys the vault left is not marked', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = isDesktop
+          ? TargetPlatform.linux
+          : null;
+      try {
+        final vaults = await ready(tester);
+        await copy(tester, until: find.text(kSavedIt));
+        vaults.show(TwoVaultsState(keys: const [3]));
+        await settle(tester);
+        await tester.tap(find.text(kSavedIt));
+        await settle(tester);
+        expect(shownText(tester), contains('The vault changed after'));
+        expect(await isMarked(tester), isFalse);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+      await tester.pump(const Duration(minutes: 2));
+    });
+  }
+
+  for (final (result, marked) in [
+    ('dev.fluttercommunity.plus/share/unavailable', false),
+    ('', false),
+    ('com.example.files', true),
+  ]) {
+    testWidgets('sharing that ends as "$result" marks it: $marked', (
+      tester,
+    ) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const share = MethodChannel('dev.fluttercommunity.plus/share');
+      messenger.setMockMethodCallHandler(share, (_) async => result);
+      addTearDown(() => messenger.setMockMethodCallHandler(share, null));
+      await open(tester, '/settings');
+      await tester.tap(find.text('SETTINGS ROUTE'));
+      await settle(tester);
+      await make(tester);
+      await tester.tap(find.text('Save or share the file'));
+      for (var i = 0; i < 4; i++) {
+        await settle(tester);
+      }
+      expect(await isMarked(tester), marked);
+      expect(
+        find.text(kDidYouSave),
+        result.contains('unavailable') ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('SETTINGS ROUTE'),
+        marked ? findsOneWidget : findsNothing,
+      );
+      if (!result.contains('unavailable')) return;
+      await tester.tap(find.text(kSavedIt));
+      await settle(tester);
+      expect(await isMarked(tester), isTrue);
+    });
+  }
+
   testWidgets('leaving before the file is kept asks first', (tester) async {
     await open(tester, '/settings');
     await tester.tap(find.text('SETTINGS ROUTE'));
@@ -199,7 +307,7 @@ void main() {
     await make(tester);
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(find.text('Leave without the file?'), findsOneWidget);
+    expect(find.text('Leave without the backup?'), findsOneWidget);
     await tester.tap(find.text('Stay'));
     await settle(tester);
     expect(find.text('Backup ready'), findsOneWidget);

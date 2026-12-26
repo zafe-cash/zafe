@@ -301,18 +301,38 @@ class MemberChangeActions {
     await _changed();
   }
 
-  Future<void> saveNext(String changeId) =>
-      _ref.read(relaunchGuardProvider).hold(RelaunchWait.signers, () async {
-        final vault = _ref.read(vaultProvider);
-        final id = vault.activeId!;
-        final material = await rust.nextVaultMaterial(
-          source: _source,
-          lightwalletdUrl: _url,
-          changeId: changeId,
-        );
-        await _ref.read(vaultProvider.notifier).replaceMaterial(id, material);
-        await VaultSummaries.write(id, backedUp: false);
-      });
+  Future<bool> _replaceKeys(
+    Future<Uint8List?> Function() next, {
+    bool keepsBackup = false,
+  }) async {
+    final id = _ref.read(vaultProvider).activeId!;
+    for (var tries = 0; tries < 3; tries++) {
+      final before = _ref.read(vaultProvider);
+      if (before.activeId != id) break;
+      final material = await next();
+      if (material == null) return false;
+      if (!keepsBackup) await VaultSummaries.write(id, backedUp: false);
+      if (await _ref
+          .read(vaultProvider.notifier)
+          .replaceMaterial(id, material, madeFrom: before.material)) {
+        return true;
+      }
+    }
+    throw const UserFacingError(kVaultJustChanged);
+  }
+
+  Future<void> saveNext(String changeId) => _ref
+      .read(relaunchGuardProvider)
+      .hold(
+        RelaunchWait.signers,
+        () => _replaceKeys(
+          () => rust.nextVaultMaterial(
+            source: _source,
+            lightwalletdUrl: _url,
+            changeId: changeId,
+          ),
+        ),
+      );
 
   Future<void> ready(String changeId) async {
     await _ref
@@ -399,11 +419,6 @@ class MemberChangeActions {
   Future<bool> follow({String summary = ''}) =>
       _ref.read(relaunchGuardProvider).hold(RelaunchWait.signers, () async {
         final id = _ref.read(vaultProvider).activeId!;
-        final next = await rust.followMemberChange(
-          source: _source,
-          lightwalletdUrl: _url,
-        );
-        if (next == null) return false;
         final me = _ref.read(vaultProvider).myKeyHex;
         final saved = _ref
             .read(memberChangesProvider)
@@ -413,7 +428,11 @@ class MemberChangeActions {
                   c.stage == rust.MemberChangeStage.done &&
                   c.ready.contains(me),
             );
-        await _ref.read(vaultProvider.notifier).replaceMaterial(id, next);
+        final isFollowed = await _replaceKeys(
+          () => rust.followMemberChange(source: _source, lightwalletdUrl: _url),
+          keepsBackup: saved,
+        );
+        if (!isFollowed) return false;
         unawaited(reregisterPush());
         final store = _ref.read(pastChangeStoreProvider);
         await store.write(id, [
@@ -421,7 +440,6 @@ class MemberChangeActions {
           ...await store.read(id),
         ]);
         _ref.invalidate(pastChangesProvider);
-        if (!saved) await VaultSummaries.write(id, backedUp: false);
         await _changed();
         unawaited(_ref.read(vaultProvider.notifier).sync());
         return true;

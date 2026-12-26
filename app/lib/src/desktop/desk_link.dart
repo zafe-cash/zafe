@@ -518,10 +518,11 @@ class _DeskLinkScreenState extends ConsumerState<DeskLinkScreen> {
   Future<void> _finish(linked_api.PendingLinkInfo info, Uint8List view) async {
     final String id;
     try {
-      id = linked_api.linkedVaultSummary(view: view).vaultId;
+      final linked = linked_api.linkedVaultSummary(view: view).vaultId;
       await ref
           .read(vaultProvider.notifier)
-          .addLinkedVault(vaultId: id, identity: info.seeds, view: view);
+          .addLinkedVault(vaultId: linked, identity: info.seeds, view: view);
+      id = ref.read(vaultProvider).activeId ?? linked;
     } on StateError {
       _fail('This computer is already a signer of that vault.');
       return;

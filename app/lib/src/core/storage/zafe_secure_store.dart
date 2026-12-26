@@ -138,6 +138,17 @@ class ZafeSecureStore {
   Future<void> writeMaterial(String id, List<int> material) =>
       _writeBytes(_key(id, 'material'), material);
 
+  Future<bool> replaceMaterial(
+    String id, {
+    required List<int> madeFrom,
+    required List<int> material,
+  }) async {
+    final now = await _readBytes(_key(id, 'material'));
+    if (!listEquals(now, madeFrom)) return false;
+    await writeMaterial(id, material);
+    return true;
+  }
+
   Future<void> addLinked({
     required String id,
     required List<int> identity,

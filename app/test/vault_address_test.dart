@@ -571,6 +571,19 @@ void main() {
 
       api.canFollow = true;
       await tester.tap(find.text(switchLabel));
+      String shownAddress() =>
+          tester
+              .widgetList<GroupedAddress>(find.byType(GroupedAddress))
+              .firstOrNull
+              ?.address ??
+          '';
+      final waited = Stopwatch()..start();
+      do {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await settle(tester);
+      } while (shownAddress() != _new && waited.elapsed.inSeconds < 20);
       for (var i = 0; i < 10; i++) {
         await settle(tester);
       }

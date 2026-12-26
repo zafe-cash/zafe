@@ -179,6 +179,7 @@ extension _DeskItems on _DeskHomeState {
           key: 'change:${c.id}',
           title: asks ? card.detail : card.title,
           lines: [
+            ?card.fewer,
             asks ? card.title : card.detail,
             if (asks) ?who,
             if (moves != null) '$kNoNewPayments.',
@@ -186,6 +187,7 @@ extension _DeskItems on _DeskHomeState {
               'Approve by ${clock.day(by)}',
           ],
           detail: [
+            ?card.fewer,
             asks ? card.title : card.detail,
             if (moves == null && by != null && clock != null)
               'by ${clock.day(by)}',
@@ -300,20 +302,8 @@ extension _DeskItems on _DeskHomeState {
           ],
           tileKey: move.moverHex,
           asks: true,
-          open: () => context.push(
-            Uri(
-              path: '/vault-server/follow',
-              queryParameters: {'link': move.link},
-            ).toString(),
-          ),
-          act: 'Move',
-          runs: () => followRelay(
-            context,
-            ref,
-            link: move.link,
-            vaultName: name,
-            host: move.host,
-          ),
+          open: () => openMove(context, move.link),
+          act: 'Review',
           other: move.moved ? null : 'Not now',
           otherAct: () =>
               ref.read(relayMoveProvider.notifier).notNow(move.link),

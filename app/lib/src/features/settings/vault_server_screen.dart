@@ -1,3 +1,5 @@
+import '../../core/errors/zafe_error_copy.dart'
+    show UserFacingError, kVaultJustChanged;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,7 +84,10 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
       material: material,
       token: _token.text.trim(),
     );
-    await ref.read(vaultProvider.notifier).replaceMaterial(id, updated);
+    final isReplaced = await ref
+        .read(vaultProvider.notifier)
+        .replaceMaterial(id, updated, madeFrom: material);
+    if (!isReplaced) throw const UserFacingError(kVaultJustChanged);
     _token.clear();
   }
 

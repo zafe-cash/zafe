@@ -39,9 +39,8 @@ extension _DeskStatus on _SyncStatusScreenState {
     );
     final StatusWords(:trouble, :hidden, :second) = said;
     final downSince =
-        failure?.kind == SyncFailureKind.relayUnreachable &&
-            vault.activeId != null
-        ? relayUnreachableSince(vault.activeId!)
+        failure?.kind == SyncFailureKind.relayUnreachable && vault.hasVault
+        ? relayUnreachableSince(vault.summary!.vaultId)
         : null;
     final longOutage =
         canSign &&

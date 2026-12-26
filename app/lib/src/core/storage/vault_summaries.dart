@@ -84,6 +84,9 @@ class VaultSummaries {
 
   static Future<void> _queue = Future.value();
 
+  @visibleForTesting
+  static void forgetQueue() => _queue = Future.value();
+
   static Future<void> write(
     String vaultId, {
     BigInt? balanceZat,

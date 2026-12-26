@@ -679,7 +679,11 @@ Future<void> _checkVault(
           : await rust_linked.loadLinkedVaultLog(seeds: seeds, view: view);
       hasLog = true;
       if (log.updatedMaterial case final updated? when view == null) {
-        await ZafeSecureStore.instance.writeMaterial(v.id, updated);
+        await ZafeSecureStore.instance.replaceMaterial(
+          v.id,
+          madeFrom: material!,
+          material: updated,
+        );
       }
       proposals = await rust.listProposals(
         source: source,

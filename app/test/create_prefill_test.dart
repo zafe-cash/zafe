@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
+import 'package:zafe/src/core/widgets/app_switch.dart';
+import 'package:zafe/src/features/policy/spending_policy_screen.dart';
+import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
 import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 
@@ -87,5 +90,28 @@ void main() {
   ) async {
     await _pump(tester);
     expect(find.text('Grants committee'), findsNothing);
+  });
+
+  testWidgets('a cancelled setup keeps its spending limit', (tester) async {
+    await _pump(
+      tester,
+      prefill: CreatePrefill(
+        name: 'Grants committee',
+        threshold: 3,
+        members: 5,
+        expiryDays: 7,
+        policy: SpendingPolicy(
+          limitZat: BigInt.from(125050000000),
+          periodDays: 1,
+          delayDays: 3,
+        ),
+      ),
+    );
+    expect(tester.widget<AppSwitch>(find.byType(AppSwitch)).value, isTrue);
+    expect(find.text('1250.5'), findsOneWidget);
+    final rule = tester.widget<PolicyRuleCard>(find.byType(PolicyRuleCard));
+    expect(rule.policy.limitZat, BigInt.from(125050000000));
+    expect(rule.policy.periodDays, 1);
+    expect(rule.policy.delayDays, 3);
   });
 }
