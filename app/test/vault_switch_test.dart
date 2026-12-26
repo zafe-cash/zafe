@@ -883,11 +883,12 @@ void main() {
     expect(propose().onPressed, isNotNull);
 
     final gate = api.held[2] = Completer();
-    await tester.runAsync(() {
+    final before = c.read(vaultProvider).vaultKey;
+    await tester.runAsync(() async {
       unawaited(follow(c));
-      return pumpEventQueue(times: 100);
+      await settled(() => c.read(vaultProvider).vaultKey != before);
     });
-    await settle(tester);
+    await tester.pump();
     expect(shownText(tester), isNot(contains('Waits until')));
     expect(propose().onPressed, isNull);
 
