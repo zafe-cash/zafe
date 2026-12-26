@@ -217,8 +217,9 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       computer. What it found is fixed: names lost after a change of signers, one line per vault move, the
       amount at the new address, wide gradients without a GPU driver ([app-notes.md](app-notes.md)), Create
       vault always in view, one time for a cancel. Left: the same run on Windows and macOS, and a release build.
-- [ ] Report the 16-bit gradient overflow to Flutter (`IPComputeLinearGradientT`, Impeller with SDFs): the
-      cause and a small reproduction are known; `GradientFill` goes away once the engine is fixed.
+- [ ] Drop `GradientFill` once Flutter stable has the fix for wide gradients without a GPU driver: reported
+      and fixed upstream (flutter/flutter#196865, #196997), in beta 3.52.0-0.2.pre, still wrong in 3.50.4.
+      A comment asking for it in 3.50 is drafted; the user decides whether to post it.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,

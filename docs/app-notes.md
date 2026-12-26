@@ -1137,7 +1137,8 @@ Learned while studying it:
   was fine, the fade over it was not. Impeller's `IPComputeLinearGradientT` (used by the SDF
   rectangles every desktop turns on) takes a `dot(position, delta)` in `mediump`; llvmpipe does
   that at 16 bits, so it overflows at 65,504 / width pixels (55 px in a 1,200 px window) and the rest gets
-  the last colour. `GradientFill` draws in a 96-unit space instead. Same picture and speed on both
+  the last colour; a radial one breaks 256 px from its centre. Fixed upstream (flutter/flutter#196997),
+  not in 3.50.4. `GradientFill` draws in a 96-unit space instead. Same picture and speed on both
   drivers (Home to New payment and back: 31 ms a frame on D3D12, 110-123 ms on llvmpipe, before and after). To compare drivers, run the
   same bundle with `LIBGL_ALWAYS_SOFTWARE=1`; `glxinfo -B` names the renderer. Frame timing: a
   `flutter drive --profile -d linux` integration test with `watchPerformance` (needs
