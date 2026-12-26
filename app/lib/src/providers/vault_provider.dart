@@ -731,6 +731,11 @@ class VaultNotifier extends Notifier<VaultState> {
     }
   }
 
+  bool createdSetup(String id) {
+    final v = _vaultOf(id);
+    return v != null && !v.usable && _createdHere(v) != null;
+  }
+
   bool isSetup(String id) {
     final v = _vaultOf(id);
     return v != null &&
@@ -1191,7 +1196,9 @@ class VaultNotifier extends Notifier<VaultState> {
     bool leaveComputers = false,
   }) async {
     final linkedView = _vaultOf(id)?.view;
-    if (told.stage == KeyStage.linked && linkedView != null) {
+    final before = await keyStage(id);
+    final isStillSo = before == null || told.stage.covers(before);
+    if (isStillSo && told.stage == KeyStage.linked && linkedView != null) {
       final seeds = _vaultOf(id)?.identity;
       if (seeds != null) {
         try {
@@ -1203,7 +1210,7 @@ class VaultNotifier extends Notifier<VaultState> {
         }
       }
     }
-    if (told.stage == KeyStage.finished && !leaveComputers) {
+    if (isStillSo && told.stage == KeyStage.finished && !leaveComputers) {
       await unlinkEveryComputer(id);
     }
     late StoredVault had;

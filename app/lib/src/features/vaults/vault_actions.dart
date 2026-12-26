@@ -147,7 +147,9 @@ Future<void> confirmRemoveVault(
         (linked
             ? 'It can be linked again from your phone.'
             : !signs
-            ? '$thisDeviceTitle leaves the setup.'
+            ? vaults.createdSetup(vaultId)
+                  ? 'The invite stops working and those who joined see that you cancelled.'
+                  : '$thisDeviceTitle leaves the setup.'
             : 'This deletes your key from $thisDevice. If '
                   '${threshold == null ? 'too few' : 'fewer than $threshold'} '
                   'signers keep theirs, the funds are lost for good.'

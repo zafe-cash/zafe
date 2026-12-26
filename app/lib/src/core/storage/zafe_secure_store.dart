@@ -89,13 +89,7 @@ class KeyChanges {
     List<int>? material,
   }) async {
     await _store._keepOtherKey(id, identity, mayReplaceReader: false);
-    final before = await _store._readBytes(_store._key(id, 'identity'));
-    if (!listEquals(before, identity)) {
-      for (final field in ['material', 'view', 'movedFrom', 'createToken']) {
-        await _store._storage.delete(key: _store._key(id, field));
-      }
-      _store._unsaved.remove(id);
-    }
+    await _dropRemainsOfAnother(id, identity);
     await _store._writeBytes(_store._key(id, 'identity'), identity);
     await _store._storage.write(key: _store._key(id, 'invite'), value: invite);
     if (createToken != null) {
@@ -116,10 +110,28 @@ class KeyChanges {
     required List<int> view,
   }) async {
     await _store._keepOtherKey(id, identity, mayReplaceReader: true);
+    await _dropRemainsOfAnother(id, identity);
     await _store._writeBytes(_store._key(id, 'identity'), identity);
     await _store._writeBytes(_store._key(id, 'view'), view);
     await _list(id);
   }
+
+  Future<void> _dropRemainsOfAnother(String id, List<int> identity) async {
+    final before = await _store._readBytes(_store._key(id, 'identity'));
+    if (listEquals(before, identity)) return;
+    for (final field in _ofOneIdentity) {
+      await _store._storage.delete(key: _store._key(id, field));
+    }
+    _store._unsaved.remove(id);
+  }
+
+  static const _ofOneIdentity = [
+    'invite',
+    'material',
+    'view',
+    'movedFrom',
+    'createToken',
+  ];
 
   Future<void> _list(String id) async {
     final ids = await _store.vaultIds();
@@ -193,7 +205,9 @@ class ZafeSecureStore {
           ),
         );
 
-  String _key(String id, String field) => 'zafe_vault_${id}_$field';
+  static const _vaultPrefix = 'zafe_vault_';
+
+  String _key(String id, String field) => '$_vaultPrefix${id}_$field';
 
   Future<Uint8List?> _readBytes(String key) async {
     final value = await _storage.read(key: key);
@@ -306,9 +320,14 @@ class ZafeSecureStore {
 
   Future<String?> readNote(String key) => _storage.read(key: key);
 
-  Future<void> writeNote(String key, String? value) => value == null
-      ? _storage.delete(key: key)
-      : _storage.write(key: key, value: value);
+  Future<void> writeNote(String key, String? value) async {
+    if (key == _registryKey || key.startsWith(_vaultPrefix)) {
+      throw ArgumentError('a note never changes a vault\'s own keys');
+    }
+    value == null
+        ? await _storage.delete(key: key)
+        : await _storage.write(key: key, value: value);
+  }
 
   static const _pendingLinkKey = 'zafe_pending_link';
 

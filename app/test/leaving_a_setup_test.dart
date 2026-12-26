@@ -56,6 +56,7 @@ class _Api extends FakeApi {
     names: const [],
     alreadyHere: false,
   );
+  String creator = maya;
   final cancelled = <String>[];
   final kept = <String, String>{};
 
@@ -90,7 +91,7 @@ class _Api extends FakeApi {
         name: 'Vault $invite',
         threshold: 2,
         members: 2,
-        creatorHex: maya,
+        creatorHex: creator,
         relayUrl: 'https://relay.example.org',
       );
 
@@ -192,6 +193,7 @@ void main() {
     api.materialWrite = null;
     api.mayExist.clear();
     api.cancelled.clear();
+    api.creator = maya;
   });
   tearDownAll(() => support.deleteSync(recursive: true));
 
@@ -1013,6 +1015,23 @@ void main() {
       }
     });
   }
+
+  testWidgets('removing a setup made here says it ends for everyone', (
+    tester,
+  ) async {
+    api.creator = me;
+    final c = (await tester.runAsync(two))!;
+    final router = await show(tester, c);
+    router.go('/vaults');
+    await press(tester, find.bySemanticsLabel('More'));
+    await press(tester, find.text('Remove from this phone'));
+    await reach(tester, find.textContaining('those who joined see that you'));
+    expect(find.text('This phone leaves the setup.'), findsNothing);
+    await press(tester, find.text('Remove from this phone'));
+    await loses(tester, 'a');
+    expect(api.cancelled, ['a']);
+    await finish(tester);
+  });
 
   test('opening the same invite brings the setup back', () async {
     final c = await two();

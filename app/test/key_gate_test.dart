@@ -22,6 +22,7 @@ class _Api extends FakeApi {
   Future<void> Function(String key)? beforeRead;
   Completer<members_api.JoinStep>? join;
   final mayExist = <String>{};
+  int unlinked = 0;
 
   @override
   Future<String?> crateApiDesktopStoreDesktopStoreRead({
@@ -70,7 +71,7 @@ class _Api extends FakeApi {
   Future<void> crateApiLinkedUnlinkThisComputer({
     required List<int> seeds,
     required List<int> view,
-  }) async {}
+  }) async => unlinked++;
 
   @override
   Future<void> crateApiLinkedForgetLinkedVault({
@@ -103,6 +104,7 @@ void main() {
     api
       ..kept.clear()
       ..mayExist.clear()
+      ..unlinked = 0
       ..beforeWrite = null
       ..beforeDelete = null
       ..beforeRead = null
@@ -302,16 +304,15 @@ void main() {
     expect(await JoinWords.read('a'), 'some words');
   });
 
-  test('new keys never reach a vault removed first', () async {
+  test('new keys never reach a vault being removed', () async {
     await put(KeyStage.finished);
     final vaults = await open();
-    final removed = vaults.removeVault(
-      'a',
-      told: told(KeyStage.finished),
-      leaveComputers: true,
-    );
-    final replaced = vaults.replaceMaterial('a', [8], madeFrom: [7]);
-    expect(await removed, SetupLeft.gone);
+    Future<bool>? replaced;
+    api.beforeDelete = (_) async {
+      replaced ??= vaults.replaceMaterial('a', [8], madeFrom: [7]);
+    };
+    final left = await vaults.removeVault('a', told: told(KeyStage.finished));
+    expect(left, SetupLeft.gone);
     expect(await replaced, isFalse);
     expect(api.kept.keys.where((k) => k.contains('_a_')), isEmpty);
   });
@@ -335,6 +336,7 @@ void main() {
       SetupLeft.finished,
     );
     expect((await store.read('a')).material, [7]);
+    expect(api.unlinked, 0);
   });
 
   test('a restore that can\'t save its keys lists no vault', () async {
@@ -372,6 +374,51 @@ void main() {
     await store.add(id: 'a', identity: _other, invite: 'x');
     expect((await store.read('a')).material, isNull);
   });
+
+  test('a link never meets the remains of an earlier key', () async {
+    api.beforeWrite = (key) async =>
+        key.endsWith('_vaults') ? throw StateError('no room') : null;
+    await expectLater(
+      store.add(id: 'a', identity: _me, invite: 'a', material: [7]),
+      throwsStateError,
+    );
+    api.beforeWrite = null;
+    await store.addLinked(id: 'a', identity: _other, view: [5]);
+    final now = await store.read('a');
+    expect(now.linked, isTrue);
+    expect(now.material, isNull);
+  });
+
+  test('a note never touches a vault\'s own keys', () async {
+    await put(KeyStage.finished);
+    for (final key in ['zafe_vault_a_identity', 'zafe_vaults']) {
+      await expectLater(store.writeNote(key, null), throwsArgumentError);
+    }
+    await expectKept();
+  });
+
+  for (final what in ['setup', 'join', 'link']) {
+    test('a $what never replaces a stored key', () async {
+      await put(KeyStage.finished);
+      final id = vaultId;
+      await store.add(id: id, identity: _me, invite: 'zafe-invite-v4:00');
+      await store.change((k) => k.writeMaterial(id, [7], over: null));
+      final vaults = await open();
+      try {
+        await switch (what) {
+          'setup' => vaults.joinVault('zafe-invite-v4:00'),
+          'join' => vaults.joinChange('${kJoinInvitePrefix}00'),
+          _ => vaults.addLinkedVault(vaultId: id, identity: _other, view: [5]),
+        };
+      } on KeyIsHere catch (_) {
+        expect(what, 'link');
+      }
+      final now = await store.read(id);
+      expect(now.identity, _me);
+      expect(now.material, [7]);
+      await pumpEventQueue(times: 200);
+    });
+  }
 
   test('keys that can\'t be read at launch are reported, not lost', () async {
     await put(KeyStage.finished);

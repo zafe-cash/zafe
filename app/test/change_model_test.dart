@@ -459,7 +459,11 @@ void main() {
       body(isNeeded: true, isBackedUp: true),
       endsWith('It still counts at the old address: keep its backup.'),
     );
-    expect(body(isNeeded: false, isBackedUp: false), isNot(contains('backup')));
+    expect(body(isNeeded: false, isBackedUp: true), isNot(contains('backup')));
+    expect(
+      body(isNeeded: false, isBackedUp: false),
+      endsWith('No backup was made on this phone.'),
+    );
     expect(keepBackupLine(null), 'You have a backup. Keep it.');
   });
 
