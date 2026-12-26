@@ -1,7 +1,7 @@
 ---
 import QRCode from 'qrcode';
 import BrandIcon from './BrandIcon.astro';
-import { playUrl } from '../config';
+import { appName, playUrl } from '../config';
 
 interface Props {
   id: string;
@@ -11,13 +11,13 @@ interface Props {
 const { id, icon = false, class: className } = Astro.props;
 const cls = className ?? (icon ? 'tab-icon' : 'hx-play');
 const content = Astro.slots.has('default') ? await Astro.slots.render('default') : null;
-const label = icon ? 'Get Zafe on Google Play' : undefined;
+const label = icon ? `Get ${appName} on Google Play` : undefined;
 const qr = (await QRCode.toString(playUrl, {
   type: 'svg',
   margin: 0,
   errorCorrectionLevel: 'M',
   color: { dark: '#090E0E', light: '#FFFFFF' },
-})).replace('<svg ', '<svg class="play-qr-code" role="img" aria-label="QR code for Zafe on Google Play" ');
+})).replace('<svg ', `<svg class="play-qr-code" role="img" aria-label="QR code for ${appName} on Google Play" `);
 ---
 
 <a class={`${cls} play-direct`} href={playUrl} target="_blank" rel="noopener noreferrer" aria-label={label}>{content ? <Fragment set:html={content} /> : <><BrandIcon name="googleplay" />{!icon && <span>Get it on Google Play</span>}</>}</a>

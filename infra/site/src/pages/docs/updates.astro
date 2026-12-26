@@ -1,16 +1,17 @@
 ---
 import Doc from '../../layouts/Doc.astro';
+import { appName } from '../../config';
 ---
 
 <Doc slug="updates">
   <p class="doc-note">
-    Is your vault from Zafe 0.1.32 or earlier? Don’t update past 0.1.32 yet. Newer versions can’t open it.
-    <a href="/docs/old-vaults">Move the money out</a> first.
+    Still have a vault in the old Zafe app? It stays there: {appName} is a separate app, not an update.
+    <a href="/docs/old-vaults">Move the money out</a>.
   </p>
 
   <h2>Steps</h2>
   <ol class="doc-steps">
-    <li>From Google Play, update Zafe as usual. When an update is ready inside the app, Home shows <strong>Update ready</strong>: tap it to restart. It waits while a payment is sending.</li>
+    <li>From Google Play, update {appName} as usual. When an update is ready inside the app, Home shows <strong>Update ready</strong>: tap it to restart. It waits while a payment is sending.</li>
     <li>Installed the APK? Install the newest one from <a href="/download">the download page</a> over the old one. Your vaults stay.</li>
     <li>Tell the others. Every signer of a vault should be on a current version.</li>
   </ol>

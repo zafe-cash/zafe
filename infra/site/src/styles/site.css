@@ -134,6 +134,7 @@ p { margin: 0 0 12px; }
 
 .button:focus-visible, a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 
+.note a { color: var(--brand); }
 .note {
   border-left: 3px solid var(--warning);
   padding: 4px 0 4px 12px;

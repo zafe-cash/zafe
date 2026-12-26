@@ -1,13 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
-import { downloadUrl, sourceUrl, testnetUrl } from '../config';
+import { appName, appNameTestnet, appScheme, testnetUrl } from '../config';
 
 interface Props {
   testnet?: boolean;
 }
 const { testnet = false } = Astro.props;
-const installUrl = (testnet ? testnetUrl : downloadUrl) || sourceUrl;
-const hasBuild = Boolean(testnet ? testnetUrl : downloadUrl);
+const app = testnet ? appNameTestnet : appName;
+const installUrl = (testnet && testnetUrl) || '/download';
 ---
 
 <Base
@@ -17,7 +17,7 @@ const hasBuild = Boolean(testnet ? testnetUrl : downloadUrl);
     : "You're invited to a shared Zafe vault. Install the app, then open the invite."}
   noindex
 >
-  <script is:inline slot="head" src="/assets/join.js" defer></script>
+  <script is:inline slot="head" src="/assets/invite.js" defer></script>
   <main>
     <header class="brand">
       <img src="/assets/zafe.svg" alt="" width="40" height="40" />
@@ -29,7 +29,7 @@ const hasBuild = Boolean(testnet ? testnetUrl : downloadUrl);
     {testnet && (
       <p class="note testnet-note">
         <strong>This is the testnet.</strong> It uses test coins (TAZ) that have no value, to
-        try Zafe out. It's a separate app from the real Zafe, and this invite only works in it.
+        try Zafe out. It's a separate app, and this invite only works in it.
       </p>
     )}
     <p class="lead">
@@ -40,16 +40,16 @@ const hasBuild = Boolean(testnet ? testnetUrl : downloadUrl);
     <section id="invite" hidden>
       <ol class="steps">
         <li>
-          <h2>{testnet ? 'Install Zafe Testnet' : 'Install Zafe'}</h2>
-          <p>Android 7 or newer. The iPhone app isn't available yet.</p>
-          <a class="button" href={installUrl} target="_blank" rel="noopener noreferrer">{hasBuild ? (testnet ? 'Get the testnet app' : 'Download for Android') : 'Build from source'}</a>
+          <h2>Install {app}</h2>
+          <p>The old Zafe app can't open this invite. Android 7 or newer, no iPhone app yet.</p>
+          <a class="button" href={installUrl}>Get {app}</a>
         </li>
         <li>
           <h2>Open the invite</h2>
-          <p>Zafe opens on its Join screen with the invite filled in. You still confirm before joining.</p>
-          <a class="button" id="open" href="#" data-scheme={testnet ? 'zafe-testnet' : 'zafe'}>Open in Zafe</a>
+          <p>{app} opens on its Join screen with the invite filled in. You still confirm before joining.</p>
+          <a class="button" id="open" href="#" data-scheme={testnet ? `${appScheme}.testnet` : appScheme}>Open in {app}</a>
           <p class="small">
-            Nothing happens? Copy the invite, then open Zafe, tap <b>Join with an invite</b>
+            Nothing happens? Copy the invite, then open {app}, tap <b>Join with an invite</b>
             and paste it.
           </p>
           <button class="button secondary" id="copy" type="button">Copy invite</button>
@@ -59,6 +59,13 @@ const hasBuild = Boolean(testnet ? testnetUrl : downloadUrl);
       <p class="note">
         Join only if you expected this invite. Until the vault's creator locks the group,
         anyone with it can take a seat, so don't forward it.
+      </p>
+    </section>
+
+    <section id="old" hidden>
+      <p class="note">
+        This invite is from the old Zafe app, which no longer sets up vaults. Ask the person
+        who sent it for a new one, made in {app}.
       </p>
     </section>
 
@@ -72,7 +79,7 @@ const hasBuild = Boolean(testnet ? testnetUrl : downloadUrl);
 
     <noscript>
       <p class="note">
-        This page needs JavaScript to read the invite. Without it: install Zafe, tap
+        This page needs JavaScript to read the invite. Without it: install {app}, tap
         <b>Join with an invite</b> and paste the whole link you were sent.
       </p>
     </noscript>

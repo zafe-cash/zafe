@@ -4,18 +4,18 @@ import PlayButton from '../components/PlayButton.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import Waitlist from '../components/Waitlist.astro';
-import { apkCertSha256, apkUrl, apkVersion, downloadUrl, playUrl, testnetUrl } from '../config';
+import { apkCertSha256, apkUrl, apkVersion, appName, downloadUrl, oldAppPlayUrl, oldAppReleaseUrl, testnetUrl } from '../config';
 ---
 
 <Base
-  title="Download Zafe for Android"
-  description="Install Zafe from Google Play or as an APK, check the file is ours, and set up a vault with your co-signers."
+  title={`Download ${appName} for Android`}
+  description={`Install ${appName} from Google Play or as an APK, check the file is ours, and set up a vault with your co-signers.`}
   bodyClass="home landing dl-page"
 >
   <Nav />
 
   <main class="dl">
-    <h1>Get Zafe</h1>
+    <h1>Get {appName}</h1>
     <p class="dl-lead">Beta, not yet audited. Start small.</p>
 
     <section class="dl-option dl-play" aria-labelledby="play-title">
@@ -37,9 +37,13 @@ import { apkCertSha256, apkUrl, apkVersion, downloadUrl, playUrl, testnetUrl } f
           <summary>Check the file is ours</summary>
           <p>With the release&rsquo;s <code>.sha256</code> file:</p>
           <pre><code>sha256sum -c zafe-{apkVersion}-mainnet-arm64.apk.sha256</code></pre>
-          <p>Signing certificate (the same for every release):</p>
-          <pre><code>{apkCertSha256}</code></pre>
-                  </details>
+          {apkCertSha256 && (
+            <>
+              <p>Signing certificate (the same for every release):</p>
+              <pre><code>{apkCertSha256}</code></pre>
+            </>
+          )}
+        </details>
       </section>
     )}
 
@@ -50,6 +54,16 @@ import { apkCertSha256, apkUrl, apkVersion, downloadUrl, playUrl, testnetUrl } f
         <a class="hx-link" href={testnetUrl} target="_blank" rel="noopener noreferrer">Get the testnet build</a>
       </section>
     )}
+
+    <section class="dl-option" aria-labelledby="old-title">
+      <h2 id="old-title">The old Zafe app</h2>
+      <p>Vaults made in it open only there. Both apps can be on one phone.</p>
+      <div class="hx-actions">
+        <a class="hx-link" href="/docs/old-vaults">Move your money to {appName}</a>
+        <a class="hx-link" href={oldAppPlayUrl} target="_blank" rel="noopener noreferrer">Old app on Google Play</a>
+        <a class="hx-link" href={oldAppReleaseUrl} target="_blank" rel="noopener noreferrer">Old app’s APK</a>
+      </div>
+    </section>
 
     <section class="dl-option" aria-labelledby="ios-title">
       <h2 id="ios-title">iPhone</h2>

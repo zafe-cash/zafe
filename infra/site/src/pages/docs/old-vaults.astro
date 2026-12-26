@@ -1,41 +1,64 @@
 ---
 import Doc from '../../layouts/Doc.astro';
+import { appName } from '../../config';
 ---
 
 <Doc slug="old-vaults">
   <p>
-    This page is for vaults made with Zafe 0.1.32 or earlier. They split one key between the phones, a method
-    called FROST that Zcash is leaving behind. <b>Move the money out soon.</b> Zcash’s developers
-    <a href="https://github.com/zcash/pqzcash/issues/49">ask everyone to</a>: a coming upgrade could lose
-    money left in one for good. Versions after 0.1.32 can’t open these vaults or their backups.
+    {appName} is a new app with a new kind of vault. Your old vault stays in the old Zafe app, and {appName} can’t
+    open it. <b>Move its money out soon.</b> Old vaults split one key between their members, a method called FROST.
+    Zcash is moving away from it, and Zcash developers
+    <a href="https://github.com/zcash/pqzcash/issues/49">ask everyone to take their money out</a>. If money
+    is still in an old vault when the network freezes it, it can’t be recovered. No date is set, and a freeze
+    could come without one.
   </p>
 
   <h2>Before you start</h2>
   <ul>
-    <li><b>Use Zafe 0.1.32.</b> It’s the last version that opens an old vault. Every signer stays on it until the vault is empty: in Google Play, open Zafe’s page, tap the menu and turn off automatic updates. Already on a newer one? See <a href="#updated">below</a>.</li>
-    <li><b>Don’t uninstall it.</b> That deletes your part of the key.</li>
-    <li><b>Make a backup</b> in Zafe 0.1.32 if you don’t have one: Settings, then Back up.</li>
-    <li><b>Have a wallet of your own</b> with a shielded address that starts with <code>u1</code>. An old vault can’t pay a new vault directly.</li>
+    <li><b>Keep the old app.</b> Uninstalling it deletes your part of the key. Both apps can be on one phone.</li>
+    <li><b>Everyone updates the old app</b> to 0.1.33, from Google Play or <a href="/download">the download page</a>.</li>
+    <li><b>Pick a wallet in between.</b> An old vault can’t pay a new vault directly. You need a wallet that has a shielded address starting with <code>u1</code> and, best, can also pay the new vault’s address.</li>
+    <li><b>Pick who holds it.</b> That person controls the money for a while. To avoid trusting one person with all of it, pay each member a part.</li>
   </ul>
 
-  <h2>Move the money</h2>
+  <h2>Set up the new vault</h2>
   <ol class="doc-steps">
-    <li>Decide whose wallet holds the money in between. That person controls all of it for a while, so pick someone the group trusts.</li>
-    <li>In the old vault, send 0.01 ZEC to that wallet first. Tap <b>New payment</b>, enter the address, and tap <b>Propose payment</b> after the review. The others tap <b>Approve</b>.</li>
-    <li>When it arrives, send the rest. There is no button for the full balance. Enter the available amount less the fee: leaving 0.0001 ZEC covers most vaults.</li>
-    <li>Check that the old vault’s balance is 0, or too small to matter. Look for money that is still confirming.</li>
-    <li>Once the last payment is confirmed, remove the old vault from every phone, still in 0.1.32: tap <b>Remove from this phone</b> in the vault’s menu. Keep your old backup in case money arrives at the old address later.</li>
-    <li>Update Zafe on every phone and <a href="/docs/create-a-vault">create a new vault</a>. Its <a href="/docs/what-is-zafe">balance and payments are public</a>, unlike the old one’s.</li>
-    <li>Send the money from the wallet in between to the new vault. That wallet must be able to pay the new vault’s address. Try a small amount first.</li>
+    <li>Everyone <a href="/download">installs {appName}</a>.</li>
+    <li><a href="/docs/create-a-vault">Create a vault</a> in it together. Its <a href="/docs/what-is-zafe">balance and payments are public</a>, unlike the old one’s.</li>
+    <li>Send 0.01 ZEC from the wallet in between to the new vault, and wait until it shows there. If that wallet can’t pay the address, don’t wait: empty the old vault into it anyway, and pay the new vault once you have a wallet that can.</li>
   </ol>
 
-  <h2>If it goes wrong</h2>
+  <h2>Empty the old vault</h2>
+  <ol class="doc-steps">
+    <li>In the old app, tap <b>New payment</b>, enter the wallet’s <code>u1</code> address and send 0.01 ZEC. The others approve it in the old app.</li>
+    <li>When it has arrived, start another payment and tap <b>Send all</b> next to the available amount. It leaves out the network fee.</li>
+    <li>Wait until Home in the old app says <b>This vault is empty</b> and that nothing is waiting or confirming.</li>
+    <li>Send the money from the wallet to the new vault.</li>
+    <li>Give anyone who pays you the new vault’s address.</li>
+  </ol>
+
+  <h2>When you can delete the old app</h2>
+  <p>Delete it only when all of this is true:</p>
+  <ul>
+    <li>Every vault in it says <b>This vault is empty</b>, with nothing waiting or confirming.</li>
+    <li>The money has arrived in the new vault.</li>
+    <li>Nobody will pay an old address again. Money that arrives later needs enough members with the old app or its backup.</li>
+  </ul>
+  <p>Keep your old backup file and its words even then. They open only in the old app.</p>
+
+  <h2>If some of it stays</h2>
   <dl class="doc-fixes">
-    <div><dt>Everyone approved, but it isn’t sent</dt><dd>Open the payment and tap <b>Send now</b>, <b>Collect signatures &amp; send</b> or <b>Resume sending</b>. If someone doesn’t answer, tap <b>Start over with other signers</b>.</dd></div>
-    <div><dt>It expired</dt><dd>Nothing left the vault. Tap <b>Propose again</b>.</dd></div>
-    <div id="updated"><dt>Your phone is past 0.1.32</dt><dd>Open the old vault, tap <strong>Back up now</strong>, and save the file and the words somewhere else. Then restore it in Zafe 0.1.32 on another Android phone, and move the money from there. That version is on <a href="https://github.com/zafe-cash/zafe/releases">GitHub</a>. A backup you made earlier works too. If enough other signers still have the old app, they can move the money without you. Don’t uninstall or clear Zafe on this phone: your key is still on it.</dd></div>
-    <div><dt>You have no other phone</dt><dd>Android doesn’t install an older Zafe over a newer one, so you would have to uninstall first. That deletes every vault on the phone, new ones too. Only do it once each vault’s backup file and words are saved outside the phone. Then install 0.1.32 and restore.</dd></div>
-    <div><dt>A setup or a recovery was half done</dt><dd>The new version can’t finish it. Start it again in Zafe 0.1.32 on another phone, or create a new vault.</dd></div>
-    <div><dt>Zafe can’t make the backup</dt><dd>The other signers can still move the money if there are enough of them on 0.1.32. If not, keep the phone as it is and <a href="/support">write to us</a>.</dd></div>
+    <div><dt>A payment is waiting</dt><dd>It holds money until it is sent, cancelled or expired. Finish or cancel it, then use <b>Send all</b> again. If the old app says a cancelled payment can still be sent, open it and tap <b>Make it unsendable</b> first.</dd></div>
+    <div><dt>Money is still confirming</dt><dd>Money you just received, or change from a payment, can be sent a few minutes later.</dd></div>
+    <div><dt>The vault received many payments</dt><dd>One payment can use up to 50 of them. Send it, then use <b>Send all</b> again until the vault is empty.</dd></div>
+    <div><dt>You once received a tiny amount</dt><dd>A single payment of 0.00001 ZEC or less costs more to send than it is worth. It can’t be moved, and the balance doesn’t count it.</dd></div>
+    <div><dt>There is no Send all</dt><dd>It needs version 0.1.33 of the old app, on the phone.</dd></div>
+    <div><dt>Someone lost their phone</dt><dd>They restore their backup in the old app on another phone. The others can also move the money without them if enough members are left.</dd></div>
   </dl>
+
+  <h2>Which app is which</h2>
+  <ul>
+    <li>The new app is called {appName}. The old one is called Zafe.</li>
+    <li>Invites and backups work only in the app that made them.</li>
+  </ul>
 </Doc>

@@ -94,8 +94,8 @@ sudo docker compose pull &amp;&amp; sudo docker compose up -d</code></pre>
   <pre><code>gh attestation verify oci://ghcr.io/zafe-cash/zafe-relay-bonsai:main -R zafe-cash/zafe</code></pre>
 
   <p class="doc-note">
-    The server and the app must match. A server that holds the new vaults doesn’t answer Zafe 0.1.32 or
-    older. If your group still has <a href="/docs/old-vaults">an old vault</a>, move its money out before you
+    The server and the app must match. A server that holds the new vaults doesn’t answer the
+    old Zafe app. If your group still has <a href="/docs/old-vaults">an old vault</a>, move its money out before you
     change <code>.env</code> to this image. The old one, <code>zafe-relay:main</code>, stays on the old
     version. The new image can’t go back to an old database, so start it with an empty one.
   </p>
