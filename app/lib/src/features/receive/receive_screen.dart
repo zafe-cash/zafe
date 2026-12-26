@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/formatting/member_label.dart';
@@ -16,7 +15,7 @@ import '../../core/widgets/full_address_viewer.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
-import '../../core/widgets/dot_qr_shape.dart';
+import '../../core/widgets/scan_qr.dart';
 import '../../providers/address_left_provider.dart';
 import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
@@ -149,28 +148,11 @@ class ReceiveScreen extends ConsumerWidget {
       children: [
         const SizedBox(height: AppSpacing.md),
         Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 292),
-            child: AspectRatio(
-              aspectRatio: 292 / 308,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 24,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.background.darkCard,
-                  borderRadius: BorderRadius.circular(AppRadii.xLarge),
-                  border: Border.all(color: colors.border.subtleOpacity),
-                ),
-                child: PrettyQrView.data(
-                  data: address,
-                  decoration: PrettyQrDecoration(
-                    shape: DotQrShape(color: colors.text.darkCard),
-                  ),
-                ),
-              ),
-            ),
+          child: ScanQr(
+            data: address,
+            size: 292,
+            radius: AppRadii.xLarge,
+            semanticsLabel: 'QR code of the vault address',
           ),
         ),
         const SizedBox(height: AppSpacing.md),

@@ -290,6 +290,9 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   state), `MobileModalScaffold` bodies and the plain sheets scroll, the progress/Sent screen scrolls (clip off for
   the coins), `MobileListRow` stacks when the label leaves the value < 40 px, the scanner puts the camera beside its
   controls (short + wide) or scrolls (small), its frame is 70% of the shorter side, Receive's QR shrinks below 324.
+- **QR codes** (`core/widgets/scan_qr.dart`): dark on white in both themes, with 4 quiet modules (`kQrQuietZone`)
+  inside the drawing. Many scanners never try the inverted form. The corner squares stay square: `rqrr` doesn't find
+  round ones. `test/scan_qr_test.dart` samples every module; `qr.rs` decodes the rendered page.
   Checks: `flutter test tool/screens/size_sweep_test.dart` (phones, flip/fold cover, tablet both ways, split halves,
   fold inner both ways, a foldable iPhone's outer/inner sizes, landscape, a Surface Duo hinge, book and tabletop
   folds; fails on overflow, a button that can't be scrolled into view, a button on the hero art, text across a
@@ -332,7 +335,7 @@ that Zafe **not look like a copy**. Zafe's visual identity, keep it when resynci
   `utilitySuccessAlpha`); errors = `*.destructive*` (the `utility` prefix is gone:
   `background.destructiveSubtle/Strong/Alpha/AlphaSubtle`, `border.destructive/
   destructiveSubtle`); `background.darkCard` / `text.darkCard` (were `homeCard`: the
-  dark QR card, not the vault card); `sync.{text,glow}` (green), `{textError,glowError}`
+  dark card, not the vault card); `sync.{text,glow}` (green), `{textError,glowError}`
   (orange), `{torText,torGlow}` (purple). Unused gold
   leftovers (`utilitySuccessSubtle/Strong`, `border.utilitySuccess/utilityPositiveStrong`,
   `text.success`, `sync.textSyncing/lightSuccess/lightError`) were deleted.

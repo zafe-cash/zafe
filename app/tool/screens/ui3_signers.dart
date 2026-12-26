@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide StepState;
-import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:zafe/src/core/layout/mobile/mobile_top_nav.dart';
 import 'package:zafe/src/core/layout/mobile/mobile_top_scroll_fade.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -9,7 +8,7 @@ import 'package:zafe/src/core/widgets/app_confirm.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_icon.dart';
 import 'package:zafe/src/core/widgets/app_menu.dart';
-import 'package:zafe/src/core/widgets/dot_qr_shape.dart';
+import 'package:zafe/src/core/widgets/scan_qr.dart';
 import 'package:zafe/src/core/widgets/mobile/mobile_surface_card.dart';
 import 'package:zafe/src/core/widgets/mobile/zafe_detail.dart';
 import 'package:zafe/src/core/widgets/point_row.dart';
@@ -391,20 +390,10 @@ Widget _invite() => Builder(
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              Container(
-                width: 220,
-                height: 220,
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: colors.surface.qrCode,
-                  borderRadius: BorderRadius.circular(AppRadii.large),
-                ),
-                child: PrettyQrView.data(
-                  data: 'https://zafe.cash/join#example-invite-for-nina',
-                  decoration: const PrettyQrDecoration(
-                    shape: DotQrShape(color: Color(0xFF0C0C0C)),
-                  ),
-                ),
+              ScanQr(
+                data: 'https://zafe.cash/join#example-invite-for-nina',
+                size: 240,
+                semanticsLabel: 'QR code of the invite',
               ),
               const SizedBox(height: AppSpacing.sm),
               Row(
@@ -454,28 +443,11 @@ Widget _receive({
       children: [
         gapM,
         Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 292),
-            child: AspectRatio(
-              aspectRatio: 292 / 308,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 24,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.background.darkCard,
-                  borderRadius: BorderRadius.circular(AppRadii.xLarge),
-                  border: Border.all(color: colors.border.subtleOpacity),
-                ),
-                child: PrettyQrView.data(
-                  data: address,
-                  decoration: PrettyQrDecoration(
-                    shape: DotQrShape(color: colors.text.darkCard),
-                  ),
-                ),
-              ),
-            ),
+          child: ScanQr(
+            data: address,
+            size: 292,
+            radius: AppRadii.xLarge,
+            semanticsLabel: 'QR code of the vault address',
           ),
         ),
         gapM,
