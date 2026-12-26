@@ -417,6 +417,28 @@ async fn a_restore_from_a_pre_move_backup_follows() {
 }
 
 #[tokio::test]
+async fn a_move_that_could_not_start_keeps_the_one_before_it() {
+    let w = world(2, 3, 41).await;
+    let new = serve(Relay::new()).await;
+    let started = w.move_to(0, &new).await.unwrap();
+    assert!(w.follow(1, &started.link).await.unwrap().switched);
+    assert_eq!(w.here(1).base_url(), new);
+    let gone = "http://127.0.0.1:1";
+    node::move_vault(
+        &w.here(1),
+        &w.ids[1],
+        &w.material(1),
+        gone,
+        None,
+        &mut StdRng::seed_from_u64(9),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(w.here(1).base_url(), new, "still where the vault moved to");
+    w.name(1, "Bob").await.unwrap();
+}
+
+#[tokio::test]
 async fn a_cancelled_move_is_not_followed() {
     let w = world(2, 3, 8).await;
     let new = serve(Relay::new()).await;

@@ -205,16 +205,17 @@ void main() {
     expect(await vaults.replaceMaterial('aaa', [3], madeFrom: [1]), isTrue);
     expect(await vaults.replaceMaterial('aaa', [2], madeFrom: [1]), isFalse);
     expect((await store.read('aaa')).material, [3]);
-    expect(
-      await store.replaceMaterial('aaa', madeFrom: [1], material: [2]),
-      isFalse,
-    );
-    expect((await store.read('aaa')).material, [3]);
-    expect(
-      await store.replaceMaterial('aaa', madeFrom: [3], material: [4]),
-      isTrue,
-    );
-    expect((await store.read('aaa')).material, [4]);
+  });
+
+  test('only the open app writes keys, one write at a time', () {
+    final writers = [
+      for (final f in Directory('lib').listSync(recursive: true))
+        if (f is File &&
+            f.path.endsWith('.dart') &&
+            f.readAsStringSync().contains('writeMaterial('))
+          f.path.split('/').last,
+    ]..sort();
+    expect(writers, ['vault_provider.dart', 'zafe_secure_store.dart']);
   });
 
   test('a cancelled setup hands its limit to the next one', () async {

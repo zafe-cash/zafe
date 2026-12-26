@@ -234,7 +234,8 @@ pub async fn move_vault<R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> Result<MoveStarted, NodeError> {
     let dir = move_dir(relay)?;
-    if move_state(relay, material).is_some_and(|ms| ms.open(now())) {
+    let before = move_state(relay, material);
+    if before.as_ref().is_some_and(|ms| ms.open(now())) {
         return Err(NodeError::MoveInProgress);
     }
     let url = normalize_relay_url(new_url)
@@ -284,7 +285,10 @@ pub async fn move_vault<R: RngCore + CryptoRng>(
         label,
     };
     if let Err(e) = Box::pin(reseed_relay(&new, me, ids, &material.log_key())).await {
-        MoveState::remove(&dir, &material.descriptor.vault_id);
+        match before {
+            Some(before) => save_move(relay, material, &before)?,
+            None => MoveState::remove(&dir, &material.descriptor.vault_id),
+        }
         return Err(e);
     }
     ms.arrived = true;

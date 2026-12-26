@@ -419,9 +419,14 @@ Code: `crates/zafe-core/src/moves.rs` (formats, `MoveState`) and `node/relay_mov
   `moved_seen` (a verified `VaultMoved` seen), `switched` (verified on the new relay), and
   `from`, the relay it left. One open move per phone. The material follows a switch through
   `node::with_followed_relay` (the bridge applies it in `material()`, so every call uses the
-  new relay at once; `list_proposals` returns `updated_material` for Dart to save, then push
+  new relay at once; `load_vault_log` returns `updated_material` for Dart to save, then push
   re-registers there). Because `from` is kept, starting the next move before the app saved
   the last switch never sends the phone back to an older relay.
+  A move that can't start puts the state before it back.
+- **Only the open app writes keys** (`VaultNotifier`, one write at a time, each only over the
+  keys it was made from). The background check runs in another isolate of the same process, on
+  every system, and never saves them: it works out the switch again from `<vault id>.move`
+  each time. So there is no lock to leak, and no late write from a check the system ended.
 - **Write rules** are in `append_event` (`relay_move::write_target`): rule 1 refuses an
   event on the new relay's label before the switch; rule 2 (a phone that sent its arrival)
   reads the new relay's log, verified on its own and compared with this phone's copy,
