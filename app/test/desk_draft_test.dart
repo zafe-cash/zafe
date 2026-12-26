@@ -270,8 +270,16 @@ void main() {
     await type(tester, to: invoiceTo(1), amount: '3');
     expect(find.text('Not enough ready to spend'), findsOneWidget);
     expect(find.text(kRestLocked), findsOneWidget);
-    await tester.enterText(find.widgetWithText(EditableText, '3'), '11');
-    await settleDesk(tester);
+  });
+
+  desk('money the vault does not have is called missing', (tester) async {
+    await pumpDesk(
+      tester,
+      path: '/send',
+      size: const Size(1280, 900),
+      overrides: deskWith(vault: FakeVaultState(total: 10, held: 8)),
+    );
+    await type(tester, to: invoiceTo(1), amount: '11');
     expect(find.text('Not enough TAZ'), findsOneWidget);
   });
 
