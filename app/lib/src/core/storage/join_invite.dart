@@ -24,3 +24,5 @@ class JoinWords {
   static Future<void> write(String vaultId, String? words) =>
       ZafeSecureStore.instance.writeNote(_key(vaultId), words);
 }
+
+String joinPendingKey(String vaultId) => 'zafe_join_${vaultId}_pending';

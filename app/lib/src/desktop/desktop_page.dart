@@ -40,7 +40,7 @@ class DeskSubPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = context.desk;
     return DeskPushedPage(
-      title: DeskLocation.of(context)?.place.label ?? 'Back',
+      title: DeskLocation.of(context)?.place?.label ?? 'Back',
       onBack: onBack,
       showBack: showBack,
       child: Material(
@@ -87,7 +87,7 @@ void deskBack(BuildContext context) {
   if (router.canPop()) {
     router.pop();
   } else {
-    router.go(DeskLocation.of(context)?.place.path ?? '/home');
+    router.go(DeskLocation.of(context)?.place?.path ?? '/home');
   }
 }
 

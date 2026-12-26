@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to promote, as tagged (e.g. 0.1.17)"
+        description: "Version to promote, as tagged (e.g. 2.0.0)"
         required: true
         type: string
       rollout_percent:

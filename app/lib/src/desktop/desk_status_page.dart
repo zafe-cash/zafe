@@ -150,7 +150,7 @@ extension _DeskStatus on _SyncStatusScreenState {
     }
 
     return DeskPushedPage(
-      title: DeskLocation.of(context)?.place.label ?? 'Settings',
+      title: DeskLocation.of(context)?.place?.label ?? 'Settings',
       child: DeskPage(
         maxWidth: 720,
         padding: const EdgeInsets.fromLTRB(40, 70, 40, 60),

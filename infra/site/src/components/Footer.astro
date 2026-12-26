@@ -1,7 +1,7 @@
 ---
 import BrandIcon from './BrandIcon.astro';
 import PlayButton from './PlayButton.astro';
-import { sourceUrl, specUrl, xUrl } from '../config';
+import { appName, sourceUrl, specUrl, xUrl } from '../config';
 
 interface Props {
   slim?: boolean;
@@ -31,7 +31,7 @@ const { slim = false } = Astro.props;
       <p class="foot-brand"><img src="/assets/zafe.svg" alt="" width="52" height="52" /><span>Privacy,<br />held together.</span></p>
       <nav class="foot-links" aria-label="Footer">
         <ul class="foot-get">
-          <li><PlayButton id="play-foot" class="foot-play"><BrandIcon name="googleplay" />Zafe for Android</PlayButton></li>
+          <li><PlayButton id="play-foot" class="foot-play"><BrandIcon name="googleplay" />{appName} for Android</PlayButton></li>
           <li><a href="/download"><BrandIcon name="appstore" />Zafe for iPhone <em>soon</em></a></li>
         </ul>
         <ul>

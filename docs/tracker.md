@@ -199,10 +199,11 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] A linked computer notifies and says where to act; several payments go to the phone as one request; drafts live
       in memory until proposed or discarded; search, selectable text, shortcuts in tooltips (2026-12-26,
       `bonsai-desk4`, critique round 2). Not run on Windows or macOS.
-- [x] A setup whose signature went out is never deleted: **Set aside** keeps the key and the vault shows by itself
+- [x] A setup whose signature went out is never deleted by leaving: the key stays and the vault shows by itself
       when it is finished; Receive names the signers whose app never opened the vault (2026-12-26, security
       review 11b, `tests/setup.rs`, `test/leaving_a_setup_test.dart`).
-- [ ] A setup put aside is kept and looked for once a minute for good; the app has no way to delete it.
+- [x] An unfinished setup or join is one of the vaults: other vaults stay in reach, it goes on behind them, and
+      Manage vaults deletes it behind the unlock and a warning (review 12b).
 - [ ] Lock when the computer sleeps: the Linux, Windows and macOS parts were never compiled or run against a real
       sleep. The check on the first move after waking needs none of them and is tested.
 - [ ] Computer: setups, joins and drafts waiting on the phone don't light the tray dot (`actionableCount` skips them).
@@ -267,14 +268,25 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       which still shows the old headline.
 - [ ] `/showcase`, the home page's "Your share is on this phone" art and the store text still tell the
       FROST story.
-- [ ] **Before any build without FROST replaces 0.1.31:** on 2026-12-22 the mainnet server had 7 finished
-      vaults. The two in use that day are the user's own; the other five were last opened in October or
-      November. The user should empty their own first, and release notes say how to move money out.
-      An updated phone keeps the old vault, shows it on its own page and can write a backup that 0.1.31
-      and 0.1.32 restore (2026-12-25). App and docs name 0.1.32 as the last old version (branch
-      `old-vault-notice`): release it first, then point README's old-version link at its tag.
-      A server on `RELAY_API` 3 refuses 0.1.31 and 0.1.32, so the new vaults get a second server beside the
-      old one (prepared 2026-12-25, not live: [`two-servers.md`](two-servers.md)).
+- [x] A separate new app (user decision 2026-12-26, branch `bonsai-phone4`): `cash.zafe.app`, "Zafe 2", its own
+      links, icon tile, release tags and certificates; the old app and its server stay until people have moved
+      their money. The pages an update over the old app would have needed are gone; old invites and
+      backups get one sentence, and Restore links the move-out guide.
+- [ ] **(you)** Set up the new app's key, Firebase apps, GitHub environment and store listing
+      ([`releasing.md`](releasing.md#only-the-owner-can-do)).
+- [ ] **(you)** Move your own money out of the two old vaults in use on 2026-12-22 (five more were last opened in
+      October or November). The guide is `/docs/old-vaults`; the wallets that can pay the new address are on `/docs/receive`.
+- [ ] Check again which wallets pay a vault (`/docs/receive#wallets`, read in source 2026-12-26): Zodl for iPhone
+      (no public code for 3.24.0), Edge (on NU8 zingolib since 4.53.2), Unstoppable and Brave are
+      unchecked, and so is Vizor's Send with Private queries on (its own vault moves stop then). Gemini
+      withdraws to unified addresses; only the press quotes it on these (December 2026). No wallet app has paid a vault for real yet;
+      the library Zodl's SDK pins (`zcash_client_backend` 0.26.0) paid one in a test wallet.
+- [ ] A small update of the old app (branch `old-vaults`), once the new one is out: a line and a button to Zafe 2
+      on **Move your money out** and on "No new vaults for now", and the same answer when it scans an
+      `/invite` link, `cash.zafe.app://` or `zafe-invite-v5`. Its label could become "Zafe (old)".
+- [ ] When the old app is retired: decide whether "Zafe 2" becomes "Zafe" (an update can change the name, never the
+      package).
+- [ ] The new app's launch splash still has the dark tile, unlike its icon.
 - [ ] **(you)** The new server: pick its name, then steps 3 to 7 of `two-servers.md`. Don't merge `bonsai`
       into `main` before them.
 - [ ] No alert when a server is down or its disk fills up, for either server.
@@ -430,11 +442,6 @@ no external audit yet.
 - [ ] **(you)** Delete the local relay key copies in `~/.config/zafe/relay-keys`
       (`shred -u`).
 - [ ] **(you)** *(check)* Back up the upload key and its password in a password manager.
-- [ ] Testnet invite page: "Open in Zafe" still opens `zafe://`, which both apps claim.
-      Testnet builds have read `zafe-testnet://` since at least `v0.1.17` (2026-10-16), so
-      this can ship: in `JoinPage.astro` add `data-scheme={testnet ? 'zafe-testnet' :
-      'zafe'}` to `<a id="open">`, and in `public/assets/join.js` build the link from that
-      attribute instead of `'zafe://join?invite='`.
 - [ ] Built-in Kotlin, once `firebase_core` and `workmanager_android` stop applying KGP.
 - [ ] **(you)** Post the preview (Zypherpunk Discord) and a second post.
 

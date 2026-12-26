@@ -82,7 +82,7 @@ void main() {
       textScale: 2,
       routes: {
         '/join': (GoRouterState _) =>
-            const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
+            const JoinVaultScreen(initialInvite: 'zafe-invite-v4:abc'),
       },
       overrides: vaultOverrides(items: const [], calls: []),
     );
@@ -110,7 +110,7 @@ void main() {
       size: _small,
       routes: {
         '/join': (GoRouterState _) =>
-            const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
+            const JoinVaultScreen(initialInvite: 'zafe-invite-v4:abc'),
       },
       overrides: vaultOverrides(items: const [], calls: []),
     );

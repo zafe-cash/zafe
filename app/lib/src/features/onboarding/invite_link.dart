@@ -2,13 +2,16 @@ library;
 
 import '../../core/config/network_config.dart';
 
-const kInviteLinkScheme = kZafeNetwork == 'test' ? 'zafe-testnet' : 'zafe';
-const _kInviteLinkSchemes = {'zafe', 'zafe-testnet'};
-const kInviteLinkHost = 'join';
+const _mainScheme = 'cash.zafe.app';
+const _testScheme = 'cash.zafe.app.testnet';
+const kInviteLinkScheme = kZafeNetwork == 'test' ? _testScheme : _mainScheme;
+const _kInviteLinkSchemes = {_mainScheme, _testScheme};
+const kInviteLinkHost = 'invite';
 
 const kZafeLinkHost = String.fromEnvironment('ZAFE_LINK_HOST');
 
-const kInviteLinkPath = '/join';
+const kInviteLinkPath = '/invite';
+const _webPaths = {kInviteLinkPath, '$kInviteLinkPath/'};
 
 const _rawInvitePrefix = 'zafe-invite-';
 
@@ -29,7 +32,8 @@ bool isInviteLink(Uri uri, {String linkHost = kZafeLinkHost}) {
   if (_kInviteLinkSchemes.contains(scheme)) return true;
   return scheme == 'https' &&
       linkHost.isNotEmpty &&
-      uri.host.toLowerCase() == linkHost.toLowerCase();
+      uri.host.toLowerCase() == linkHost.toLowerCase() &&
+      _webPaths.contains(uri.path);
 }
 
 String? inviteFromLink(Uri uri, {String linkHost = kZafeLinkHost}) {
@@ -55,8 +59,7 @@ String? _fromSchemeLink(Uri uri) {
 String? _fromWebLink(Uri uri, String linkHost) {
   if (uri.host.toLowerCase() != linkHost.toLowerCase()) return null;
   if (uri.userInfo.isNotEmpty || (uri.hasPort && uri.port != 443)) return null;
-  const paths = [kInviteLinkPath, '$kInviteLinkPath/'];
-  if (!paths.contains(uri.path)) return null;
+  if (!_webPaths.contains(uri.path)) return null;
   if (uri.hasQuery || !uri.hasFragment) return null;
   final String value;
   try {

@@ -42,11 +42,11 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   each frame's build, with a transparent nav colour; test: `android_system_bars_test.dart`. Android 15+ ignores
   bar colours.
 - **Testnet is a separate Android app**: `ZAFE_NETWORK=test` builds get
-  `applicationId xyz.zafe.zafe.testnet` and the label "Zafe Testnet" (`build.gradle.kts`
+  `applicationId cash.zafe.app.testnet` and the label "Zafe 2 Testnet" (`build.gradle.kts`
   reads the dart-define; the manifest label is `${zafeAppLabel}`), so it installs next to
   the mainnet app and can't update it. Mainnet and regtest/dev builds stay
-  `xyz.zafe.zafe` (the harness and `adb` commands use that). The site's
-  `assetlinks.json` lists both packages. `google-services.json` must contain a client
+  `cash.zafe.app` (the harness and `adb` commands use that). The site's
+  `assetlinks.json` lists both packages, and the old app's two with their own certificates. `google-services.json` must contain a client
   for whichever package you build, or the Google Services Gradle plugin fails.
 ## Servers, relays and settings
 
@@ -136,9 +136,15 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
 
 - Core writes `setup-may-exist` in the setup's folder just before this device's signature goes out (the creator: just
   before the vault's first log entry). Unreadable counts as written. Before it, leaving deletes the setup. After it, the
-  key may count for a vault the others have, so the only way out is **Set aside** (`StoredVault.isAside`).
-- `unfinishedSetupsProvider` looks again at start, on resume and every minute, for setups set aside or left with
-  confirmed words. The background watch only notifies; it never writes keys.
+  key may count for a vault the others have, so leaving never deletes it. Only **Remove
+  from this phone** (or computer) in Manage vaults does, behind the unlock, a warning of what it costs and one last look for the finished vault
+  (`deleteSetup`).
+- An unfinished setup or join is an ordinary vault: in the switcher, Manage vaults and Home, with what it waits for
+  (`SetupWait`). With another vault here, every waiting page has a way back (`wayOutOfWaiting`), and a start opens the
+  vault used last, not the unfinished one (`vaultToOpen`).
+- `unfinishedSetupsProvider` steps every one that isn't open at start, on resume and every 20 seconds
+  (`lookAtWaiting`), so it finishes behind another vault; safety words and a finished vault set the call dot. It never
+  confirms words by itself. The background watch only notifies; it never writes keys.
 - A member takes the vault once the creator's log holds the vault this device built, whatever another member sent it.
 - `signersWithoutVault` (Receive's **Don't pay in yet**) counts a signer as having the vault once their app wrote in the
   log or left a signed note there. A failed check is "couldn't check", never "all here".
@@ -274,7 +280,7 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   `adb shell wm size 720x1280 && adb shell wm density 320` (360x640 dp) and `adb shell
   settings put system font_scale 2.0` (reset with `wm size reset`, `wm density reset`,
   font_scale 1.0). A debug build records every overflow in `files/diagnostics/crashes.log`
-  (`adb shell run-as xyz.zafe.zafe cat ...`), which also covers capture-protected screens.
+  (`adb shell run-as cash.zafe.app cat ...`), which also covers capture-protected screens.
   Rules learned: `AppButton` labels shrink to fit a bounded width; `MobileListRow` puts the
   value under the label at text scale >= 1.5 (or when the row is too narrow); sheets with prose use `constrainBody: true`
   and a scrolling body; full-screen layouts with spacers use LayoutBuilder +
@@ -834,7 +840,7 @@ Learned while studying it:
   shared file, e.g. a backup, until the next share). Memos and payment-link labels go
   through the bridge's `visible_text` (hidden/bidi characters shown as U+FFFD); "Proposed
   by" and notifications add the short key after a member's name. Release workflows now
-  fail without `ZAFE_LINK_HOST` (`zafe://` can be claimed by any app).
+  fail without `ZAFE_LINK_HOST` (`cash.zafe.app://` can be claimed by any app).
 - **Unlock gate** (spec §14; `core/security/device_auth.dart` pure logic behind a
   `DeviceAuthenticator`, `core/security/unlock_gate.dart` `confirmUnlock(context, ref,
   reason:)`, `providers/device_lock_provider.dart`): approving, Send now / Collect
@@ -981,7 +987,8 @@ Learned while studying it:
   `app/android/app/` (gitignored) and the Gradle plugin applies itself; without it the app
   builds and relies on background checks. Relay: `ZAFE_FCM_SERVICE_ACCOUNT=<key.json>`
   (never commit it). APNs isn't implemented yet (iOS).
-- **Firebase project `zafe-18c4d`**, Android apps `xyz.zafe.zafe`
+- **Firebase project `zafe-18c4d`** has only the old app so far; `cash.zafe.app` and `cash.zafe.app.testnet`
+  have to be added ([releasing.md](releasing.md#only-the-owner-can-do)). Old Android apps `xyz.zafe.zafe`
   (`1:303423821426:android:deff491a8e80f394ea14eb`) and the testnet app
   `xyz.zafe.zafe.testnet` (`1:303423821426:android:8a429ba817be26f5ea14eb`, added
   2026-10-06); one `google-services.json` lists both. Regenerate the app config with
@@ -995,9 +1002,9 @@ Learned while studying it:
   don't conclude "not delivered" too early: check `adb logcat | grep FLTFireMsg`. The
   relay logs `push: sent` at debug level (`RUST_LOG=zafe_relay=debug`).
 - **Invites** (`features/onboarding/invite_link.dart`, pure and unit-tested): raw form
-  `zafe-invite-v3:<hex postcard>` (URL-safe and under 400 chars, asserted in
+  `zafe-invite-v5:<hex postcard>` (URL-safe and under 400 chars, asserted in
   `node::tests`), link
-  form `zafe://join?invite=<raw>`, or `https://<ZAFE_LINK_HOST>/join#<raw>` when the build
+  form `cash.zafe.app://invite?invite=<raw>` (testnet `cash.zafe.app.testnet`), or `https://<ZAFE_LINK_HOST>/invite#<raw>` when the build
   has the dart-define (invite in the **fragment**, so the landing site's server never sees
   it; only that exact host, port 443, no query). Both forms are always accepted; the https
   one only for the configured host. **Never default `ZAFE_LINK_HOST` to a domain we don't
@@ -1023,8 +1030,8 @@ Learned while studying it:
   (`MainActivity.clearWhenFocused`), and the countdown says so.
 - **Deep links**: `app_links` 7.2.2, with Flutter's own deep
   linking **off** (`flutter_deeplinking_enabled` meta-data / `FlutterDeepLinkingEnabled`),
-  otherwise go_router receives `zafe://join` itself. **App Links**: a second, `autoVerify`
-  intent filter for `https://<host>/join`; Gradle decodes Flutter's `dart-defines` project
+  otherwise go_router receives the link itself. **App Links**: a second, `autoVerify`
+  intent filter for `https://<host>/invite`; Gradle decodes Flutter's `dart-defines` project
   property to put `ZAFE_LINK_HOST` in the `zafeLinkHost` manifest placeholder (unset →
   `links.zafe.invalid`, which matches nothing; a malformed host fails the build). Check the
   merge without a full build: `flutter build apk --config-only`, then
@@ -1035,9 +1042,17 @@ Learned while studying it:
   `inviteLinks` and `paymentLinks` (its stream also delivers the launch link); `app.dart` opens
   `/welcome` + push `/join?invite=` (calling `beginAddVault` when a vault is active) and
   defers while keys are being made or on `/backup-prompt`. Test on a device with
-  `adb shell "am start -a android.intent.action.VIEW -d 'zafe://join?invite=zafe-invite-v2:...'"`
+  `adb shell "am start -a android.intent.action.VIEW -d 'cash.zafe.app://invite?invite=zafe-invite-v5:...'"`
   (quoted twice: the device shell splits it again; cold start: `adb shell am force-stop
-  xyz.zafe.zafe` first).
+  cash.zafe.app` first).
+- **Two apps on one phone** (2026-12-26): Android gives a link that two apps verified for to the one installed
+  last, without asking (AOSP `DomainVerificationService.filterToLastFirstInstalled`), but only among apps
+  whose filter matches the path. So the apps claim different exact paths on the same host. Seen on Android 14 with the
+  released 0.1.33 beside a debug build of this app (`pm set-app-links` stood in for the certificate). `zcash:` is claimed
+  by both on purpose: Android asks. The launcher icon is the same mark on a turquoise tile
+  (`#51DDD2`; `scripts/brand/brand.py` `LAUNCHER_*`); themed icons look the same, so the name tells them apart.
+  Computers: no old desktop build was ever released, so `cash.zafe.Zafe*`, the installer ids and the data
+  folder stay. A developer machine that ran a FROST desktop build shares that folder: clear it first.
 - **Website** (`infra/site/`, Astro 7, static): a calm home page `/` (`hx-*`/`hc-*`
   classes; since 2026-10-23 four illustrated loops, each a Blender scene moving with an
   app-rendered card, `docs/site.md` §6; its only script is `loops.js`, the pause buttons),
@@ -1046,7 +1061,7 @@ Learned while studying it:
   home page: the user's call, a treasury product should feel sober), and the invite page
   `/join`. The site's one
   server code is the Worker (`infra/site/worker/index.js`: the iPhone waitlist in KV, the
-  testnet host's `/join`; README "The iPhone waitlist"); product truth for design work is `infra/site/PRODUCT.md`.
+  testnet host's `/invite`; README "The iPhone waitlist"); product truth for design work is `infra/site/PRODUCT.md`.
   **The two pages must not look alike** (round 12): home shows the app's real components on
   drawn (not 3D-rendered) scenes; the showcase has no logo intro, a fixed `light` nav (`Nav.astro`),
   a title card and a slim footer. Nav links marked `mobile` are the only ones on phones.
@@ -1087,8 +1102,8 @@ Learned while studying it:
   (`frames.sh` + `sheet.py` capture a scroll section frame by frame into a contact sheet).
   Chose Astro over Next.js (Vizor's site) to keep a strict CSP with no inline code: the
   landing page bundles its motion (`src/scripts/story.js` → `world.js` Three.js world,
-  `ui.js` pointer and text) as same-origin modules; `/join` loads only the hand-written
-  `public/assets/join.js` (`<script is:inline src=…>`, never bundled; it's the only code
+  `ui.js` pointer and text) as same-origin modules; `/invite` loads only the hand-written
+  `public/assets/invite.js` (`<script is:inline src=…>`, never bundled; it's the only code
   that sees the invite). agent-browser reports no fine pointer, so check the custom
   cursor with `/showcase?pointer=fine`; the 3D world needs a few seconds after each scroll
   jump before a screenshot. agent-browser renders WebGL in software, and the page skips
@@ -1209,7 +1224,7 @@ Learned while studying it:
   `adb shell locksettings set-pin 1234`, then Settings > Viewing key: right PIN shows the
   key, Back (twice: keyboard, then screen) returns to Settings, wrong PIN keeps the
   prompt (all passed 2026-11-17). Typing a whole invite there times out in `agent-device
-  fill`: open `zafe://join?invite=<invite>` instead. No notification prompt below 13.
+  fill`: open `cash.zafe.app://invite?invite=<invite>` instead. No notification prompt below 13.
 - **Harness**: `scripts/app-harness.sh` runs the relay plus CLI members B and C and sets
   `adb reverse` for 8787/9067, so the app's localhost defaults work on a device. Its
   `cli` subcommand does not rebuild: `cargo build -p zafe-cli` after core changes.

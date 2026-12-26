@@ -78,7 +78,7 @@ class _DeskLimitWaiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DeskDocumentPage(
-    crumb: DeskLocation.of(context)?.place.label ?? 'Settings',
+    crumb: DeskLocation.of(context)?.place?.label ?? 'Settings',
     child: hasError
         ? const DeskNext(kLimitNotLoaded, icon: DeskIcons.warn, lifted: true)
         : const Padding(
@@ -145,7 +145,7 @@ class _DeskLimit extends ConsumerWidget {
         ),
     ];
     return DeskDocumentPage(
-      crumb: DeskLocation.of(context)?.place.label ?? 'Settings',
+      crumb: DeskLocation.of(context)?.place?.label ?? 'Settings',
       bar: actions.isEmpty
           ? null
           : DeskBarRow(
@@ -516,7 +516,7 @@ class _DeskLimitChange extends ConsumerWidget {
       return _DeskLimitWaiting(hasError: loading.hasError);
     }
     final change = policy.changes.where((c) => c.id == id).firstOrNull;
-    final crumb = DeskLocation.of(context)?.place.label ?? 'Home';
+    final crumb = DeskLocation.of(context)?.place?.label ?? 'Home';
     if (change == null) {
       return DeskDocumentPage(
         crumb: crumb,

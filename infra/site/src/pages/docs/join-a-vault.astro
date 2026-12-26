@@ -1,11 +1,12 @@
 ---
 import Doc from '../../layouts/Doc.astro';
+import { appName } from '../../config';
 ---
 
 <Doc slug="join-a-vault">
   <h2>Before you start</h2>
   <ul>
-    <li>Install Zafe. Join only with an invite you expected, from someone you know.</li>
+    <li><a href="/download">Install {appName}</a>. The old Zafe app can’t open these invites. Join only with an invite you expected, from someone you know.</li>
     <li>Know that <a href="/docs/what-is-zafe">the vault’s balance and payments are public</a>.</li>
     <li>Keep time for a call or a meeting with the other signers. You’ll compare safety words.</li>
   </ul>
@@ -23,6 +24,7 @@ import Doc from '../../layouts/Doc.astro';
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
     <div><dt>“This doesn’t look like a Zafe invite”</dt><dd>Copy the whole link again, or ask for a new one.</dd></div>
+    <div><dt>“This invite is from the old Zafe app”</dt><dd>The old app no longer sets up vaults. Ask for an invite made in {appName}.</dd></div>
     <div><dt>“This invite expired”</dt><dd>Invites last 3 days. Ask the creator to share it again.</dd></div>
     <div><dt>“The creator cancelled this setup”</dt><dd>Tap <strong>Leave setup</strong> and ask them for a new invite.</dd></div>
   </dl>

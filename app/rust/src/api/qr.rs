@@ -122,7 +122,7 @@ mod reader {
         pass(&across, false)
     }
 
-    fn read_rqrr(gray: &GrayImage) -> Option<String> {
+    pub(super) fn read_rqrr(gray: &GrayImage) -> Option<String> {
         let (w, h) = gray.dimensions();
         let mut prepared =
             rqrr::PreparedImage::prepare_from_greyscale(w as usize, h as usize, |x, y| {
@@ -134,7 +134,7 @@ mod reader {
             .find_map(|grid| grid.decode().ok().map(|(_, text)| text))
     }
 
-    fn read_zxing(gray: &GrayImage) -> Option<String> {
+    pub(super) fn read_zxing(gray: &GrayImage) -> Option<String> {
         let (w, h) = gray.dimensions();
         rxing::helpers::detect_in_luma(
             gray.as_raw().clone(),
@@ -170,6 +170,17 @@ mod tests {
     fn reads_the_phone_dotted_style() {
         let png = include_bytes!("qr_dotted.png").to_vec();
         assert_eq!(decode_qr_image(png).as_deref(), Some(DOTTED));
+    }
+
+    #[test]
+    fn both_readers_read_the_address_at_the_size_of_a_short_phone() {
+        let shown = image::load_from_memory(include_bytes!("qr_receive_short.png")).unwrap();
+        let shown = shown.to_luma8();
+        for reader in [super::reader::read_rqrr, super::reader::read_zxing] {
+            assert_eq!(reader(&shown).as_deref(), Some(ADDRESS));
+        }
+        let png = include_bytes!("qr_receive_short.png").to_vec();
+        assert_eq!(decode_qr_image(png).as_deref(), Some(ADDRESS));
     }
 
     #[test]

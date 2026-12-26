@@ -49,7 +49,7 @@ class _Api extends FakeApi {
 
 class _Vault extends FakeVaultState {
   @override
-  String? get invite => 'zafe-v2:abc';
+  String? get invite => 'zafe-invite-v4:abc';
 }
 
 ZafeError _error(ZafeErrorKind kind) =>

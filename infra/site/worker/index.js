@@ -69,8 +69,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/waitlist') return waitlist(request, env);
-    if (url.hostname === env.TESTNET_HOST && (url.pathname === '/join' || url.pathname === '/join/')) {
-      url.pathname = '/join-testnet';
+    if (url.hostname === env.TESTNET_HOST && (url.pathname === '/invite' || url.pathname === '/invite/')) {
+      url.pathname = '/invite-testnet';
       return env.ASSETS.fetch(new Request(url, request));
     }
     return env.ASSETS.fetch(request);

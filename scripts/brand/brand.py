@@ -8,6 +8,9 @@ TILE = "#004A46"
 UPPER = "#D9F5F2"
 LOWER = "#51DDD2"
 WHITE = "#FFFFFF"
+LAUNCHER_TILE = LOWER
+LAUNCHER_UPPER = TILE
+LAUNCHER_LOWER = "#00736C"
 
 SEAM_R = 2.6
 SEAM_W = 9.5
@@ -109,9 +112,12 @@ def main():
     m = 40
     write("icon_legacy.svg", svg(S, tile(m, m, S - 2 * m, (S - 2 * m) * 0.22)
                                     + mark(m, m, S - 2 * m)))
+    write("launcher.svg", svg(S, tile(m, m, S - 2 * m, (S - 2 * m) * 0.22, LAUNCHER_TILE)
+                                 + mark(m, m, S - 2 * m, LAUNCHER_UPPER, LAUNCHER_LOWER)))
     inner = S * 72 / 108
     off = (S - inner) / 2
-    write("adaptive_foreground.svg", svg(S, mark(off, off, inner)))
+    write("adaptive_foreground.svg",
+          svg(S, mark(off, off, inner, LAUNCHER_UPPER, LAUNCHER_LOWER)))
     write("adaptive_monochrome.svg", svg(S, mark(off, off, inner, WHITE, WHITE)))
     for theme in ("dark", "light"):
         t = S * 144 / 288

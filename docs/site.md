@@ -10,7 +10,7 @@ Add a section at the top of "History" when a round changes the site.
 ## The site on 2026-10-27
 
 - **Pages**: home (`/`), `/download`, `/support`, `/privacy`, the docs (`/docs` and 17
-  pages), `/showcase` (the 3D story), `/join` (invite page), the waitlist pages and a 404.
+  pages), `/showcase` (the 3D story), `/invite` (invite page), `/join` (old invites), the waitlist pages and a 404.
   `/relay` redirects permanently to `/docs/run-a-server`.
 - **Nav**: one on every page: Docs, Security | mark | Support, Get Zafe. The mark is the
   way home. `/showcase` keeps a small light nav.
@@ -21,7 +21,7 @@ Add a section at the top of "History" when a round changes the site.
   the app's real button names in bold (checked by `scripts/check_docs_sync.py`), crops of
   the app's renders, no script. The pages describe the app built from `relay-client`, so
   they go live with that release.
-- **Scripts**: the home page has one (`loops.js`), `/join` one (`join.js`), `/showcase`
+- **Scripts**: the home page has one (`loops.js`), `/invite` one (`invite.js`), `/showcase`
   its bundled modules; nothing else.
 
 ## History (newest first)
@@ -30,7 +30,7 @@ Add a section at the top of "History" when a round changes the site.
 
 - Docs, home page words and the privacy policy say what is public: address, balance, payments, the
   signers' keys and which of them approved.
-- New: `/docs/spending-policy`, and `/docs/old-vaults` for people on 0.1.31, whose labels are in `<b>`
+- New: `/docs/spending-policy`, and `/docs/old-vaults` for people with vaults in the old app, whose labels are in `<b>`
   because they come from the released app and not from `app/lib`.
 - Removed: `/docs/desktop` and `/docs/phone-and-computer` (nothing released, not built for the new
   vaults). Both redirect to `/docs/what-is-zafe`.

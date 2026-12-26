@@ -139,7 +139,6 @@ enum ZafeErrorKind {
   serversDisagree,
   oldBackup,
   oldInvite,
-  oldVaultUnreadable,
   serverBusy,
   diskFull,
   linkedVaultPhoneFirst,

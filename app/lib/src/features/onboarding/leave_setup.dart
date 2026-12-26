@@ -1,41 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/security/desktop_secrets.dart' show thisDeviceTitle;
 import '../../core/widgets/app_confirm.dart';
 import '../../providers/vault_provider.dart';
-import 'setup_words.dart';
-
-Future<bool> askSetAside(BuildContext context, String name) => showAppConfirm(
-  context,
-  title: 'Set "$name" aside?',
-  body: kSetAsideBody,
-  confirmLabel: kSetAside,
-  cancelLabel: 'Keep waiting',
-  destructive: false,
-);
-
-Future<bool> setSetupAside(
-  BuildContext context,
-  WidgetRef ref, {
-  required String vaultId,
-  required String name,
-}) async {
-  if (!await askSetAside(context, name) || !context.mounted) return false;
-  final wasOpen = ref.read(vaultProvider).activeId == vaultId;
-  final left = await showAppWait(
-    context,
-    'Checking the vault once more...',
-    ref.read(vaultProvider.notifier).setSetupAside(vaultId),
-  );
-  if (!context.mounted) return true;
-  if (left == SetupLeft.finished) {
-    await openFinished(context, ref, vaultId);
-  } else if (wasOpen) {
-    context.go(ref.read(vaultProvider).landing);
-  }
-  return true;
-}
 
 Future<void> openFinished(
   BuildContext context,
@@ -44,4 +15,44 @@ Future<void> openFinished(
 ) async {
   await ref.read(vaultProvider.notifier).showVault(vaultId);
   if (context.mounted) context.go('/backup-prompt');
+}
+
+VoidCallback? wayOutOfWaiting(BuildContext context, WidgetRef ref) {
+  if (ref.watch(vaultProvider.select((v) => v.vaults.length)) < 2) return null;
+  return () => unawaited(leaveWaiting(context, ref));
+}
+
+Future<void> leaveWaiting(BuildContext context, WidgetRef ref) async {
+  final router = GoRouter.of(context);
+  final back = ref.read(vaultProvider).wayBack;
+  if (back == null) return unawaited(router.push('/vaults'));
+  await ref.read(vaultProvider.notifier).switchTo(back.id);
+  router.go('/home');
+}
+
+Future<void> openVault(
+  BuildContext context,
+  WidgetRef ref,
+  String vaultId,
+) async {
+  final router = GoRouter.of(context);
+  final vaults = ref.read(vaultProvider.notifier);
+  await vaults.showVault(vaultId);
+  router.go(vaults.landing);
+}
+
+Future<void> offerUnfinished(
+  BuildContext context,
+  WidgetRef ref,
+  String vaultId,
+) async {
+  final opens = await showAppConfirm(
+    context,
+    title: '$thisDeviceTitle has an unfinished setup of this vault',
+    body: 'Finish it, or remove it in Manage vaults first.',
+    confirmLabel: 'Open it',
+    cancelLabel: 'Not now',
+    destructive: false,
+  );
+  if (opens && context.mounted) await openVault(context, ref, vaultId);
 }

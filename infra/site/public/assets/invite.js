@@ -2,6 +2,7 @@
 
 (function () {
   var PREFIX = 'zafe-invite-';
+  var OLD = /^zafe-invite-v[1-3]:/;
   var KEY = 'zafe-invite';
   var URL_SAFE = /^[A-Za-z0-9._~:-]+$/;
 
@@ -41,14 +42,18 @@
     return;
   }
 
+  if (OLD.test(invite)) {
+    document.getElementById('old').hidden = false;
+    return;
+  }
+
   var value = URL_SAFE.test(invite) ? invite : encodeURIComponent(invite);
   var open = document.getElementById('open');
-  var scheme = open.getAttribute('data-scheme') === 'zafe-testnet' ? 'zafe-testnet' : 'zafe';
-  open.href = scheme + '://join?invite=' + value;
+  open.href = open.getAttribute('data-scheme') + '://invite?invite=' + value;
 
   var status = document.getElementById('copied');
   document.getElementById('copy').addEventListener('click', function () {
-    function done() { status.textContent = 'Copied. Paste it on Zafe\'s Join screen.'; }
+    function done() { status.textContent = 'Copied. Paste it on the app\'s Join screen.'; }
     function failed() { status.textContent = 'Couldn\'t copy. Paste the whole link instead.'; }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(invite).then(done, failed);

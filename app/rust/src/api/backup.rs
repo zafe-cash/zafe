@@ -37,6 +37,11 @@ impl From<backup::BackupError> for ZafeError {
     }
 }
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn is_old_backup(data: Vec<u8>) -> bool {
+    backup_bytes(data).is_ok_and(|bytes| backup::is_from_the_old_app(&bytes))
+}
+
 pub struct PassphraseCheck {
     pub ok: bool,
     pub hint: String,

@@ -22,6 +22,7 @@ import '../features/home/unapproved_spend.dart' show moneyAtRisk, receiveRisk;
 import '../features/payments/unapproved_words.dart';
 import '../features/receive/address_left_alert.dart';
 import '../features/receive/not_everyone_here.dart';
+import '../features/receive/paying_wallets.dart';
 import '../features/receive/replaced_address.dart';
 import '../providers/address_left_provider.dart';
 import '../features/signers/change_model.dart' show hasLeft, kSwitchLabel;
@@ -399,9 +400,35 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                     textAlign: TextAlign.center,
                     style: DesktopType.body.copyWith(color: d.muted),
                   ),
+                  const _PayingWallets(),
                 ],
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PayingWallets extends StatelessWidget {
+  const _PayingWallets();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.desk.muted;
+    return DeskHover(
+      semanticsLabel: kPayingWallets,
+      onTap: () => unawaited(openPayingWallets()),
+      builder: (context, hover) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Text(
+          kPayingWallets,
+          textAlign: TextAlign.center,
+          style: DesktopType.body.copyWith(
+            color: color,
+            decoration: hover ? TextDecoration.none : TextDecoration.underline,
+            decorationColor: color,
           ),
         ),
       ),

@@ -1,50 +1,95 @@
 # Releasing the Android app
 
-Testnet APKs (tags `v*`) are built and signed by `.github/workflows/release.yml`.
-**Mainnet beta APKs** (tags `mainnet-v*`, package `xyz.zafe.zafe`) come from `.github/workflows/release-mainnet.yml`, with the same
-signing key and `android-release` environment (its tag policy lists both `v*` and
-`mainnet-v*`). It refuses to build unless the app's server is the one in
-`infra/relay/bonsai/name.txt` and answers with this commit's version (`scripts/check_server_name.py`). The
-release notes say "beta, not audited"; the external audit is still open
-(`docs/tracker.md`, M2). A sideloaded APK carries our upload-key signature and a Play
-install is re-signed by Play, so Play can't update a sideloaded install (uninstall first).
+Two apps come out of this repository. They never mix: each has its own branch, tags, package, signing key and
+store listing, and the tag alone decides which one is built.
+
+| | New app (this branch) | Old app |
+|---|---|---|
+| Branch | `main` | `old-vaults` |
+| Package | `cash.zafe.app`, `cash.zafe.app.testnet` | `xyz.zafe.zafe`, `xyz.zafe.zafe.testnet` |
+| Name | Zafe 2, Zafe 2 Testnet | Zafe, Zafe Testnet |
+| Versions | 2.0.0 and up (the workflows refuse lower) | 0.1.x |
+| Testnet tag | `app-v2.0.0` | `v0.1.x` |
+| Mainnet tag | `app-mainnet-v2.0.0` | `mainnet-v0.1.x` |
+| GitHub environment | `app-release` | `android-release` |
+| Certificates for links | variable `ZAFE_APP_CERT_SHA256` | variable `ZAFE_ANDROID_CERT_SHA256` |
+| Testnet server | `infra/relay/bonsai/name.txt` | variable `ZAFE_RELAY_URL` |
+
+GitHub runs the workflow file of the tagged commit. A `v*` tag on `main` builds nothing, and so does an
+`app-v*` tag on `old-vaults`.
+
+`release.yml` builds the testnet APK and `release-mainnet.yml` the mainnet beta. The mainnet one refuses to
+build unless the app's server is the one in `infra/relay/bonsai/name.txt` and answers with this commit's
+version (`scripts/check_server_name.py`). The release notes say "beta, not audited"; the external audit is
+still open (`docs/tracker.md`, M2). A sideloaded APK carries our upload-key signature and a Play install is
+re-signed by Play, so Play can't update a sideloaded install (uninstall first).
+
+## Only the owner can do
+
+Nothing below exists yet. In this order:
+
+1. **Key.** Make a new upload key, and keep it and its password in a password manager:
+   `keytool -genkeypair -v -keystore zafe2-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`.
+2. **Firebase** (project `zafe-18c4d`): add the Android apps `cash.zafe.app` and `cash.zafe.app.testnet`, then
+   download the new `google-services.json`. Without it the app checks in the background and gets no pushes.
+3. **GitHub.** Make the environment `app-release`, allowed tags `app-v*` and `app-mainnet-v*`. Secrets:
+   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`,
+   `GOOGLE_SERVICES_JSON`, `PLAY_SERVICE_ACCOUNT_JSON` (the same account as the old app). Then check that
+   `android-release` allows only `v*` and `mainnet-v*`. `ZAFE_LINK_HOST` and `ZAFE_TESTNET_LINK_HOST` stay.
+4. **Certificate.** Set the repository variable `ZAFE_APP_CERT_SHA256` to the upload key's SHA-256
+   (`keytool -list -v -keystore zafe2-upload.jks`). Don't touch `ZAFE_ANDROID_CERT_SHA256`.
+5. **Play Console.** Create the app "Zafe 2" with its own listing and answers. Upload the first bundle to
+   internal testing by hand: the API can't make a new app's first release. A package name can never be changed.
+6. **Play access.** Give both service accounts access to the new app: the uploader only to testing tracks, the
+   other to production. In the GitHub environment `play-production` allow the branch `old-vaults` next to
+   `main`: each app is promoted from its own branch.
+7. **Certificate again.** Add Play's own SHA-256 (App integrity) after the upload key, separated by a comma,
+   and run the Site workflow. Until then links open the browser on Play installs.
+8. **Site.** When Play shows the new app to everyone, set the variable `ZAFE_PLAY_LIVE` to `1` and run the Site
+   workflow. Until then the site has no Play buttons for it.
+9. **DNS.** Nothing for links: both apps use `zafe.cash` and `testnet.zafe.cash`. The new server needs its two
+   records ([two-servers.md](two-servers.md), step 5).
+10. **Old listing.** Once the new app is out, say in the old app's store text that new vaults are made in
+   Zafe 2. Don't unpublish it: people need it to move their money.
+
+## Each release
 
 ```bash
-git tag v<version> && git push origin v<version>                  # testnet build first
-git tag mainnet-v<version> && git push origin mainnet-v<version>  # same commit, after the dry run
+git tag app-v<version> && git push origin app-v<version>                  # testnet build first
+git tag app-mainnet-v<version> && git push origin app-mainnet-v<version>  # same commit, after the dry run
 ```
 
 **Run the app flows first.** `python3 scripts/app-flows.py` (emulator + regtest harness,
 about 6 minutes) must pass on the release commit.
 
-**Testnet first.** Testnet is the staging step for mainnet: tag the commit `v<version>`,
+**Testnet first.** Testnet is the staging step for mainnet: tag the commit `app-v<version>`,
 install the testnet APK, run the dry run (create, receive, propose, sign, send, restore),
-and only then tag `mainnet-v<version>` on the **same commit**. For the restore step, save the
+and only then tag `app-mainnet-v<version>` on the **same commit**. For the restore step, save the
 backup file, or wipe and paste within 60 s of **Copy as text**: Zafe clears a copied
 secret after 60 s (`kSecretClipboardLifetime`). Tap **I saved it** once it is pasted. And in a 2-of-2 a lost seat can't be
 repaired. A CLI member can be the co-signer (`zafe vault join` takes the raw
 `zafe-invite-v…` text, not the link). `release-mainnet.yml`
-refuses a commit that has no `v*` tag. The testnet app installs next to the mainnet one
-as "Zafe Testnet" (`xyz.zafe.zafe.testnet`) and shows amounts in TAZ. Its release notes
+refuses a commit that has no `app-v*` tag. The testnet app installs next to the mainnet one
+as "Zafe 2 Testnet" (`cash.zafe.app.testnet`) and shows amounts in TAZ. Its release notes
 tell testers they need testnet coins and link [Fauzec](https://fauzec.com/) (1 TAZ per
 address every 24 h, a Turnstile check; paid an Ironwood vault on 2026-10-27). The Valar
 faucet has paid nobody since 2026-10-23
 ([valar-testnet-faucet#5](https://github.com/valargroup/valar-testnet-faucet/issues/5)). Each
 open proposal locks a whole note, so a test with two proposals at once needs two payouts.
 
-**Invite page per host.** `testnet.zafe.cash/join` serves `join-testnet.html` (a TESTNET
-badge, "test coins with no value", the testnet download) and `zafe.cash/join` the mainnet
-page: one deployment, the Worker picks the page by host (`infra/site/worker/index.js`,
-`TESTNET_HOST` in `wrangler.jsonc`).
+**Invite page per host.** `testnet.zafe.cash/invite` serves `invite-testnet.html` (a TESTNET badge, "test coins
+that have no value", the testnet download) and `zafe.cash/invite` the mainnet page: one deployment, the Worker
+picks the page by host (`infra/site/worker/index.js`, `TESTNET_HOST` in `wrangler.jsonc`). `/join` is the old
+app's link and says so.
 
-**Site links.** `/download` links Google Play, the newest `mainnet-v*` APK, the newest
-`v*` testnet build and the iPhone waitlist. `site.yml` looks the releases up with
+**Site links.** `/download` links Google Play, the newest `app-mainnet-v*` APK, the newest
+`app-v*` testnet build, the old app and the iPhone waitlist. `site.yml` looks the releases up with
 `gh release list` at build time, and both release workflows start `site.yml` after
 publishing (`actions: write`).
 
 ## Google Play
 
-App `xyz.zafe.zafe` in the organization account "Zafe". The first
+How the old app was set up; the new one follows the same path. App `xyz.zafe.zafe` in the organization account "Zafe". The first
 bundle (0.1.16, version code 2018) was uploaded by hand to internal testing, which also
 enrolled Play App Signing (the API can't create a new app's first release). Since then
 every `mainnet-v*` tag also builds an App Bundle (version code 3000 + run number) and

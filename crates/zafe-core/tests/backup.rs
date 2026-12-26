@@ -130,6 +130,19 @@ fn wrong_passphrase_and_tampering_fail() {
 }
 
 #[test]
+fn only_versions_the_old_app_wrote_are_its_backups() {
+    let mut rng = StdRng::seed_from_u64(5);
+    let (c, _) = contents(&mut rng);
+    let mut bytes = backup::encrypt(&c, PASS, KdfParams::DEFAULT, &mut rng).unwrap();
+    assert!(!backup::is_from_the_old_app(&bytes));
+    for (found, is_old) in [(1, true), (2, true), (3, true), (4, false)] {
+        bytes[7] = found;
+        assert_eq!(backup::is_from_the_old_app(&bytes), is_old);
+    }
+    assert!(!backup::is_from_the_old_app(b"hello"));
+}
+
+#[test]
 fn material_and_identity_inside_are_versioned() {
     let mut rng = StdRng::seed_from_u64(4);
     let (c, _) = contents(&mut rng);

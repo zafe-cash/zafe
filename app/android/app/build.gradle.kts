@@ -31,7 +31,7 @@ val zafeLinkHost: String = dartDefines["ZAFE_LINK_HOST"].orEmpty().lowercase().a
 val zafeTestnet: Boolean = dartDefines["ZAFE_NETWORK"] in setOf("test", "testnet")
 
 android {
-    namespace = "xyz.zafe.zafe"
+    namespace = "cash.zafe.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -43,9 +43,8 @@ android {
 
 
     defaultConfig {
-        applicationId = if (zafeTestnet) "xyz.zafe.zafe.testnet" else "xyz.zafe.zafe"
-        manifestPlaceholders["zafeAppLabel"] = if (zafeTestnet) "Zafe Testnet" else "Zafe"
-        manifestPlaceholders["zafeScheme"] = if (zafeTestnet) "zafe-testnet" else "zafe"
+        applicationId = if (zafeTestnet) "cash.zafe.app.testnet" else "cash.zafe.app"
+        manifestPlaceholders["zafeAppLabel"] = if (zafeTestnet) "Zafe 2 Testnet" else "Zafe 2"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

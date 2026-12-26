@@ -1,14 +1,9 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
 import 'package:zafe/src/features/onboarding/setup_screen.dart';
@@ -24,7 +19,7 @@ import '../../test/support/fakes.dart';
 import '../../test/support/payments.dart';
 import '../../test/support/setup.dart';
 import 'desk_kit.dart';
-import 'ui3_kit.dart' as kit;
+import 'phone_kit.dart';
 
 class _Waiting extends SetupState {
   _Waiting(this.wait)
@@ -110,95 +105,15 @@ Future<void> _match(WidgetTester tester) async {
   }
 }
 
-Future<void> _aside(WidgetTester tester) async {
-  await _match(tester);
-  await tester.ensureVisible(find.text('Set aside').last);
-  await tester.pump();
-  await tester.tap(find.text('Set aside').last);
-  await tester.pump(const Duration(seconds: 1));
-  await tester.pump(const Duration(seconds: 1));
-}
-
-Future<void> _shootPhone(
-  WidgetTester tester,
-  Map<
-    String,
-    (List<Override> Function(), Widget, Future<void> Function(WidgetTester)?)
-  >
-  shots,
-) async {
-  mockBridge();
-  await tester.runAsync(kit.loadFonts);
-  addTearDown(tester.view.reset);
-  final root = Platform.environment['DESK_OUT'] ?? 'build/desk';
-  final out = Directory('$root/setup-waits-phone')..createSync(recursive: true);
-  tester.view.devicePixelRatio = 2;
-  tester.view.physicalSize = kit.smallPhone * 2;
-  for (final MapEntry(key: name, value: (overrides, page, act))
-      in shots.entries) {
-    for (final scale in [1.0, 2.0]) {
-      for (final (theme, data) in [
-        ('dark', AppThemeData.dark),
-        ('light', AppThemeData.light),
-      ]) {
-        final boundary = GlobalKey();
-        final router = GoRouter(
-          routes: [GoRoute(path: '/', builder: (_, _) => page)],
-        );
-        await tester.pumpWidget(
-          ProviderScope(
-            key: UniqueKey(),
-            overrides: overrides(),
-            child: MaterialApp.router(
-              debugShowCheckedModeBanner: false,
-              routerConfig: router,
-              builder: (context, child) => RepaintBoundary(
-                key: boundary,
-                child: AppTheme(
-                  data: data,
-                  child: MediaQuery(
-                    data: MediaQuery.of(context).copyWith(
-                      textScaler: TextScaler.linear(scale),
-                      disableAnimations: true,
-                    ),
-                    child: child!,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        await kit.settle(tester);
-        await act?.call(tester);
-        await kit.settle(tester, 3);
-        final render =
-            boundary.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        final png = await tester.runAsync(() async {
-          final image = await render.toImage(pixelRatio: 2);
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          return bytes!.buffer.asUint8List();
-        });
-        File(
-          '${out.path}/$name-360x${scale.toInt()}-$theme.png',
-        ).writeAsBytesSync(png!);
-        await tester.pumpWidget(const SizedBox.shrink());
-        router.dispose();
-      }
-    }
-  }
-}
-
 void main() {
   setUp(emptyPreferences);
 
   testWidgets('phone', (tester) async {
     const setup = SetupScreen(vaultId: vaultId);
-    await _shootPhone(tester, {
+    await shootPhone(tester, 'setup-waits-phone', {
       '0-invite': (_invite, setup, null),
       for (final MapEntry(key: name, value: wait) in _waits.entries)
         name: (() => _setup(wait), setup, _match),
-      '6-aside': (() => _setup(_waits['2-signed']!), setup, _aside),
       for (final MapEntry(key: name, value: overrides) in _receives.entries)
         name: (overrides, const ReceiveScreen(), null),
       for (final MapEntry(key: name, value: overrides)
@@ -214,12 +129,6 @@ void main() {
       const DeskShot('0-invite', _invite, path: '/setup'),
       for (final MapEntry(key: name, value: wait) in _waits.entries)
         DeskShot(name, () => _setup(wait), path: '/setup', act: _match),
-      DeskShot(
-        '6-aside',
-        () => _setup(_waits['2-signed']!),
-        path: '/setup',
-        act: _aside,
-      ),
       for (final MapEntry(key: name, value: overrides) in _receives.entries)
         DeskShot(name, overrides, path: '/receive'),
       for (final MapEntry(key: name, value: overrides)

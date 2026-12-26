@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/notifications/vault_watch.dart';
 import 'package:zafe/src/rust/api/error.dart';
 
@@ -13,9 +16,10 @@ import 'package:zafe/src/notifications/notice_route.dart';
 import 'package:zafe/src/notifications/notices.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' show MoneyOut;
 
-import 'support/old_phone.dart';
+import 'support/stored_phone.dart';
 import 'support/payments.dart' show spent, zat;
 
 const _fork = ZafeError(
@@ -55,9 +59,9 @@ class _Board implements NoticeBoard {
 }
 
 void main() {
-  late OldPhone phone;
+  late StoredPhone phone;
 
-  setUpAll(() async => phone = await OldPhone.start());
+  setUpAll(() async => phone = await StoredPhone.start());
   tearDownAll(() => phone.dispose());
 
   Future<void> check({List<String> spends = const [], Object? logError}) async {
@@ -69,7 +73,7 @@ void main() {
   }
 
   test('money leaving is told, not judged, when the history fails', () async {
-    await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+    await phone.holdVaults();
     await check();
     expect(phone.notified, isEmpty);
     await check(spends: ['ab'], logError: _fork);
@@ -83,7 +87,7 @@ void main() {
   });
 
   test('a check never writes keys, so the app\'s newer ones stay', () async {
-    await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+    await phone.holdVaults();
     const key = 'zafe_vault_${newVaultId}_material';
     final before = phone.api.store[key]!;
     final newer = base64Encode([4, 9]);
@@ -104,12 +108,42 @@ void main() {
     expect(phone.api.store[key], anyOf(before, newer));
   });
 
+  test('a join left behind lights the dot when its words are here', () async {
+    await phone.holdVaults();
+    await ZafeSecureStore.instance.add(
+      id: 'joining',
+      identity: Uint8List(32),
+      invite: 'zafe-join-v2:00',
+    );
+    await check();
+    expect((await VaultSummaries.read('joining')).actionable, 0);
+    phone.api.joinWords = 'one two three';
+    addTearDown(() => phone.api.joinWords = null);
+    await check();
+    expect(await VaultSummaries.anyWaiting(['joining']), isTrue);
+  });
+
+  test('a restart leaves an unfinished join and opens the vault', () async {
+    await phone.holdVaults(prefs: {kActiveVaultKey: 'joining'});
+    await ZafeSecureStore.instance.add(
+      id: 'joining',
+      identity: Uint8List(32),
+      invite: 'zafe-join-v2:00',
+    );
+    final app = await phone.launch();
+    addTearDown(app.dispose);
+    expect(app.read(vaultProvider).activeId, newVaultId);
+    expect(app.read(vaultProvider).vaults, hasLength(2));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(kActiveVaultKey), newVaultId);
+  });
+
   test('the system log never names a vault', () async {
     final said = <String>[];
     final before = debugPrint;
     debugPrint = (message, {wrapWidth}) => said.add('$message');
     try {
-      await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+      await phone.holdVaults();
       await check();
       await check(logError: _fork);
     } finally {
@@ -150,7 +184,7 @@ void main() {
     setUp(() async {
       noticeBoard = board = _Board();
       day = DateTime.utc(2026, 12, 1, 9);
-      await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+      await phone.holdVaults();
     });
 
     test('money that left is told at once, once', () async {
@@ -243,7 +277,7 @@ void main() {
 
     setUp(() async {
       noticeBoard = board = _Board();
-      await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+      await phone.holdVaults();
       phone.api
         ..unapproved = const []
         ..moneyOut = const []

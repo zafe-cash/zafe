@@ -13,9 +13,9 @@ case "$version" in
   *) echo "version $version is not major.minor.patch" >&2; exit 2 ;;
 esac
 case "$network" in
-  main) name="Zafe"; pkg=zafe; scheme=zafe; id=cash.zafe.Zafe ;;
-  test) name="Zafe Testnet"; pkg=zafe-testnet; scheme=zafe-testnet; id=cash.zafe.Zafe.Testnet ;;
-  regtest) name="Zafe Regtest"; pkg=zafe-regtest; scheme=zafe-regtest; id=cash.zafe.Zafe.Regtest ;;
+  main) name="Zafe"; pkg=zafe; scheme=cash.zafe.app; id=cash.zafe.Zafe ;;
+  test) name="Zafe Testnet"; pkg=zafe-testnet; scheme=cash.zafe.app.testnet; id=cash.zafe.Zafe.Testnet ;;
+  regtest) name="Zafe Regtest"; pkg=zafe-regtest; scheme=cash.zafe.app.regtest; id=cash.zafe.Zafe.Regtest ;;
   *) echo "unknown network $network" >&2; exit 2 ;;
 esac
 publisher="${ZAFE_MSIX_PUBLISHER:-CN=Zafe Test}"

@@ -53,7 +53,7 @@ def create_vault(s: Session):
     app.tap("Create vault")
     app.wait("Invite members", timeout=60)
     app.tap("Copy")
-    invite = app.clipboard().split("invite=")[-1]
+    invite = re.split("[#=]", app.clipboard())[-1].strip()
     for who in ("D", "E"):
         h.cli(who, "vault", "join", invite)
     waits = [subprocess.Popen(["bash", str(ROOT / "scripts/app-harness.sh"), "cli", who, "vault", "members", "--wait"],

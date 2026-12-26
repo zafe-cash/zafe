@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -116,6 +117,12 @@ void _cancelFails() {
     await settleTaps(tester);
     await tester.tap(cancel);
     await settleTaps(tester);
+    final rest = find.text(ActionButton.seeRest).hitTestable();
+    expect(rest, findsOneWidget);
+    for (var i = 0; i < 12 && rest.evaluate().isNotEmpty; i++) {
+      await tester.tap(rest);
+      await settleTaps(tester);
+    }
     await tester.tap(cancel.last);
     await settleTaps(tester);
     await tester.pump(const Duration(seconds: 1));

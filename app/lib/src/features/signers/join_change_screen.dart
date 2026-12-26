@@ -11,6 +11,7 @@ import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 import '../../desktop/desk_rows.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../core/layout/mobile/seen_gate.dart';
+import '../onboarding/leave_setup.dart' show wayOutOfWaiting;
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desk_document.dart';
@@ -33,10 +34,9 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
-import '../../notifications/notices.dart' show joinFacts, seatFacts;
+import '../../notifications/notices.dart' show seatFacts;
 import '../../notifications/notification_primer.dart';
 import '../../notifications/seen.dart';
-import '../../notifications/vault_watch.dart' show reregisterPush;
 import '../../providers/endpoints_provider.dart';
 import '../../providers/proposals_provider.dart';
 import '../../providers/vault_provider.dart';
@@ -52,8 +52,6 @@ import '../vaults/vault_actions.dart';
 import 'words_block.dart';
 
 part '../../desktop/desk_join_change.dart';
-
-String joinPendingKey(String vaultId) => 'zafe_join_${vaultId}_pending';
 
 class SeatState {
   const SeatState({required this.inEffect, this.over = const []});
@@ -174,41 +172,8 @@ class JoinActions {
   StoredVault _vault(String id) =>
       _ref.read(vaultProvider).vaults.firstWhere((v) => v.id == id);
 
-  Future<rust.JoinStep> step(String id, String confirmedWords) async {
-    final vault = _vault(id);
-    final step = await rust.joinStep(
-      seeds: vault.identity!,
-      invite: vault.invite!,
-      stateDir: await (await ZafePaths.get()).stateDir(id),
-      confirmedWords: confirmedWords,
-    );
-    unawaited(
-      sayMyName(
-        id,
-        seeds: vault.identity!,
-        invite: vault.invite!.trim(),
-        step: step,
-      ),
-    );
-    markSeen(
-      _ref,
-      id,
-      joinFacts(
-        vaultName: '',
-        step: step,
-        isConfirmed: confirmedWords.isNotEmpty,
-      ),
-    );
-    if (confirmedWords.isNotEmpty) await JoinWords.write(id, confirmedWords);
-    if (step.material case final material?) {
-      await ZafeSecureStore.instance.writeNote(joinPendingKey(id), '1');
-      await VaultSummaries.write(id, backedUp: false);
-      await _ref.read(vaultProvider.notifier).replaceMaterial(id, material);
-      await JoinWords.write(id, null);
-      unawaited(reregisterPush());
-    }
-    return step;
-  }
+  Future<rust.JoinStep> step(String id, String confirmedWords) =>
+      _ref.read(vaultProvider.notifier).joinStep(id, confirmedWords);
 
   Future<String> confirmedWords(String id) => JoinWords.read(id);
 
@@ -399,8 +364,10 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         ],
       );
     }
+    final back = wayOutOfWaiting(context, ref);
     if (isDesktopPlatform) {
       return _desk(
+        back: back,
         info: info,
         words: words,
         others: others,
@@ -425,9 +392,10 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
         words != null && !confirmed && _over.isEmpty ? kDontMatch : 'Leave',
       ),
     );
-    return ZafeScreen(
+    final page = ZafeScreen(
       title: 'Joining ${info.name}',
-      showBack: false,
+      showBack: back != null,
+      onBack: back,
       commits: true,
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
@@ -523,6 +491,13 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
           PageNote(error, warning: true),
         ],
       ],
+    );
+    return PopScope(
+      canPop: back == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back?.call();
+      },
+      child: page,
     );
   }
 }

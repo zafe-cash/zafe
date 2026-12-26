@@ -29,7 +29,7 @@ void main() {
         'failed for utest1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq '
         'key $hex at https://relay.example/v1/x?t=secret '
         'paying 1.5 TAZ vault 123e4567-e89b-12d3-a456-426614174000 '
-        'zafe-invite-v1:abcd /data/user/0/xyz.zafe.zafe/files/vaults/abc/signing '
+        'zafe-invite-v1:abcd /data/user/0/cash.zafe.app/files/vaults/abc/signing '
         'zcash:utest1abc?amount=1',
       );
       expect(out, isNot(contains('utest1')));

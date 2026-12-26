@@ -10,7 +10,6 @@ import 'package:zafe/src/providers/relay_move_provider.dart';
 import 'package:zafe/src/rust/api/relay_move.dart';
 import 'package:zafe/src/rust/api/vault.dart' show HeldIds;
 import 'package:zafe/src/rust/frb_generated.dart';
-import 'package:zafe/src/services/invite_links.dart';
 
 import 'support/desk_states.dart';
 import 'support/desktop.dart';
@@ -116,53 +115,6 @@ void main() {
       await settleDesk(tester);
       expect(find.byType(FollowMoveScreen), findsOneWidget);
       expect(calls, isEmpty);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
-
-  testWidgets('a link to another vault closes what was open for this one', (
-    tester,
-  ) async {
-    onLinux();
-    addTearDown(tester.view.reset);
-    addTearDown(() => moveLinks.value = null);
-    try {
-      final vaults = SwitchingVault();
-      final router = await pumpDesk(
-        tester,
-        size: const Size(1280, 900),
-        path: '/signers/change?join=1',
-        overrides: [
-          ...deskWith(notifier: () => vaults),
-          relayMoveProvider.overrideWith(() => _Move([], null)),
-        ],
-      );
-      List<String> open() {
-        final paths = <String>[];
-        void walk(List<RouteMatchBase> matches) {
-          for (final m in matches) {
-            paths.add(m.matchedLocation);
-            if (m is ShellRouteMatch) walk(m.matches);
-          }
-        }
-
-        walk(router.routerDelegate.currentConfiguration.matches);
-        return paths;
-      }
-
-      expect(open(), contains('/signers/change'));
-      moveLinks.value = 'zafe.cash/move#$vaultId';
-      await settleDesk(tester);
-      expect(vaults.switched, isEmpty);
-      expect(open(), contains('/signers/change'), reason: 'the same vault');
-      router.pop();
-      await settleDesk(tester);
-      moveLinks.value = 'zafe.cash/move#before';
-      await settleDesk(tester);
-      expect(vaults.switched, ['other'], reason: 'found by an earlier id');
-      expect(open(), isNot(contains('/signers/change')));
-      expect(router.state.uri.path, '/vault-server/follow');
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

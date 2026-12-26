@@ -76,7 +76,7 @@ class DeskLocation extends InheritedWidget {
   });
 
   final String path;
-  final DeskPlace place;
+  final DeskPlace? place;
 
   static DeskLocation? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DeskLocation>();
@@ -158,6 +158,9 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
       return false;
     }
     if (ref.read(appLockedProvider)) return false;
+    if (key != LogicalKeyboardKey.keyL && !ref.read(vaultProvider).hasVault) {
+      return false;
+    }
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
     if (place != null) {
       context.go(place.path);
@@ -198,13 +201,13 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
       autofocus: unlinkedOn == null,
       child: DeskLocation(
         path: _path,
-        place: _place,
+        place: vault.hasVault ? _place : null,
         child: Material(
           color: d.window,
           child: Stack(
             children: [
               Positioned.fill(
-                left: kContentLeft,
+                left: vault.hasVault ? kContentLeft : 0,
                 child: Column(
                   children: [
                     const DeskStrip(),
@@ -241,13 +244,14 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
                   ],
                 ),
               ),
-              Positioned(
-                left: kSidebarInset,
-                top: kSidebarInset,
-                bottom: kSidebarInset,
-                width: kSidebarWidth,
-                child: FocusTraversalGroup(child: _Sidebar(place: _place)),
-              ),
+              if (vault.hasVault)
+                Positioned(
+                  left: kSidebarInset,
+                  top: kSidebarInset,
+                  bottom: kSidebarInset,
+                  width: kSidebarWidth,
+                  child: FocusTraversalGroup(child: _Sidebar(place: _place)),
+                ),
             ],
           ),
         ),

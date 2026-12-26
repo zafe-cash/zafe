@@ -3,7 +3,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 out="${1:-$root/app/build/illustration_device}"
-pkg=xyz.zafe.zafe
+pkg=cash.zafe.app
 mkdir -p "$out"
 [[ -f ~/android/env.sh ]] && source ~/android/env.sh
 

@@ -6,8 +6,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../desktop/desktop_dialog.dart';
+import '../layout/mobile/seen_gate.dart';
 import '../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../theme/app_theme.dart';
+import 'action_button.dart' show ActionButton;
 import 'app_loading_icon.dart';
 import 'app_button.dart';
 import 'app_icon.dart';
@@ -151,82 +153,117 @@ class AppConfirmCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Dialog(
-      backgroundColor: colors.background.base,
-      surfaceTintColor: const Color(0x00000000),
-      insetPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.md,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.xLarge),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.sm,
+    return SeenGate(
+      child: Dialog(
+        backgroundColor: colors.background.base,
+        surfaceTintColor: const Color(0x00000000),
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.md,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (destructive) ...[
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: AppIcon(
-                          AppIcons.warning,
-                          size: 24,
-                          color: colors.icon.destructive,
-                          patina: colors.icon.destructive,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.xLarge),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.sm,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: MustSee(
+                    what: body,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (destructive) ...[
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: AppIcon(
+                              AppIcons.warning,
+                              size: 24,
+                              color: colors.icon.destructive,
+                              patina: colors.icon.destructive,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.s),
+                        ],
+                        Text(
+                          title,
+                          style: AppTypography.bodyLarge.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.text.accent,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.s),
-                    ],
-                    Text(
-                      title,
-                      style: AppTypography.bodyLarge.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colors.text.accent,
-                      ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          body,
+                          style: AppTypography.bodyMedium.copyWith(
+                            color: colors.text.secondary,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      body,
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: colors.text.secondary,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppButton(
-              expand: true,
-              variant: destructive
-                  ? AppButtonVariant.destructive
-                  : AppButtonVariant.primary,
-              onPressed: onConfirm,
-              child: Text(confirmLabel),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            AppButton(
-              expand: true,
-              variant: AppButtonVariant.ghost,
-              onPressed: onCancel,
-              child: Text(cancelLabel),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              if (destructive)
+                DestructiveButton(label: confirmLabel, onPressed: onConfirm)
+              else
+                AppButton(
+                  expand: true,
+                  onPressed: onConfirm,
+                  child: Text(confirmLabel),
+                ),
+              const SizedBox(height: AppSpacing.xs),
+              AppButton(
+                expand: true,
+                variant: AppButtonVariant.ghost,
+                onPressed: onCancel,
+                child: Text(cancelLabel),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class DestructiveButton extends StatelessWidget {
+  const DestructiveButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final gate = SeenGate.watch(context);
+    final rest = gate != null && !gate.allSeen;
+    return AppButton(
+      expand: true,
+      variant: AppButtonVariant.destructive,
+      leading: rest && !gate.restIsAbove
+          ? const AppIcon(AppIcons.arrowDown, size: 20)
+          : null,
+      onPressed: onPressed == null
+          ? null
+          : () => gate == null || gate.readyToCommit()
+                ? onPressed!()
+                : unawaited(gate.showRest()),
+      child: Text(rest ? ActionButton.seeRest : label),
     );
   }
 }

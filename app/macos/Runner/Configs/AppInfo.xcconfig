@@ -2,7 +2,7 @@ PRODUCT_NAME = Zafe Regtest
 
 PRODUCT_BUNDLE_IDENTIFIER = cash.zafe.Zafe.Regtest
 
-ZAFE_URL_SCHEME = zafe-regtest
+ZAFE_URL_SCHEME = cash.zafe.app.regtest
 
 PRODUCT_COPYRIGHT = Copyright © 2026 Zafe contributors
 

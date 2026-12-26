@@ -6,8 +6,10 @@ import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/layout/mobile/seen_gate.dart';
 import '../core/security/unlock_act.dart';
 import '../core/theme/app_theme.dart';
+import '../core/widgets/action_button.dart' show ActionButton;
 import 'desktop_kit.dart';
 
 export 'desk_send_to_phone.dart' show showDeskSendToPhone;
@@ -168,43 +170,46 @@ class DeskDialog extends StatelessWidget {
                                 26,
                                 0,
                               ),
-                              child: Column(
-                                crossAxisAlignment: centered
-                                    ? CrossAxisAlignment.center
-                                    : CrossAxisAlignment.start,
-                                children: [
-                                  if (warning || icon != null) ...[
-                                    _IconTile(
-                                      icon: warning ? warningIcon : icon!,
-                                      tone: warning
-                                          ? DeskDialogTone.destructive
-                                          : iconTone,
-                                    ),
-                                    const SizedBox(height: 14),
-                                  ],
-                                  Text(
-                                    title,
-                                    textAlign: centered
-                                        ? TextAlign.center
-                                        : null,
-                                    style: DesktopType.dialogTitle.copyWith(
-                                      color: d.ink,
-                                    ),
-                                  ),
-                                  if (body != null) ...[
-                                    const SizedBox(height: 8),
+                              child: MustSee(
+                                what: body ?? title,
+                                child: Column(
+                                  crossAxisAlignment: centered
+                                      ? CrossAxisAlignment.center
+                                      : CrossAxisAlignment.start,
+                                  children: [
+                                    if (warning || icon != null) ...[
+                                      _IconTile(
+                                        icon: warning ? warningIcon : icon!,
+                                        tone: warning
+                                            ? DeskDialogTone.destructive
+                                            : iconTone,
+                                      ),
+                                      const SizedBox(height: 14),
+                                    ],
                                     Text(
-                                      body!,
+                                      title,
                                       textAlign: centered
                                           ? TextAlign.center
                                           : null,
-                                      style: DesktopType.body.copyWith(
-                                        color: d.inkSecondary,
+                                      style: DesktopType.dialogTitle.copyWith(
+                                        color: d.ink,
                                       ),
                                     ),
+                                    if (body != null) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        body!,
+                                        textAlign: centered
+                                            ? TextAlign.center
+                                            : null,
+                                        style: DesktopType.body.copyWith(
+                                          color: d.inkSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                    ?content,
                                   ],
-                                  ?content,
-                                ],
+                                ),
                               ),
                             ),
                           ],
@@ -325,37 +330,62 @@ class DeskConfirm extends StatelessWidget {
   final UnlockAct? about;
 
   @override
-  Widget build(BuildContext context) => DeskDialog(
-    title: title,
-    body: body,
-    content: about == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: _ActFacts(act: about!),
+  Widget build(BuildContext context) => SeenGate(
+    child: DeskDialog(
+      title: title,
+      body: body,
+      content: about == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _ActFacts(act: about!),
+            ),
+      art: art,
+      warning: destructive,
+      warningIcon: confirmLabel.startsWith('Remove')
+          ? DeskIcons.trash
+          : DeskIcons.warn,
+      onEscape: onCancel,
+      onEnter: destructive ? null : onConfirm,
+      actions: [
+        DeskButton(
+          label: cancelLabel,
+          kind: DeskButtonKind.secondary,
+          keycap: 'Esc',
+          onPressed: onCancel,
+        ),
+        if (destructive)
+          _DestructiveDeskButton(label: confirmLabel, onPressed: onConfirm)
+        else
+          DeskButton(
+            label: confirmLabel,
+            keycap: 'Enter',
+            onPressed: onConfirm,
           ),
-    art: art,
-    warning: destructive,
-    warningIcon: confirmLabel.startsWith('Remove')
-        ? DeskIcons.trash
-        : DeskIcons.warn,
-    onEscape: onCancel,
-    onEnter: destructive ? null : onConfirm,
-    actions: [
-      DeskButton(
-        label: cancelLabel,
-        kind: DeskButtonKind.secondary,
-        keycap: 'Esc',
-        onPressed: onCancel,
-      ),
-      DeskButton(
-        label: confirmLabel,
-        kind: destructive ? DeskButtonKind.destructive : DeskButtonKind.primary,
-        keycap: destructive ? null : 'Enter',
-        onPressed: onConfirm,
-      ),
-    ],
+      ],
+    ),
   );
+}
+
+class _DestructiveDeskButton extends StatelessWidget {
+  const _DestructiveDeskButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final gate = SeenGate.watch(context);
+    final rest = gate != null && !gate.allSeen;
+    return DeskButton(
+      label: rest ? ActionButton.seeRest : label,
+      kind: DeskButtonKind.destructive,
+      leading: rest && !gate.restIsAbove ? DeskIcons.received : null,
+      onPressed: () => gate == null || gate.readyToCommit()
+          ? onPressed()
+          : unawaited(gate.showRest()),
+    );
+  }
 }
 
 class DeskPasswordDialog extends StatefulWidget {

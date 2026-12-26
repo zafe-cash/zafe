@@ -5,9 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/security/unlock_gate.dart';
-import '../../core/storage/old_vault.dart';
-import '../../core/storage/vault_summaries.dart';
-import '../../core/storage/zafe_secure_store.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_confirm.dart';
 import '../../core/widgets/app_menu.dart';
@@ -17,7 +14,7 @@ import '../../core/widgets/app_tappable.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../../rust/api/vault.dart' as rust;
+import 'vault_switcher_sheet.dart';
 import '../home/rename_sheet.dart';
 import '../onboarding/leave_setup.dart';
 import '../../core/security/desktop_secrets.dart';
@@ -35,16 +32,12 @@ class VaultActionsMenu extends ConsumerWidget {
         .where((v) => v.id == vaultId)
         .firstOrNull;
     if (vault == null) return const SizedBox.shrink();
-    final old = vault.old;
     final ready = vault.usable;
-    final summary = storedSummary(vault);
-    final name =
-        ref.watch(vaultNamesProvider)[vaultId] ??
-        summary?.name ??
-        old?.name ??
-        (vault.invite == null
-            ? 'Vault'
-            : rust.parseInvite(invite: vault.invite!).name);
+    final summary = readableSummary(vault);
+    final name = vaultDisplayName(
+      vault,
+      ref.watch(vaultNamesProvider)[vaultId],
+    );
 
     Future<void> onVault(Future<void> Function() then) async {
       if (ref.read(vaultProvider).activeId != vaultId) {
@@ -69,26 +62,18 @@ class VaultActionsMenu extends ConsumerWidget {
             ),
           ],
         ],
-        if (old != null && old.canBackUp)
-          AppMenuItem(
-            icon: AppIcons.lock,
-            label: 'Back up',
-            onTap: () => onVault(() async => context.push('/export')),
-          ),
         AppMenuItem(
           icon: AppIcons.trash,
           label: 'Remove from $thisDevice',
           destructive: true,
-          onTap: () => old != null
-              ? confirmRemoveOldVault(context, ref, vault, name)
-              : confirmRemoveVault(
-                  context,
-                  ref,
-                  vaultId: vaultId,
-                  name: name,
-                  threshold: summary?.threshold,
-                  linked: vault.linked,
-                ),
+          onTap: () => confirmRemoveVault(
+            context,
+            ref,
+            vaultId: vaultId,
+            name: name,
+            threshold: summary?.threshold,
+            linked: vault.linked,
+          ),
         ),
       ],
       builder: (context, open) => AppTappable(
@@ -113,10 +98,9 @@ Future<void> confirmRemoveVault(
   required String name,
   int? threshold,
   bool linked = false,
-  bool old = false,
   String? body,
 }) async {
-  final signs = !linked && !old && threshold != null;
+  final signs = !linked && threshold != null;
   final computers = signs
       ? {
           for (final r in await LinkRecords.read(vaultId))
@@ -128,8 +112,7 @@ Future<void> confirmRemoveVault(
   if (!context.mounted) return;
   if (await ref.read(vaultProvider.notifier).isSetupThatMayExist(vaultId)) {
     if (!context.mounted) return;
-    await setSetupAside(context, ref, vaultId: vaultId, name: name);
-    return;
+    return deleteSignedSetup(context, ref, vaultId: vaultId, name: name);
   }
   if (!context.mounted) return;
   final remove = await showAppConfirm(
@@ -185,16 +168,64 @@ Future<void> confirmRemoveVault(
     if (!context.mounted) return;
     if (left == SetupLeft.finished) return openFinished(context, ref, vaultId);
     if (left == SetupLeft.mayExist) {
-      await setSetupAside(context, ref, vaultId: vaultId, name: name);
-      return;
+      return deleteSignedSetup(context, ref, vaultId: vaultId, name: name);
     }
     context.go(ref.read(vaultProvider).landing);
     return;
   }
-  old
-      ? await vaults.removeOldVault(vaultId)
-      : await vaults.removeVault(vaultId, leaveComputers: signs);
+  await vaults.removeVault(vaultId, leaveComputers: signs);
   if (!context.mounted) return;
+  context.go(ref.read(vaultProvider).landing);
+}
+
+String deletingCosts({required int threshold, required int signers}) {
+  final others = signers - 1;
+  final rest = threshold > others
+      ? 'Without your key, money paid in is lost for good.'
+      : threshold == others
+      ? 'Without your key, payments need every one of the others.'
+      : 'Without your key, payments need $threshold of the other $others signers.';
+  return '$rest\n\n$_askFirst';
+}
+
+const _askFirst =
+    'The others may already have this vault, with you as a signer. Ask them '
+    'first. Nothing brings this key back.';
+
+Future<void> deleteSignedSetup(
+  BuildContext context,
+  WidgetRef ref, {
+  required String vaultId,
+  required String name,
+}) async {
+  final vaults = ref.read(vaultProvider.notifier);
+  final terms = vaults.setupTerms(vaultId);
+  final deletes = await showAppConfirm(
+    context,
+    title: 'Delete your key to "$name"?',
+    body: terms == null
+        ? _askFirst
+        : deletingCosts(threshold: terms.threshold, signers: terms.members),
+    confirmLabel: 'Delete my key',
+    cancelLabel: 'Keep it',
+  );
+  if (!deletes || !context.mounted) return;
+  if (!await confirmUnlock(
+        context,
+        ref,
+        reason: 'Delete your key to this vault',
+        action: 'Delete',
+      ) ||
+      !context.mounted) {
+    return;
+  }
+  final left = await showAppWait(
+    context,
+    'Checking the vault once more...',
+    vaults.deleteSetup(vaultId),
+  );
+  if (!context.mounted) return;
+  if (left == SetupLeft.finished) return openFinished(context, ref, vaultId);
   context.go(ref.read(vaultProvider).landing);
 }
 
@@ -220,42 +251,3 @@ Future<void> confirmRemoveVault(
             'vault and try again later.',
       ),
     };
-
-Future<void> confirmRemoveOldVault(
-  BuildContext context,
-  WidgetRef ref,
-  StoredVault vault,
-  String name,
-) async {
-  final old = vault.old!;
-  final backedUp = (await VaultSummaries.read(vault.id)).backedUp;
-  if (!context.mounted) return;
-  await confirmRemoveVault(
-    context,
-    ref,
-    vaultId: vault.id,
-    name: name,
-    old: true,
-    body: oldVaultRemovalBody(old, backedUp: backedUp),
-  );
-}
-
-String oldVaultRemovalBody(
-  OldVault old, {
-  required bool backedUp,
-}) => switch (old.kind) {
-  OldVaultKind.vault when backedUp =>
-    'This deletes your key from this phone. Only your backup can bring it '
-        'back, in Zafe $kLastOldVersion.',
-  OldVaultKind.vault =>
-    'No backup was made on this phone. This deletes your key for good. If '
-        'fewer than '
-        '${old.facts?.threshold ?? 'enough'} signers keep theirs, the money '
-        'is lost.',
-  OldVaultKind.setup =>
-    'If the other signers finished this vault, this deletes your part of '
-        'its key.',
-  OldVaultKind.recovery =>
-    'If the other signers already let this phone in, this deletes its key '
-        'to the vault.',
-};

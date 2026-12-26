@@ -87,7 +87,6 @@ pub enum ZafeErrorKind {
     ServersDisagree,
     OldBackup,
     OldInvite,
-    OldVaultUnreadable,
     ServerBusy,
     DiskFull,
     LinkedVaultPhoneFirst,

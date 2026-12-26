@@ -10,12 +10,16 @@ old vaults are empty. The new one runs beside it under a second name.
 **Owner** is whoever can sign in to the machine, DNS, GitHub settings and Cloudflare. **Agent** is anyone
 who can prepare a branch. Do the steps in order; each one can wait for days before the next.
 
+**The apps are two as well.** The new one is a separate Android app, `cash.zafe.app`, with its own store
+listing and signing key ([releasing.md](releasing.md)). The old one, `xyz.zafe.zafe`, stays in the store and
+gets its fixes from `old-vaults`. Nobody is updated from one to the other.
+
 ## Before anything
 
 1. **Owner: pick the name.** It is the one line in `infra/relay/bonsai/name.txt`; testnet gets
    `testnet.` in front. Until it is set nothing deploys. *Live users: nothing.*
    Rollback: edit the line. After people make vaults on it, a new name means moving each vault.
-2. **Agent: cut the branch `old-vaults`** from `main` once 0.1.32 is merged, and put the commits of the
+2. **Agent: cut the branch `old-vaults`** from `main` once 0.1.33 is merged, and put the commits of the
    local branch `old-vaults-servers` on it. Don't merge `bonsai` yet. *Live users: nothing until step 4.*
    Rollback: delete the branch.
 3. **Owner: hand the old server to that branch.** In this order:
@@ -69,13 +73,14 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
 
 8. **Agent and owner: merge `bonsai` into `main`,** only now. The push builds
    `ghcr.io/zafe-cash/zafe-relay-bonsai` and deploys the new testnet. *Live users: the website and its docs
-   change to the new vaults at once. Neither old server is touched.* Owner: make the new image public in
+   change to the new app at once. Until step 12 the download page says it isn't out
+   yet and still offers the old app. Neither old server is touched.* Owner: make the new image public in
    GitHub's package settings, or people who run their own server can't get it.
    Rollback: `sudo zafe-bonsai testnet stop` on the machine; revert the merge for the website.
 9. **Agent: point the new app at the name.** `kMainnetRelayUrl` in
-   `app/lib/src/core/config/network_config.dart`, the testnet entry in `relay_presets.dart`, the repository
-   variable `ZAFE_RELAY_URL` (owner), and the name on the site pages `servers`, `join-a-vault`, `run-a-server`
-   and `privacy`. The release workflows stop while the app and `name.txt` differ, or the server at that name
+   `app/lib/src/core/config/network_config.dart`, the testnet entry in `relay_presets.dart`, and the name on the site pages `servers`, `join-a-vault`, `run-a-server`
+   and `privacy`. Leave the repository variable `ZAFE_RELAY_URL` alone: the old app's
+   releases read it. The new workflows take the testnet server from `name.txt`. They stop while the app and `name.txt` differ, or the server at that name
    doesn't answer with the app's version. *Live users: nothing until a release.* Rollback: revert.
 10. **Agent: try a testnet build** against the new testnet: create, join, receive, pay, restore. Leave it a
     day.
@@ -84,9 +89,10 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
     it, copy the replica once to another machine with `litestream restore` and check that the file opens in
     `sqlite3` (`PRAGMA integrity_check`).
     Rollback: `sudo zafe-bonsai mainnet rollback`, or `stop` for the first one.
-12. **Owner: release the new app.** First delete `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again, or nobody can create a vault. *Live users: new vaults go to the new server. A phone that updates can't
-    pay from an old vault any more; it keeps the vault and can write a backup that 0.1.32 opens.* Rollback:
-    halt the rollout in Play. Phones that updated stay updated.
+12. **Owner: release the new app.** First delete `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again, or nobody can create a vault. Then
+    tag `app-mainnet-v2.0.0` and promote it ([releasing.md](releasing.md)). Once Play shows it, set the
+    repository variable `ZAFE_PLAY_LIVE` to `1` and run the Site workflow. *Live users of the old app: nothing
+    changes, it is another app.* Rollback: halt the rollout in Play. Whoever has the new app keeps it.
 
 ## While both run
 
@@ -95,7 +101,8 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
 | New server | `main` | testnet on push; mainnet by hand after a day on testnet |
 | New server's limits, Compose file or wrapper | `main` | owner runs `bonsai/bootstrap.sh` again (no keys needed), then `sudo zafe-bonsai <network> start` |
 | **Security fix for the old server** | `old-vaults` | pull request into `old-vaults`; testnet on push; then `gh workflow run relay-mainnet.yml --ref old-vaults -f digest=sha256:... -f min_soak_hours=1` |
-| Old app | `old-vaults` | tags `v0.1.x` and `mainnet-v0.1.x`; after step 12 the download page would show it as the newest, so fix the page first |
+| Old app | `old-vaults` | tags `v0.1.x` and `mainnet-v0.1.x`, built and promoted by the workflows of that branch (`gh workflow run play-promote.yml --ref old-vaults`); the download page lists it apart |
+| New app | `main` | tags `app-v2.x` and `app-mainnet-v2.x` |
 | Site and docs | `main` | as today |
 
 A fix that both need is made twice, once per branch. The two workflow files for the old server must stay on

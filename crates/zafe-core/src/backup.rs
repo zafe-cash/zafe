@@ -23,6 +23,7 @@ use crate::{
 
 const MAGIC: &[u8; 7] = b"ZAFEBAK";
 const VERSION: u8 = version::BACKUP as u8;
+const LAST_OLD_APP_VERSION: u8 = 3;
 const MAX_NAME_CHARS: usize = 64;
 const MAX_NAMES: usize = 256;
 const HEADER_LEN: usize = 7 + 1 + 4 * 3 + 16 + 24;
@@ -134,20 +135,10 @@ pub fn encrypt<R: RngCore + CryptoRng>(
 ) -> Result<Vec<u8>, BackupError> {
     check_passphrase(passphrase)?;
     contents.validate()?;
-    seal_contents(VERSION, contents, passphrase, params, rng)
-}
-
-pub(crate) fn seal_contents<R: RngCore + CryptoRng>(
-    version: u8,
-    contents: &Contents,
-    passphrase: &str,
-    params: KdfParams,
-    rng: &mut R,
-) -> Result<Vec<u8>, BackupError> {
     let plain = Zeroizing::new(
         postcard::to_allocvec(contents).map_err(|e| BackupError::Encoding(e.to_string()))?,
     );
-    seal(version, &plain, passphrase, params, rng)
+    seal(VERSION, &plain, passphrase, params, rng)
 }
 
 fn seal<R: RngCore + CryptoRng>(
@@ -188,8 +179,12 @@ pub fn is_backup(bytes: &[u8]) -> bool {
     bytes.len() > HEADER_LEN && bytes.starts_with(MAGIC)
 }
 
-pub fn version_of(bytes: &[u8]) -> Option<u8> {
+fn version_of(bytes: &[u8]) -> Option<u8> {
     is_backup(bytes).then(|| bytes[MAGIC.len()])
+}
+
+pub fn is_from_the_old_app(bytes: &[u8]) -> bool {
+    version_of(bytes).is_some_and(|version| version <= LAST_OLD_APP_VERSION)
 }
 
 pub fn decrypt(bytes: &[u8], passphrase: &str) -> Result<Contents, BackupError> {
@@ -211,7 +206,7 @@ pub fn decrypt(bytes: &[u8], passphrase: &str) -> Result<Contents, BackupError> 
     Ok(contents)
 }
 
-pub(crate) fn open(bytes: &[u8], passphrase: &str) -> Result<Zeroizing<Vec<u8>>, BackupError> {
+fn open(bytes: &[u8], passphrase: &str) -> Result<Zeroizing<Vec<u8>>, BackupError> {
     if !is_backup(bytes) {
         return Err(BackupError::NotABackup);
     }

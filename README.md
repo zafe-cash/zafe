@@ -8,8 +8,8 @@ upgrade). The balance and the payments are public; payments out can go to shield
 
 > **Status: being rebuilt.** Zafe's first vaults were shielded and used FROST, which Zcash has
 > deprecated ([pqzcash#49](https://github.com/zcash/pqzcash/issues/49)). This branch replaces them
-> and can't open them. If you have money in an older vault, move it out with
-> [0.1.31](https://github.com/zafe-cash/zafe/releases/tag/mainnet-v0.1.31). The new vaults aren't
+> and can't open them. If you have money in an older vault, it stays in the old app
+> ([0.1.33](https://github.com/zafe-cash/zafe/releases/tag/mainnet-v0.1.33)); move it out from there. The new vaults aren't
 > finished, and nothing here has been externally audited.
 
 Website: <https://zafe.cash> (the 3D walkthrough is at

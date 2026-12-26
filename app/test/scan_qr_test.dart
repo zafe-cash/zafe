@@ -116,6 +116,7 @@ void main() {
           ],
         );
         await settleTaps(tester);
+        expect(tester.getSize(find.byType(ScanQr)).width, 244);
         await _expectReadable(
           tester,
           data: _longest,

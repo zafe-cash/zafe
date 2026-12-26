@@ -148,8 +148,9 @@ either. The ones that lose money when broken:
   the members the proposer's signed description names (`join::say_my_name`); names from others are dropped.
 - An invite is a bearer credential until membership is locked.
 - **Once this device's setup signature goes out, its key is never deleted by leaving** (`setup::vault_may_exist`,
-  written before the send): the others may hold a vault that needs it. Leaving only sets it aside, and
-  "checking" or "couldn't check" never counts as everyone having the vault (docs/app-notes.md "Leaving a setup").
+  written before the send): the others may hold a vault that needs it. Only Manage vaults
+  deletes it, behind the unlock and a warning. `ZafeSecureStore` refuses to write over a signer key
+  (`KeyIsHere`), whoever calls. "Checking" or "couldn't check" never counts as everyone having the vault (docs/app-notes.md "Leaving a setup").
 
 - **Setup** (`node::setup::setup_step`, one step per call): key records, then signatures over the
   descriptor, then the first log entry, then the log key. Whatever a message covers is on disk before it
@@ -368,6 +369,7 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   2026-12-26, no start height any more (`birthday_height` left `Terms` and `VaultDescriptor`): `INVITE` 5,
   `DESCRIPTOR` 5, `VAULT_EVENT` 18, `VAULT_MATERIAL` 6, `VIEW_MATERIAL` 5, `CHANGE_MESSAGE` 3, no older reader;
   `CHAIN_COPY` 5 has the same layout, but an older copy or check may have started too late, so it is read again; 6 keeps each spend's verdict (never written before its signatures were checked).
+  2026-12-26: `SECOND_WORDS` 1 (`second-server.bin`: what the second Zcash server said about a transaction).
   `VAULT_EVENT` 18, changed in place the same day: a change of signers carries the names members gave themselves
   into the new descriptor; a name cleared since is dropped, not brought back. No gate: no Bonsai build had testers.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
@@ -865,8 +867,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   every later release on that phone (Android refuses downgrades; only uninstalling helps).
 - `shared_preferences_android` pinned to 2.4.23 (2.5 breaks minified release builds).
   Release APKs: always `--split-per-abi` with one `--target-platform`.
-- Testnet builds are a separate Android app (`xyz.zafe.zafe.testnet`); the harness and adb
-  commands use `xyz.zafe.zafe`. Reset test devices with `adb shell pm clear xyz.zafe.zafe`.
+- Testnet builds are a separate Android app (`cash.zafe.app.testnet`); the harness and adb
+  commands use `cash.zafe.app`. Reset test devices with `adb shell pm clear cash.zafe.app`.
 - Device testing: emulator AVD `zafe` (`emulator -avd zafe -gpu host -no-snapshot -no-audio`,
   emulator ≥ 37.3.10: 37.2.12 crashes on Flutter app relaunches): never `swangle_indirect`/`swiftshader`, Flutter 3.47's Impeller crashes
   them (setup and history: `docs/app-notes.md` "Device testing and toolchain").
@@ -880,18 +882,17 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 
 ## Upstream status (check before relying on it)
 
-- **FROST is gone** (2026-12-22). Upstream deprecated it (zcash/pqzcash#49) and Zafe removed it. The old
-  code is in the tag `mainnet-v0.1.31`, which is also what still opens an old vault: never ship a build
-  that replaces it without notice to the vaults left (spec.md §9). Don't bring back DKG, nonces, signing
+- **FROST is gone** here (2026-12-22). Upstream deprecated it (zcash/pqzcash#49) and Zafe removed it. The old
+  code is in the tag `mainnet-v0.1.31`, and old vaults open in the old app (branch `old-vaults`). Don't bring back DKG, nonces, signing
   rounds, one-tap pools or seat repair.
-- **Old vaults on an updated phone** (`core/storage/old_vault.dart`, `zafe_core::old_vault`): the store
-  sorts by version tag (material ≤ 2, invite ≤ v3, a recovery's keys) and returns them with `material`,
-  `invite`, `identity` and `view` null and the raw values in `StoredVault.old`, so no sync, check or setup
-  path can touch them. `removeVault` refuses them; only `removeOldVault`, behind its confirm, deletes.
-  They open `/old-vault` (`VaultState.landing`). `old_vault::export` writes a version 3 backup from the
-  stored bytes, which 0.1.31 restores; the old formats in that file are frozen. Fixture written by 0.1.31:
-  `tests/data/old_phone_0131.json` (test keys only). `ZAFE_BRIDGE_LIB=<librust_lib_zafe.so> flutter test
-  test/old_vault_test.dart` runs the app on it with the real bridge; without it a fake one.
+- **Two apps, two lines** ([docs/two-servers.md](docs/two-servers.md), [docs/releasing.md](docs/releasing.md)):
+  this app is `cash.zafe.app` ("Zafe 2"); the released FROST app is `xyz.zafe.zafe`, built from `old-vaults`.
+  They share no key, storage, server, tag, signing key or link. **The old app owns `zafe://`,
+  `zafe-testnet://` and `https://<host>/join` and `/move` for good; this one owns `cash.zafe.app://` and
+  `/invite`.** Two apps verified for one path make Android open the last one installed, silently, so never
+  claim a path of the other (`test/android_manifest_test.dart`). Old invites, seat codes and backups get one
+  sentence (`core/storage/old_vault.dart`); this app never reads old formats. The old app links to
+  `/docs/old-vaults`: that page has to serve both.
 - **Bonsai multisig** (ZIP 48 rev 1, draft): the released crates have the policy, its PCZT check, signing
   and finalizing. The audit is open. ZIP 48's policy encoding and identifier (zips#1590, merged 2026-12-22) are
   ours, in `zafe-bonsai/src/vault.rs`: drop them once a `zcash_keys` release has `PqWalletPolicy::identifier`

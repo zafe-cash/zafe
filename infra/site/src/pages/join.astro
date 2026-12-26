@@ -1,5 +1,27 @@
 ---
-import JoinPage from '../components/JoinPage.astro';
+import Base from '../layouts/Base.astro';
+import { appName } from '../config';
 ---
 
-<JoinPage />
+<Base
+  title="This invite is for the old Zafe app"
+  description={`The old Zafe app no longer sets up vaults. Ask for a new invite, made in ${appName}.`}
+  noindex
+>
+  <main>
+    <header class="brand">
+      <img src="/assets/zafe.svg" alt="" width="40" height="40" />
+      <span>Zafe</span>
+    </header>
+
+    <h1>This invite is for the old Zafe app</h1>
+    <p class="lead">
+      The old app no longer sets up vaults, so this invite can’t be used. Ask the person who
+      sent it for a new one, made in {appName}.
+    </p>
+    <a class="button" href="/download">Get {appName}</a>
+    <p class="note">
+      Is your money in a vault in the old app? <a href="/docs/old-vaults">Move it to {appName}</a>.
+    </p>
+  </main>
+</Base>

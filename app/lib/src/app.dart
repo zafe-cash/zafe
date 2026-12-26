@@ -58,7 +58,6 @@ import 'notifications/notice_board.dart' show parsePayload;
 import 'notifications/notice_route.dart';
 import 'notifications/vault_watch.dart';
 import 'features/vaults/manage_vaults_screen.dart';
-import 'features/vaults/old_vault_screen.dart';
 import 'providers/app_notices_provider.dart';
 import 'providers/vault_provider.dart';
 import 'features/settings/computer_password_screen.dart';
@@ -72,7 +71,6 @@ import 'services/relaunch_guard.dart'
     show losesWriting, openPages, relaunchGuardProvider;
 import 'core/widgets/app_confirm.dart';
 import 'services/invite_links.dart';
-import 'rust/api/relay_move.dart' as rust_move;
 import 'features/link/link_screens.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -90,14 +88,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     notificationTaps.value = null;
     final (vaultId, item) = ids;
     final vaults = ref.read(vaultProvider);
-    if (vaults.vaults.any((v) => v.id == vaultId && v.old != null)) {
-      await ref.read(vaultProvider.notifier).showVault(vaultId);
-      router.go('/old-vault');
-      return;
-    }
     if (item == kSetupItem) {
-      final all = [...vaults.vaults, ...vaults.aside];
-      if (!all.any((v) => v.id == vaultId)) return;
+      if (!vaults.vaults.any((v) => v.id == vaultId)) return;
       await ref.read(vaultProvider.notifier).showVault(vaultId);
       router.go(ref.read(vaultProvider).landing);
       return;
@@ -154,60 +146,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     }());
   }
 
-  void openMoveLink() {
-    final link = moveLinks.value;
-    if (link == null) return;
-    if (ref.read(appLockedProvider)) return;
-    final vaults = ref.read(vaultProvider);
-    if (vaults.isSettingUp) return;
-    if (ref.read(proposalsProvider).sends.values.any((s) => s.running)) return;
-    final here = router.routerDelegate.currentConfiguration.uri.path;
-    if (here == '/backup-prompt') return;
-    moveLinks.value = null;
-    String? vaultId;
-    try {
-      vaultId = rust_move.parseMoveLink(text: link).vaultId;
-    } catch (_) {}
-    final target = vaultId == null ? null : vaultWithId(vaults.vaults, vaultId);
-    if (target == null || !target.ready) {
-      ref
-          .read(appNoticesProvider.notifier)
-          .show(
-            AppNotice(
-              id: 'move-link',
-              title: 'Move link',
-              body: moveLinkNotForHere(
-                isReadable: vaultId != null,
-                isOldVault: target?.old != null,
-                isSettingUp: target != null,
-              ),
-            ),
-          );
-      return;
-    }
-    unawaited(() async {
-      if (vaults.activeId != target.id || vaults.isAdding) {
-        await ref.read(vaultProvider.notifier).switchTo(target.id);
-        router.go('/home');
-      }
-      router.push(
-        Uri(
-          path: '/vault-server/follow',
-          queryParameters: {'link': link},
-        ).toString(),
-      );
-    }());
-  }
-
-  moveLinks.addListener(openMoveLink);
-  ref.onDispose(() => moveLinks.removeListener(openMoveLink));
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    void retry() => scheduleMicrotask(openMoveLink);
-    router.routerDelegate.addListener(retry);
-    ref.onDispose(() => router.routerDelegate.removeListener(retry));
-    openMoveLink();
-  });
-
   inviteLinks.addListener(openInviteLink);
   ref.onDispose(() => inviteLinks.removeListener(openInviteLink));
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -258,7 +196,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     }
     scheduleMicrotask(openPaymentLink);
     scheduleMicrotask(openInviteLink);
-    scheduleMicrotask(openMoveLink);
   });
   ref.listen(serverFailoverProvider, (_, moved) {
     if (moved == null) return;
@@ -508,10 +445,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ],
     ),
     GoRoute(
-      path: '/old-vault',
-      pageBuilder: (_, _) => page(const OldVaultScreen()),
-    ),
-    GoRoute(
       path: '/vaults',
       pageBuilder: (_, _) => page(const ManageVaultsScreen()),
     ),
@@ -620,17 +553,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               (loc.startsWith('/proposal/') && loc.endsWith('/send')))) {
         return '/home';
       }
+      if (loc == '/vaults' && !vault.hasVault && vault.vaults.isNotEmpty) {
+        return null;
+      }
       if (loc == '/scan-relay' || serverRoutes.any(loc.startsWith)) {
         return null;
       }
-      if (vault.old != null) {
-        final here =
-            loc == '/old-vault' ||
-            loc == '/vaults' ||
-            (loc == '/export' && vault.old!.canBackUp);
-        return here ? null : '/old-vault';
-      }
-      if (loc == '/old-vault') return vault.landing;
       if (vault.hasVault && !inVault) return '/home';
       if (!vault.hasVault && inVault) return vault.landing;
       return null;
@@ -652,7 +580,7 @@ class ZafeApp extends ConsumerWidget {
     return AppThemeHost(
       themeMode: themeMode,
       child: MaterialApp.router(
-        title: 'Zafe',
+        title: kPhoneAppName,
         debugShowCheckedModeBanner: false,
         theme: buildMaterialLightTheme(),
         darkTheme: buildMaterialDarkTheme(),

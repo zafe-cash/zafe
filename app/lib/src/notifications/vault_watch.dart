@@ -15,6 +15,7 @@ import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../core/network/tor_setting.dart';
 import '../core/formatting/chain_day.dart';
 import '../core/storage/join_invite.dart';
+import '../core/storage/stored_invite.dart';
 import '../core/storage/member_names.dart';
 import '../core/storage/next_backup.dart';
 import '../core/storage/vault_name.dart';
@@ -22,7 +23,7 @@ import '../core/storage/vault_summaries.dart';
 import '../core/storage/zafe_paths.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../providers/privacy_mode_provider.dart' show kPrivacyModeKey;
-import '../providers/vault_provider.dart' show kActiveVaultKey;
+import '../providers/vault_provider.dart' show kActiveVaultKey, kUnnamedVault;
 import '../core/config/endpoints.dart';
 import '../rust/api/app.dart' show initStorage;
 import '../rust/api/link.dart' as rust_link;
@@ -531,10 +532,11 @@ Future<void> _check(String? skipVaultId, DateTime Function() now) async {
 
 Future<void> _checkSetup(StoredVault v) async {
   try {
-    final name = rust_vault.parseInvite(invite: v.invite!).name;
+    final name = nameInInvite(v.invite) ?? kUnnamedVault;
     if ((await JoinWords.read(v.id)).isNotEmpty) {
       final keys = await stepKeys(v);
       if (keys?.material != null) {
+        await VaultSummaries.write(v.id, actionable: 1);
         await tellVault(v.id, madeFacts(vaultName: name));
       }
       return;
@@ -543,6 +545,10 @@ Future<void> _checkSetup(StoredVault v) async {
       vaultId: v.id,
       seeds: v.identity!,
       invite: v.invite!,
+    );
+    await VaultSummaries.write(
+      v.id,
+      actionable: p.safetyNumber == null ? 0 : 1,
     );
     await tellVault(
       v.id,
@@ -564,10 +570,15 @@ Future<void> _checkJoin(StoredVault v) async {
       confirmedWords: confirmed,
     );
     await sayMyName(v.id, seeds: v.identity!, invite: invite, step: step);
+    final asks =
+        step.material != null ||
+        confirmed.isEmpty &&
+            step.peers.any((p) => p.isProposer && p.words != null);
+    await VaultSummaries.write(v.id, actionable: asks ? 1 : 0);
     await tellVault(
       v.id,
       joinFacts(
-        vaultName: rust_members.readJoinInvite(invite: invite).name,
+        vaultName: nameInInvite(invite) ?? kUnnamedVault,
         step: step,
         isConfirmed: confirmed.isNotEmpty,
       ),

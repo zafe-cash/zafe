@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 import 'package:local_auth_darwin/local_auth_darwin.dart';
@@ -105,6 +106,7 @@ class DeviceAuth {
     _prompting++;
     try {
       final ok = await _authenticator.authenticate(reason);
+      if (ok) passed.value++;
       return ok ? UnlockOutcome.unlocked : UnlockOutcome.cancelled;
     } on LocalAuthException catch (e) {
       return outcomeForError(e.code);
@@ -114,6 +116,8 @@ class DeviceAuth {
       _prompting--;
     }
   }
+
+  static final passed = ValueNotifier<int>(0);
 
   static int _prompting = 0;
 

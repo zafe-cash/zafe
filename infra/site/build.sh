@@ -3,10 +3,12 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/dist"
-packages=(xyz.zafe.zafe xyz.zafe.zafe.testnet)
+packages=(cash.zafe.app cash.zafe.app.testnet)
+old_packages=(xyz.zafe.zafe xyz.zafe.zafe.testnet)
 repo="https://github.com/zafe-cash/zafe"
 download="${ZAFE_DOWNLOAD_URL:-}"
 testnet="${ZAFE_TESTNET_URL:-}"
+old_app="${ZAFE_OLD_APP_URL:-}"
 source_url="${ZAFE_SOURCE_URL:-$repo}"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -17,17 +19,25 @@ plain_https() {
 
 [[ -z "$download" ]] || plain_https "$download" || die "ZAFE_DOWNLOAD_URL must be a plain https:// URL"
 [[ -z "$testnet" ]] || plain_https "$testnet" || die "ZAFE_TESTNET_URL must be a plain https:// URL"
+[[ -z "$old_app" ]] || plain_https "$old_app" || die "ZAFE_OLD_APP_URL must be a plain https:// URL"
 plain_https "$source_url" || die "ZAFE_SOURCE_URL must be a plain https:// URL"
 
-fingerprints=()
-if [[ -n "${ZAFE_ANDROID_CERT_SHA256:-}" ]]; then
-  IFS=',' read -ra raw <<< "$ZAFE_ANDROID_CERT_SHA256"
+read_fingerprints() {
+  local -n into="$1"
+  local raw f hex
+  [[ -n "$2" ]] || return 0
+  IFS=',' read -ra raw <<< "$2"
   for f in "${raw[@]}"; do
     hex="$(tr -d ': \t' <<< "$f" | tr 'a-f' 'A-F')"
     [[ "$hex" =~ ^[0-9A-F]{64}$ ]] || die "not a SHA-256 fingerprint: '$f'"
-    fingerprints+=("$(sed 's/../&:/g; s/:$//' <<< "$hex")")
+    into+=("$(sed 's/../&:/g; s/:$//' <<< "$hex")")
   done
-fi
+}
+
+fingerprints=()
+old_fingerprints=()
+read_fingerprints fingerprints "${ZAFE_APP_CERT_SHA256:-}"
+read_fingerprints old_fingerprints "${ZAFE_ANDROID_CERT_SHA256:-}"
 
 app_ids=()
 if [[ -n "${ZAFE_IOS_APP_IDS:-}" ]]; then
@@ -43,7 +53,7 @@ join_quoted() { local IFS=,; local q=(); for v in "$@"; do q+=("\"$v\""); done; 
 
 cd "$here"
 [[ -d node_modules ]] || npm ci --no-audit --no-fund
-ZAFE_DOWNLOAD_URL="$download" ZAFE_TESTNET_URL="$testnet" ZAFE_SOURCE_URL="$source_url" ASTRO_TELEMETRY_DISABLED=1 \
+ZAFE_DOWNLOAD_URL="$download" ZAFE_TESTNET_URL="$testnet" ZAFE_SOURCE_URL="$source_url" ZAFE_OLD_APP_URL="$old_app" ZAFE_PLAY_LIVE="${ZAFE_PLAY_LIVE:-}" ASTRO_TELEMETRY_DISABLED=1 \
   npx --no-install astro build --silent
 touch "$out/.nojekyll"
 
@@ -110,23 +120,24 @@ for page in sys.argv[1:]:
         json.loads(block)
 PY
 
-if (( ${#fingerprints[@]} )); then
+(( ${#fingerprints[@]} )) \
+  || echo "warning: no ZAFE_APP_CERT_SHA256, so the app's links won't verify" >&2
+(( ${#old_fingerprints[@]} )) \
+  || echo "warning: no ZAFE_ANDROID_CERT_SHA256, so the old app's links won't verify" >&2
+if (( ${#fingerprints[@]} + ${#old_fingerprints[@]} )); then
   mkdir -p "$out/.well-known"
-  python3 - "$out/.well-known/assetlinks.json" "${fingerprints[@]}" -- "${packages[@]}" <<'PY'
+  python3 - "$out/.well-known/assetlinks.json" \
+    "${packages[*]}" "${fingerprints[*]}" "${old_packages[*]}" "${old_fingerprints[*]}" <<'PY'
 import json, sys
-args = sys.argv[2:]
-cut = args.index("--")
-prints, packages = args[:cut], args[cut + 1:]
+out, *pairs = sys.argv[1:]
 links = [{
     "relation": ["delegate_permission/common.handle_all_urls"],
-    "target": {"namespace": "android_app", "package_name": p, "sha256_cert_fingerprints": prints},
-} for p in packages]
-with open(sys.argv[1], "w") as f:
+    "target": {"namespace": "android_app", "package_name": p, "sha256_cert_fingerprints": prints.split()},
+} for packages, prints in zip(pairs[::2], pairs[1::2]) if prints for p in packages.split()]
+with open(out, "w") as f:
     json.dump(links, f, indent=2)
     f.write("\n")
 PY
-else
-  echo "warning: no ZAFE_ANDROID_CERT_SHA256, so no assetlinks.json (App Links won't verify)" >&2
 fi
 
 if (( ${#app_ids[@]} )); then
@@ -138,8 +149,8 @@ if (( ${#app_ids[@]} )); then
       {
         "appIDs": [$(join_quoted "${app_ids[@]}")],
         "components": [
-          { "/": "/join", "comment": "Invite links" },
-          { "/": "/join/", "comment": "Invite links" }
+          { "/": "/invite", "comment": "Invite links" },
+          { "/": "/invite/", "comment": "Invite links" }
         ]
       }
     ]
@@ -156,6 +167,6 @@ if command -v python3 > /dev/null; then
 fi
 
 echo "Built $out"
-echo "  Android certificates: ${#fingerprints[@]}"
+echo "  Android certificates: ${#fingerprints[@]}, old app: ${#old_fingerprints[@]}"
 echo "  iOS app IDs: ${#app_ids[@]}${app_ids[*]:+ (${app_ids[*]})}"
 echo "  Download: $download"

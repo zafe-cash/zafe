@@ -1,7 +1,7 @@
 # Release notes and classes
 
-One file per mainnet version, `<version>.md`, required by `.github/workflows/release-mainnet.yml`
-(a `mainnet-v<version>` tag without it fails). The first line sets the class; the rest (1-500
+One file per mainnet version (0.1.x: the old app), `<version>.md`, required by `.github/workflows/release-mainnet.yml`
+(an `app-mainnet-v<version>` tag without it fails). The first line sets the class; the rest (1-500
 characters) is what users read: Play's "What's new" and the top of the GitHub release.
 
 ```

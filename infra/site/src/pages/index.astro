@@ -8,7 +8,7 @@ import Mark from '../components/Mark.astro';
 import Icon from '../components/Icon.astro';
 import Loop from '../components/Loop.astro';
 import BrandIcon from '../components/BrandIcon.astro';
-import { downloadUrl, playUrl, sourceUrl, specUrl } from '../config';
+import { appName, downloadUrl, isOnPlay, playUrl, sourceUrl, specUrl } from '../config';
 
 const faq = [
   { q: 'Is it safe to use?', a: 'It’s a beta, so start small. Each phone keeps its own key, no single phone can spend, and the app, the server and the spec are open source.' },
@@ -16,7 +16,7 @@ const faq = [
   { q: 'Is it private?', a: 'No. Anyone who has the vault’s address, or gets paid from it, can see its balance and payments. The chain also shows which keys approved each payment. Messages to shielded addresses stay encrypted.' },
   { q: 'Is it really a multisig?', a: 'Yes. Each signer has their own key, and the Zcash network checks that enough of them signed.' },
   { q: 'What if someone loses their phone?', a: 'They restore their backup, or the others replace them with their new phone. Lose more phones than your rule allows, with no backups, and the money is gone.' },
-  { q: 'Will I need to update?', a: 'Yes, and together. If your vault is from Zafe 0.1.32 or earlier, move its money out before you update past that: see “Move money out of an old vault” in the docs.' },
+  { q: 'I have a vault in the old Zafe app', a: `It stays there. ${appName} is a separate app with a new kind of vault. Move your money out soon: see “Move money out of an old vault” in the docs.` },
   { q: 'iPhone?', a: 'Coming. Tap the Apple icon under “Get Zafe” to join the waitlist, and we’ll send one email when it’s out.' },
 ];
 
@@ -32,7 +32,7 @@ const jsonLd = {
       name: 'Zafe',
       url: home,
       logo: new URL('/assets/icons/icon-512.png', home).href,
-      sameAs: [sourceUrl, 'https://x.com/zafecash', playUrl],
+      sameAs: [sourceUrl, 'https://x.com/zafecash', ...(isOnPlay ? [playUrl] : [])],
     },
     {
       '@type': 'WebSite',
@@ -47,7 +47,7 @@ const jsonLd = {
       description,
       operatingSystem: 'Android',
       applicationCategory: 'FinanceApplication',
-      installUrl: playUrl,
+      ...(isOnPlay ? { installUrl: playUrl } : {}),
       ...(downloadUrl ? { downloadUrl } : {}),
       isAccessibleForFree: true,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
@@ -84,11 +84,11 @@ const jsonLd = {
 
   <main>
     <section class="hc-hero">
-      <PlayButton id="play-badge" class="hc-badge"><BrandIcon name="googleplay" /><span>Beta</span>Now on Google Play</PlayButton>
+      {isOnPlay && <PlayButton id="play-badge" class="hc-badge"><BrandIcon name="googleplay" /><span>Beta</span>Now on Google Play</PlayButton>}
       <h1>The Zcash multisig for your group</h1>
       <p class="hc-sub">One vault, a key on each phone. Nothing moves until enough of you approve.</p>
       <div class="hx-actions">
-        <a class="hx-play hx-get-zafe" href="/download">Get Zafe</a>
+        <a class="hx-play hx-get-zafe" href="/download">Get {appName}</a>
       </div>
     </section>
 

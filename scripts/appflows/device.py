@@ -7,8 +7,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = "xyz.zafe.zafe"
-READER = "xyz.zafe.zafe.testnet"
+PACKAGE = "cash.zafe.app"
+READER = "cash.zafe.app.testnet"
 HARNESS = ROOT / "scripts/app-harness.sh"
 SCREENS = {
     "/welcome": "Create a vault",

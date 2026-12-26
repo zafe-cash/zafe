@@ -6,6 +6,7 @@ import '../../core/config/network_config.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/layout/mobile/seen_gate.dart';
+import '../../core/widgets/app_confirm.dart' show DestructiveButton;
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../core/security/unlock_act.dart';
 import '../../core/theme/app_theme.dart';
@@ -629,66 +630,66 @@ class CancelConfirmCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Dialog(
-      backgroundColor: colors.background.base,
-      surfaceTintColor: const Color(0x00000000),
-      insetPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.md,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.xLarge),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.sm,
+    return SeenGate(
+      child: Dialog(
+        backgroundColor: colors.background.base,
+        surfaceTintColor: const Color(0x00000000),
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.md,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      title,
-                      style: AppTypography.bodyLarge.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colors.text.accent,
-                      ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.xLarge),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.sm,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: MustSee(
+                    what: body,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          title,
+                          style: AppTypography.bodyLarge.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.text.accent,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          body,
+                          style: AppTypography.bodyMedium.copyWith(
+                            color: colors.text.secondary,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      body,
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: colors.text.secondary,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppButton(
-              expand: true,
-              variant: AppButtonVariant.destructive,
-              onPressed: onConfirm,
-              child: Text(confirmLabel),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            AppButton(
-              expand: true,
-              variant: AppButtonVariant.ghost,
-              onPressed: onKeep,
-              child: Text(keepLabel ?? 'Keep it'),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              DestructiveButton(label: confirmLabel, onPressed: onConfirm),
+              const SizedBox(height: AppSpacing.xs),
+              AppButton(
+                expand: true,
+                variant: AppButtonVariant.ghost,
+                onPressed: onKeep,
+                child: Text(keepLabel ?? 'Keep it'),
+              ),
+            ],
+          ),
         ),
       ),
     );

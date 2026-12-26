@@ -16,7 +16,6 @@ import 'api/link.dart';
 import 'api/linked.dart';
 import 'api/members.dart';
 import 'api/names.dart';
-import 'api/old_vault.dart';
 import 'api/payees.dart';
 import 'api/payments.dart';
 import 'api/price.dart';
@@ -100,9 +99,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LookalikeInfo dco_decode_box_autoadd_lookalike_info(dynamic raw);
-
-  @protected
-  OldVaultFacts dco_decode_box_autoadd_old_vault_facts(dynamic raw);
 
   @protected
   PayeeBook dco_decode_box_autoadd_payee_book(dynamic raw);
@@ -413,9 +409,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MyVote dco_decode_my_vote(dynamic raw);
 
   @protected
-  OldVaultFacts dco_decode_old_vault_facts(dynamic raw);
-
-  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -441,9 +434,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LookalikeInfo? dco_decode_opt_box_autoadd_lookalike_info(dynamic raw);
-
-  @protected
-  OldVaultFacts? dco_decode_opt_box_autoadd_old_vault_facts(dynamic raw);
 
   @protected
   ReadProgress? dco_decode_opt_box_autoadd_read_progress(dynamic raw);
@@ -768,11 +758,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LookalikeInfo sse_decode_box_autoadd_lookalike_info(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  OldVaultFacts sse_decode_box_autoadd_old_vault_facts(
     SseDeserializer deserializer,
   );
 
@@ -1161,9 +1146,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MyVote sse_decode_my_vote(SseDeserializer deserializer);
 
   @protected
-  OldVaultFacts sse_decode_old_vault_facts(SseDeserializer deserializer);
-
-  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -1199,11 +1181,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LookalikeInfo? sse_decode_opt_box_autoadd_lookalike_info(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  OldVaultFacts? sse_decode_opt_box_autoadd_old_vault_facts(
     SseDeserializer deserializer,
   );
 
@@ -1587,12 +1564,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_lookalike_info(
     LookalikeInfo self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_old_vault_facts(
-    OldVaultFacts self,
     SseSerializer serializer,
   );
 
@@ -2101,9 +2072,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_my_vote(MyVote self, SseSerializer serializer);
 
   @protected
-  void sse_encode_old_vault_facts(OldVaultFacts self, SseSerializer serializer);
-
-  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -2148,12 +2116,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_lookalike_info(
     LookalikeInfo? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_old_vault_facts(
-    OldVaultFacts? self,
     SseSerializer serializer,
   );
 

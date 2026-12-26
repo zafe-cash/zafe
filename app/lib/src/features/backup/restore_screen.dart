@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -5,7 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/config/docs_links.dart';
+import '../onboarding/leave_setup.dart' show offerUnfinished;
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/storage/member_names.dart';
@@ -20,7 +25,6 @@ import '../onboarding/onboarding_art.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../core/storage/old_vault.dart';
 import '../../rust/api/backup.dart' as rust;
-import '../../rust/api/old_vault.dart' as old_rust;
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desktop_kit.dart';
 
@@ -102,6 +106,11 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       final present = everyVaultId(ref.read(vaultProvider).vaults);
       final v = await _open(_data!, _pass.text, present);
       final notifier = ref.read(vaultProvider.notifier);
+      final here = vaultWithId(ref.read(vaultProvider).vaults, v.vaultId);
+      if (here != null && !here.usable) {
+        if (mounted) await offerUnfinished(context, ref, here.id);
+        throw const ActionCancelled();
+      }
       if (v.alreadyHere) {
         throw UserFacingError('"${v.name}" is already on $thisDevice.');
       }
@@ -148,7 +157,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
 
   bool get _old {
     final data = _data;
-    return data != null && old_rust.isOldBackup(data: data);
+    return data != null && rust.isOldBackup(data: data);
   }
 
   void _deskRefresh() => setState(() {});
@@ -267,6 +276,17 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
           variant: AppButtonVariant.ghost,
           onPressed: _busy ? null : () => context.push('/no-backup'),
           child: const Text('I don\'t have a backup'),
+        ),
+        AppButton(
+          expand: true,
+          variant: AppButtonVariant.ghost,
+          onPressed: () => unawaited(
+            launchUrl(
+              Uri.parse(kDocsOldVaultsUrl),
+              mode: LaunchMode.externalApplication,
+            ),
+          ),
+          child: const Text('My vault is in the old app'),
         ),
       ],
     );
