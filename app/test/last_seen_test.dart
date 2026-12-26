@@ -71,6 +71,12 @@ class _Api extends FakeApi {
     required rust.VaultSource source,
     required String lightwalletdUrl,
   }) => _live(_policy);
+
+  @override
+  Future<rust.SentBefore> crateApiVaultOpsSentBeforeMemberChanges({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) => _live(const rust.SentBefore(payments: [], unlogged: []));
 }
 
 final _policy = rust.PolicyInfo(
