@@ -52,19 +52,19 @@ class CancelFailure {
   String body({
     required String day,
     required String others,
-    required bool isLogged,
+    required bool othersSeeIt,
   }) => mayBeOut
       ? kMayBeOutWhy
       : [
           ?why,
           if (day.isNotEmpty) 'The payment still goes out $day.',
-          _wayOut(others, isLogged: isLogged),
+          _wayOut(others, othersSeeIt: othersSeeIt),
         ].where((part) => part.isNotEmpty).join(' ');
 
-  String _wayOut(String others, {required bool isLogged}) {
+  String _wayOut(String others, {required bool othersSeeIt}) {
     final ask = others.isEmpty
         ? ''
-        : isLogged
+        : othersSeeIt
         ? 'ask $others to open Zafe: it sends the cancel too'
         : 'ask $others to cancel it';
     return switch ((isAboutServer, ask.isEmpty)) {

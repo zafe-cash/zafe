@@ -216,8 +216,8 @@ List<ProgressItem> inProgress(
             title: 'Needs $missing more approval${missing == 1 ? '' : 's'}',
             detail: [
               label,
-              if (by.isNotEmpty && out.isNotEmpty) 'by $by, would go out $out',
-            ].join(' · '),
+              if (by.isNotEmpty && out.isNotEmpty) 'By $by, would go out $out',
+            ].join('\n'),
             ring: clock == null || p.approveByHeight == null
                 ? null
                 : clock.share(clock.heightAt(p.createdAt), p.approveByHeight!),
@@ -247,8 +247,8 @@ List<ProgressItem> inProgress(
             detail: p.approvals.length < p.threshold
                 ? label
                 : out.isEmpty
-                ? '$label · can still go out'
-                : '$label · can still go out $out',
+                ? '$label\nCan still go out'
+                : '$label\nCan still go out $out',
             icon: AppIcons.renew,
             amountZat: p.payments.isEmpty ? null : p.totalZat,
             proposalId: p.id,

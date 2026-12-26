@@ -60,7 +60,7 @@ class BackupPromptScreen extends ConsumerWidget {
         const OnboardingBanner('backup_seal'),
         const SizedBox(height: AppSpacing.md),
         Text(
-          '"$name" is ready',
+          '“$name” is ready',
           style: AppTypography.title.copyWith(color: colors.text.accent),
         ),
         const SizedBox(height: AppSpacing.s),

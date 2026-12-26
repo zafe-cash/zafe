@@ -274,6 +274,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
             children: [
               _Stepper(
                 label: 'Signers',
+                counts: 'signers',
                 value: _members,
                 min: _sizes.fewestMembers,
                 max: _sizes.mostMembers,
@@ -285,6 +286,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
               const SizedBox(height: AppSpacing.sm),
               _Stepper(
                 label: 'Approvals needed',
+                counts: 'approvals',
                 value: _threshold,
                 min: 2,
                 max: _members,
@@ -313,24 +315,31 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Spending limit',
-                      style: AppTypography.labelLarge.copyWith(
-                        color: colors.text.accent,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: _busy
+                    ? null
+                    : () => setState(() => _policyOn = !_policyOn),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Spending limit',
+                        style: AppTypography.labelLarge.copyWith(
+                          color: colors.text.accent,
+                        ),
                       ),
                     ),
-                  ),
-                  AppSwitch(
-                    value: _policyOn,
-                    semanticsLabel: 'Spending limit',
-                    onChanged: _busy
-                        ? null
-                        : (on) => setState(() => _policyOn = on),
-                  ),
-                ],
+                    AppSwitch(
+                      value: _policyOn,
+                      semanticsLabel: 'Spending limit',
+                      onChanged: _busy
+                          ? null
+                          : (on) => setState(() => _policyOn = on),
+                    ),
+                  ],
+                ),
               ),
               if (_policyOn) ...[
                 const SizedBox(height: AppSpacing.xs),
@@ -481,6 +490,7 @@ class CreateRelayRow extends StatelessWidget {
 class _Stepper extends StatelessWidget {
   const _Stepper({
     required this.label,
+    required this.counts,
     required this.value,
     required this.min,
     required this.max,
@@ -488,6 +498,7 @@ class _Stepper extends StatelessWidget {
   });
 
   final String label;
+  final String counts;
   final int value;
   final int min;
   final int max;
@@ -496,12 +507,13 @@ class _Stepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    Widget button(String icon, bool enabled, int next) => AppButton(
-      variant: AppButtonVariant.secondary,
-      size: AppButtonSize.mediumLarge,
-      onPressed: enabled ? () => onChanged(next) : null,
-      child: AppIcon(icon, size: 16),
-    );
+    Widget button(String icon, String does, bool enabled, int next) =>
+        AppButton(
+          variant: AppButtonVariant.secondary,
+          size: AppButtonSize.mediumLarge,
+          onPressed: enabled ? () => onChanged(next) : null,
+          child: AppIcon(icon, size: 16, semanticLabel: '$does $counts'),
+        );
     return Row(
       children: [
         Expanded(
@@ -510,7 +522,7 @@ class _Stepper extends StatelessWidget {
             style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
           ),
         ),
-        button(AppIcons.cancel, value > min, value - 1),
+        button(AppIcons.cancel, 'Fewer', value > min, value - 1),
         SizedBox(
           width: 44,
           child: Text(
@@ -521,7 +533,7 @@ class _Stepper extends StatelessWidget {
             ),
           ),
         ),
-        button(AppIcons.plus, value < max, value + 1),
+        button(AppIcons.plus, 'More', value < max, value + 1),
       ],
     );
   }

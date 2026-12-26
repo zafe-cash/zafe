@@ -45,6 +45,7 @@ class TorSettingRow extends ConsumerWidget {
         MobileListRow(
           leading: AppIcon(AppIcons.tor, size: 20, color: colors.icon.muted),
           label: 'Use Tor',
+          onTap: () => _set(ref, !tor.enabled),
           value: status,
           textStyle: rowStyle,
           valueTextStyle: rowStyle,

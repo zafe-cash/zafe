@@ -45,6 +45,29 @@ Future<ProviderContainer> _pump(
 void main() {
   setUpAll(mockBridge);
 
+  testWidgets('the whole spending limit row turns the limit on', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.text('Spending limit'));
+    await tester.pump();
+    expect(tester.widget<AppSwitch>(find.byType(AppSwitch)).value, isTrue);
+  });
+
+  testWidgets('the steppers say what they change', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester);
+    for (final label in [
+      'Fewer signers',
+      'More signers',
+      'Fewer approvals',
+      'More approvals',
+    ]) {
+      expect(find.semantics.byLabel(label), findsOne, reason: label);
+    }
+    handle.dispose();
+  });
+
   testWidgets('signers stop at what a vault can hold', (tester) async {
     await _pump(tester);
     final signers = find.ancestor(

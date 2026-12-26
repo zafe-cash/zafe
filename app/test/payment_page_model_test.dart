@@ -267,6 +267,27 @@ void main() {
     );
   });
 
+  test('a cancel the others cannot see yet asks them to cancel too', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelling,
+          canceller: me,
+          cancelSigners: [me, maya],
+        ),
+        cancelFailed: const CancelFailure(why: 'No answer.'),
+        isServerDown: true,
+      ),
+    );
+    expect(m.nextBody, contains('once the server is back'));
+    expect(
+      m.alert!.body,
+      'No answer. Try another Zcash server, or ask Maya or Ravi to cancel it.',
+    );
+  });
+
   test('money that may have moved is never called moved', () {
     final m = paymentPage(
       inputOf(

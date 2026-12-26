@@ -44,11 +44,17 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var privacyChannel: MethodChannel? = null
     private var topResumed: Boolean? = null
+    private var clearWhenFocused: String? = null
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         topResumed = isTopResumedActivity
         privacyChannel?.invokeMethod("topResumed", isTopResumedActivity)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) clearWhenFocused?.let(::clearClipboardIfUnchanged)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -184,6 +190,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun copySensitive(text: String) {
+        clearWhenFocused = null
         val clip = ClipData.newPlainText("", text)
         clip.description.extras = PersistableBundle().apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -196,9 +203,14 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun clearClipboardIfUnchanged(text: String) {
+        if (!hasWindowFocus()) {
+            clearWhenFocused = text
+            return
+        }
+        clearWhenFocused = null
         val clipboard = getSystemService(ClipboardManager::class.java) ?: return
         val current = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
-        if (current != null && current.toString() != text) return
+        if (current?.toString() != text) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             clipboard.clearPrimaryClip()
         } else {

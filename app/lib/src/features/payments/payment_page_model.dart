@@ -430,6 +430,9 @@ PaymentPageModel _cantTellYet(rust.ProposalInfo p) => PaymentPageModel(
 
 const kCantTellTitle = 'Can\'t tell yet';
 
+bool _onlyIKnowOfTheCancel(PaymentPageInput input) =>
+    input.isServerDown && input.proposal.canceller == input.me;
+
 PageAlert cancelAlert(PaymentPageInput input, CancelFailure failed) {
   final p = input.proposal;
   return PageAlert(
@@ -439,7 +442,9 @@ PageAlert cancelAlert(PaymentPageInput input, CancelFailure failed) {
           ? input.day(p.sendsAtHeight)
           : '',
       others: nameSome(input.others(input.members)),
-      isLogged: p.stage == rust.ProposalStage.cancelling,
+      othersSeeIt:
+          p.stage == rust.ProposalStage.cancelling &&
+          !_onlyIKnowOfTheCancel(input),
     ),
     isFirst: true,
   );
@@ -680,7 +685,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         nextTitle: 'Not confirmed yet',
         nextBody: [
           _canStillGoOut(input),
-          if (input.isServerDown && p.canceller == input.me)
+          if (_onlyIKnowOfTheCancel(input))
             'The other signers see the cancel once the server is back.',
         ].join(' '),
         icon: AppIcons.renew,

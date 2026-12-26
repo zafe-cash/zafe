@@ -988,6 +988,14 @@ Learned while studying it:
   member list and the safety words catch an intruder). Copy says to share it only with
   co-signers over a trusted channel. Links never join by themselves: they open Join
   prefilled, and the safety words follow.
+- **One open Zafe**: `MainActivity` is `singleTask`. With `singleTop`, a link tapped inside a
+  chat app (a `URLSpan` starts it without `NEW_TASK`) opened a second `MainActivity` in the
+  chat's task: two Flutter engines in one process, each with its own idea of the vault
+  (seen on the emulator, 2026-12-26; `adb am start` always adds `NEW_TASK`, so it never
+  shows this). Pinned by `test/android_manifest_test.dart`.
+- **Clearing the clipboard**: Android lets only the focused app read or clear it, so a copy
+  made just before leaving Zafe is cleared when Zafe is next in front
+  (`MainActivity.clearWhenFocused`), and the countdown says so.
 - **Deep links**: `app_links` 7.2.2, with Flutter's own deep
   linking **off** (`flutter_deeplinking_enabled` meta-data / `FlutterDeepLinkingEnabled`),
   otherwise go_router receives `zafe://join` itself. **App Links**: a second, `autoVerify`
