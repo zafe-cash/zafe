@@ -339,6 +339,28 @@ void main() {
     expect(decisions(calls), isEmpty);
   });
 
+  desk('the limit opens with the caret in its amount', (tester) async {
+    await openPage(
+      tester,
+      [],
+      const [],
+      path: '/spending-policy',
+      policy: policyNow(),
+    );
+    await tester.tap(find.text('Change'));
+    await settleDesk(tester);
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.focusNode.hasPrimaryFocus, isTrue);
+    expect(
+      tester.getRect(find.text('TAZ').first).left -
+          tester.getRect(find.byType(EditableText)).right,
+      lessThan(12),
+    );
+    await tester.enterText(find.byType(EditableText), '1');
+    await settleDesk(tester);
+    expect(tester.getSize(find.byType(EditableText)).width, lessThan(40));
+  });
+
   desk('what waits for you comes before what waits by itself', (tester) async {
     await openPage(tester, [], [waiting, asked, ...sentTwo]);
     expect(find.byType(DeskHome), findsOneWidget);

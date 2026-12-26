@@ -318,7 +318,7 @@ extension on _PolicyEditorState {
                         decoration: InputDecoration(
                           isCollapsed: true,
                           border: InputBorder.none,
-                          hintText: '50',
+                          hintText: _limit.text.isEmpty ? '50' : null,
                           hintStyle: DesktopType.composerAmount.copyWith(
                             color: d.line,
                           ),
