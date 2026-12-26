@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/desktop/desk_home.dart';
 import 'package:zafe/src/desktop/desktop_dialog.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart' show GroupedAddress;
@@ -331,6 +332,8 @@ void main() {
     expect(find.textContaining('50 \u2192 200 TAZ'), findsOneWidget);
     await press(tester, LogicalKeyboardKey.enter);
     expect(find.text('Password'), findsNothing);
+    await tester.tap(find.text(ActionButton.seeRest));
+    await settleDesk(tester);
     await tester.tap(find.text('Approve raising the limit'));
     await settleDesk(tester);
     expect(find.text('Password'), findsOneWidget);

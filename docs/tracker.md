@@ -131,7 +131,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       (2026-12-24, `payments::last_seen`, `last_seen_provider.dart`).
 - [x] Emulator run 2 (2026-12-25), its 11 findings: Activity and Home keep what was sent, cancelled and moved
       before a change of signers (`sent_before_member_changes`, `sent_before_provider.dart`), safety words stay
-      while they are confirmed, and a copied backup ends with **Done**.
+      while they are confirmed, and a copied backup ends with **I saved it** (a copy alone never counts as backed up).
 - [ ] After a change of signers, earlier payments that never reached the chain (declined, expired) have no row,
       and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
 - [x] Computer pages for the new vaults (2026-12-25): Home, a payment in every state, New payment, the spending limit,

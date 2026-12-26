@@ -94,23 +94,25 @@ extension _DeskProposal on _ProposalScreenState {
     final asks = model.asksToApprove || _holdRequest;
     if (!asks && model.kind == RequestKind.over) return const [];
     final isHiding = ref.watch(hiddenActivityProvider) != null;
-    final decline = DeskActionButton(
-      key: const ValueKey('decline'),
-      label: 'Decline',
-      kind: asks ? DeskButtonKind.secondary : DeskButtonKind.ghost,
-      doneLabel: 'Declined',
-      onPressed: _declineRequest,
-      onDone: _endHold,
-    );
+    final decline = _reconsiders(p)
+        ? null
+        : DeskActionButton(
+            key: const ValueKey('decline'),
+            label: 'Decline',
+            kind: asks ? DeskButtonKind.secondary : DeskButtonKind.ghost,
+            doneLabel: 'Declined',
+            onPressed: _declineRequest,
+            onDone: _endHold,
+          );
     if (!asks) {
       return [
-        decline,
+        ?decline,
         if (model.canCancel) _deskCancel(p, DeskButtonKind.secondary),
       ];
     }
     return [
       if (model.canCancel) _deskCancel(p, DeskButtonKind.ghost),
-      decline,
+      ?decline,
       DeskActionButton(
         key: const ValueKey('approve'),
         label: isHiding ? kApproveAnyway : model.approveLabel,
@@ -168,7 +170,13 @@ extension _DeskProposal on _ProposalScreenState {
     final key = ValueKey('${b.act} ${p.stage}');
     final large = b.style == PageButtonStyle.filled;
     return switch (b.act) {
-      PageAct.approve || PageAct.approveInstead => DeskActionButton(
+      PageAct.approveInstead => DeskButton(
+        key: key,
+        label: b.label,
+        kind: kind,
+        onPressed: _reconsider,
+      ),
+      PageAct.approve => DeskActionButton(
         key: key,
         label: _labelOf(b),
         kind: kind,

@@ -44,26 +44,26 @@ extension _DeskJoin on _JoinVaultScreenState {
             DeskCard(
               radius: 18,
               padding: const EdgeInsets.all(16),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const ZafeLogoTile(size: 38, radius: 11, mark: 28),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
+                  Row(
+                    children: [
+                      const ZafeLogoTile(size: 38, radius: 11, mark: 28),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
                           info.name,
                           style: DesktopType.bodyStrong.copyWith(color: d.ink),
                         ),
-                        Text(
-                          '${info.threshold} of ${info.members} · '
-                          '${relayHost(info.relayUrl)}',
-                          style: DesktopType.body.copyWith(color: d.muted),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                  for (final (label, value) in inviteFacts(
+                    info,
+                    isToChange: isJoinInvite(extractInvite(_invite.text) ?? ''),
+                  ))
+                    DeskFact(label, value),
                 ],
               ),
             ),

@@ -16,7 +16,7 @@ final _rules = <(RegExp, String)>[
     ),
     '<address>',
   ),
-  (RegExp(r'\bt[1-3][1-9A-HJ-NP-Za-km-z]{30,}'), '<address>'),
+  (RegExp(r'\bt[1-3mn][1-9A-HJ-NP-Za-km-z]{30,}'), '<address>'),
   (RegExp(r'\b[0-9a-fA-F]{32,}\b'), '<hex>'),
   (
     RegExp(

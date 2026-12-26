@@ -1,3 +1,6 @@
+import '../../desktop/desk_document.dart' show DeskFact;
+import '../../core/widgets/mobile/mobile_surface_card.dart';
+import '../../core/widgets/mobile/zafe_detail.dart' show DetailRow;
 import '../../rust/api/members.dart' as rust_members;
 import '../../core/formatting/member_label.dart' show shortKey;
 import '../../core/storage/join_invite.dart';
@@ -260,14 +263,9 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
         ],
         const SizedBox(height: AppSpacing.md),
         if (info != null)
-          Text(
-            inviteFact(
-              name: info.name,
-              threshold: info.threshold,
-              members: info.members,
-              relayHost: relayHost(info.relayUrl),
-            ),
-            style: AppTypography.bodyMedium.copyWith(color: colors.text.accent),
+          InviteFacts(
+            info,
+            isToChange: isJoinInvite(extractInvite(_invite.text) ?? ''),
           )
         else if (_invite.text.trim().isNotEmpty)
           Text(
@@ -280,15 +278,6 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
             ),
           ),
         if (info != null) ...[
-          if (isJoinInvite(extractInvite(_invite.text) ?? '')) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Invited by ${shortKey(info.creatorHex)}',
-              style: AppTypography.bodySmall.copyWith(
-                color: colors.text.secondary,
-              ),
-            ),
-          ],
           const SizedBox(height: AppSpacing.md),
           Column(
             key: _nameKey,
@@ -345,9 +334,37 @@ class _JoinVaultScreenState extends ConsumerState<JoinVaultScreen> {
   }
 }
 
-String inviteFact({
-  required String name,
-  required int threshold,
-  required int members,
-  required String relayHost,
-}) => '$name · $threshold of $members · $relayHost';
+class InviteFacts extends StatelessWidget {
+  const InviteFacts(this.info, {super.key, this.isToChange = false});
+
+  final rust.InviteInfo info;
+  final bool isToChange;
+
+  @override
+  Widget build(BuildContext context) => MobileSurfaceCard(
+    cornerRadius: AppRadii.large,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          info.name,
+          style: AppTypography.labelLarge.copyWith(
+            color: context.colors.text.accent,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        for (final (label, value) in inviteFacts(info, isToChange: isToChange))
+          DetailRow(label: label, value: value),
+      ],
+    ),
+  );
+}
+
+List<(String, String)> inviteFacts(
+  rust.InviteInfo info, {
+  bool isToChange = false,
+}) => [
+  ('To send', '${info.threshold} of ${info.members} signers'),
+  ('Server', relayHost(info.relayUrl)),
+  if (isToChange) ('Invited by', shortKey(info.creatorHex)),
+];
