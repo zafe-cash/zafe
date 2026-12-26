@@ -1,5 +1,6 @@
 use rand::rngs::OsRng;
 use zafe_core::{
+    message::is_hidden,
     node::{self, VaultMaterial},
     vault::VaultState,
 };
@@ -33,7 +34,11 @@ pub fn load_vault_log(seeds: Vec<u8>, material: Vec<u8>) -> Result<VaultLog, Zaf
     let state = runtime().block_on(async {
         let (_, state) = node::load_state(&relay, &me, &m).await?;
         watch.lap("log");
-        if node::move_state(&relay, &m).is_some_and(|ms| ms.arrived && !ms.switched) {
+        if node::move_state(&relay, &m)
+            .ok()
+            .flatten()
+            .is_some_and(|ms| ms.arrived && !ms.switched)
+        {
             if let Err(e) = Box::pin(node::move_progress(&relay, &me, &m, &mut OsRng)).await {
                 eprintln!("relay move: {e}");
             }
@@ -126,6 +131,7 @@ fn plain_name(name: &str) -> bool {
     let lower = name.trim().to_lowercase();
     let you = lower == "you" || lower.starts_with("you ") || lower.starts_with("you(");
     !you && !name.contains("  ")
+        && !name.chars().any(is_hidden)
         && name.chars().all(|c| {
             c.is_alphabetic() || c.is_numeric() || matches!(c, ' ' | '-' | '\'' | '\u{2019}' | '&')
         })
@@ -166,6 +172,9 @@ mod name_tests {
         assert!(!plain_name(" you (CFO)"));
         assert!(!plain_name("Al\u{202E}ecila"));
         assert!(!plain_name("Ali\u{200B}ce"));
+        for hidden in ['\u{3164}', '\u{115F}', '\u{1160}', '\u{FFA0}'] {
+            assert!(hidden.is_alphabetic() && !plain_name(&format!("Alice{hidden}")));
+        }
         assert!(!plain_name("Alice (a1a1a1...a1a1)"));
         assert!(!plain_name("Alice a1a1a1\u{2026}a1a1"));
         assert!(!plain_name("Alice\u{00A0}\u{00A0}\u{00A0}"));

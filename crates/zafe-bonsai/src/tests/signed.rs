@@ -175,7 +175,10 @@ fn a_spend_beside_a_coin_nobody_knows_cant_be_judged() {
         .unwrap();
     let one = std::slice::from_ref(&shown[0]);
     assert_eq!(
-        read_history(&[&world.vault], &[one, &[real.clone()]].concat()),
+        read_history(
+            &[&world.vault],
+            &[one, std::slice::from_ref(&real)].concat()
+        ),
         Err(HistoryError::HiddenCoin(transaction(&real).txid()))
     );
     let mixed = broken(&real, input, Broken::Script);

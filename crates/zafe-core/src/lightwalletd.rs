@@ -28,8 +28,26 @@ pub const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 const KEEPALIVE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
 const KEEPALIVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+const HOSTS_ON_THIS_COMPUTER: [&str; 4] = ["localhost", "127.0.0.1", "[::1]", "10.0.2.2"];
+
+fn check_encrypted(endpoint: &str) -> Result<(), ServerError> {
+    let uri = endpoint
+        .parse::<tonic::transport::Uri>()
+        .map_err(|e| remote_error(&e))?;
+    let host = uri.host().unwrap_or_default().to_ascii_lowercase();
+    match uri.scheme_str() {
+        Some("https") => Ok(()),
+        Some("http") if HOSTS_ON_THIS_COMPUTER.contains(&host.as_str()) => Ok(()),
+        _ => Err(ServerError::Remote {
+            failure: crate::net::NetFailure::Tls,
+            message: format!("{host} has to be reached over https"),
+        }),
+    }
+}
+
 pub async fn connect(endpoint: &str) -> Result<Client, ServerError> {
     use crate::tor::{self, Purpose, Route};
+    check_encrypted(endpoint)?;
     let route = tor::route(Purpose::Lightwalletd, tor::ROUTE_WAIT)
         .await
         .map_err(|b| ServerError::Remote {
@@ -81,6 +99,7 @@ async fn connect_direct(
 
 pub async fn connect_pooled(endpoint: &str) -> Result<Client, ServerError> {
     use crate::tor::{self, Purpose, Route};
+    check_encrypted(endpoint)?;
     use std::collections::HashMap;
     static POOL: std::sync::Mutex<Option<HashMap<String, (tor::DirectLease, Client)>>> =
         std::sync::Mutex::new(None);
@@ -283,6 +302,29 @@ pub async fn send_transaction(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_server_on_this_computer_may_be_unencrypted() {
+        for fine in [
+            "https://zec.rocks:443",
+            "http://127.0.0.1:9067",
+            "http://LOCALHOST:9067",
+            "http://10.0.2.2:9067",
+            "http://[::1]:9067",
+        ] {
+            assert!(check_encrypted(fine).is_ok(), "{fine}");
+        }
+        for refused in [
+            "http://zec.rocks:443",
+            "http://192.168.1.5:9067",
+            "http://localhost.example.com",
+            "http://127.0.0.1@example.com",
+            "ftp://127.0.0.1",
+            "zec.rocks:443",
+        ] {
+            assert!(check_encrypted(refused).is_err(), "{refused}");
+        }
+    }
 
     #[test]
     fn a_server_on_a_finished_branch_is_refused() {

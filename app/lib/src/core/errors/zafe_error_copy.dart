@@ -115,6 +115,9 @@ String zafeErrorMessage(
     ZafeErrorKind.moveUnconfirmed =>
       'Can\'t reach ${_host(error.message)} to check the move, so nothing was sent. '
           'Try again, or cancel your move to stay on this server.',
+    ZafeErrorKind.moveRecordUnreadable =>
+      '$thisDeviceTitle\'s record of the server move is damaged, so nothing was sent. '
+          'Restore the vault from its backup to go on.',
     ZafeErrorKind.wrongPassword => 'Wrong password',
     ZafeErrorKind.moveConflict =>
       'The new server\'s history doesn\'t match this one. Cancel the move and start a new one.',

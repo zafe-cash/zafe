@@ -8,6 +8,7 @@ use zafe_bonsai::{
     keys::MemberSeed,
     payment::{propose_payment, Coin, Payee, Timing},
     rules::RuleBook,
+    signed::check_every_input,
     spending::CoinId,
     vault::Vault,
     Pczt,
@@ -92,6 +93,25 @@ fn spends(bytes: &[u8]) -> Vec<([u8; 32], u32)> {
         .iter()
         .map(|input| (*input.prevout().hash(), input.prevout().n()))
         .collect()
+}
+
+fn has_false_signatures(spending: &Transaction, known: &[Vec<u8>]) -> bool {
+    let paid = |txid: &[u8; 32], index: u32| {
+        let by = known
+            .iter()
+            .filter_map(|bytes| Transaction::read_and_validate_v7(&bytes[..]).ok())
+            .find(|transaction| transaction.txid().as_ref() == txid)?;
+        let outputs = by.transparent_bundle()?.pq_outputs();
+        let before = by.transparent_bundle()?.vout().len();
+        outputs.get((index as usize).checked_sub(before)?).cloned()
+    };
+    let inputs = spending.transparent_bundle().unwrap().pq_inputs();
+    let coins: Option<Vec<_>> = inputs
+        .iter()
+        .map(|input| input.prevout())
+        .map(|coin| Some((coin.clone(), paid(coin.hash(), coin.n())?)))
+        .collect();
+    coins.is_some_and(|coins| check_every_input(spending, coins).is_err())
 }
 
 impl TestChain {
@@ -323,6 +343,10 @@ impl ChainServer for TestChain {
             return refuse(
                 "transaction rejected because another transaction in the mempool has already spent some of its inputs",
             );
+        }
+        let known: Vec<Vec<u8>> = node.mined.iter().map(|(_, bytes)| bytes.clone()).collect();
+        if has_false_signatures(&transaction, &[known, node.mempool.clone()].concat()) {
+            return refuse("invalid script signature");
         }
         node.mempool.push(bytes.to_vec());
         Ok(())

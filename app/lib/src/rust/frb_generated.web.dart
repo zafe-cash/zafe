@@ -368,6 +368,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UnloggedSpend> dco_decode_list_unlogged_spend(dynamic raw);
 
   @protected
+  List<UnprovenSpendInfo> dco_decode_list_unproven_spend_info(dynamic raw);
+
+  @protected
   LookalikeInfo dco_decode_lookalike_info(dynamic raw);
 
   @protected
@@ -639,6 +642,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UnloggedSpend dco_decode_unlogged_spend(dynamic raw);
+
+  @protected
+  UnprovenReason dco_decode_unproven_reason(dynamic raw);
+
+  @protected
+  UnprovenSpendInfo dco_decode_unproven_spend_info(dynamic raw);
 
   @protected
   UpdateCheck dco_decode_update_check(dynamic raw);
@@ -1079,6 +1088,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<UnprovenSpendInfo> sse_decode_list_unproven_spend_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LookalikeInfo sse_decode_lookalike_info(SseDeserializer deserializer);
 
   @protected
@@ -1408,6 +1422,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UnloggedSpend sse_decode_unlogged_spend(SseDeserializer deserializer);
+
+  @protected
+  UnprovenReason sse_decode_unproven_reason(SseDeserializer deserializer);
+
+  @protected
+  UnprovenSpendInfo sse_decode_unproven_spend_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UpdateCheck sse_decode_update_check(SseDeserializer deserializer);
@@ -1978,6 +2000,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_unproven_spend_info(
+    List<UnprovenSpendInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_lookalike_info(LookalikeInfo self, SseSerializer serializer);
 
   @protected
@@ -2384,6 +2412,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unlogged_spend(UnloggedSpend self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_unproven_reason(
+    UnprovenReason self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_unproven_spend_info(
+    UnprovenSpendInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_update_check(UpdateCheck self, SseSerializer serializer);

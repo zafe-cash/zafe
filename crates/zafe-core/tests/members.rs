@@ -1374,6 +1374,40 @@ async fn the_member_being_removed_cant_keep_coins_out_with_payments_of_their_own
     assert!(matches!(again, Err(PayError::MembersChanging)));
 }
 
+#[tokio::test]
+async fn an_invented_spend_never_finishes_a_change_of_signers() {
+    let mut world = world((2, 3), 981, None, &[20 * ZEC, 9 * ZEC]).await;
+    let (change, _, _) = world.replace_the_third(982).await;
+    for member in &mut world.members[0..2] {
+        member.approve_change(change).await.unwrap();
+    }
+    let open = world.members[1].change(change).await;
+    assert!(matches!(open, ChangeStatus::Approved { .. }), "{open:?}");
+    let coins: Vec<_> = {
+        let state = world.members[0].state().await;
+        let moves = &state.change(&change).unwrap().moves[0];
+        let payments = moves.payments.iter();
+        payments
+            .map(|id| state.payment(id).unwrap().live.coins.clone())
+            .collect::<Vec<_>>()
+            .concat()
+    };
+    let stranger = payee(1).address;
+    world.chain.set(|node| {
+        node.mempool = coins
+            .iter()
+            .map(|coin| common::chain::spend_signed_by_strangers(*coin, &[(&stranger, ZEC)]))
+            .collect();
+    });
+    world.chain.mine(100);
+    assert_eq!(world.members[1].change(change).await, open);
+    let unproven = world.members[1]
+        .at(async |desk| desk.chain().history.unproven.len())
+        .await
+        .unwrap();
+    assert_eq!(unproven, coins.len());
+}
+
 async fn finish_dishonestly(world: &mut World, who: usize, id: TxId) -> bool {
     use zafe_core::chain_access::ChainServer;
     let member = &mut world.members[who];
@@ -2165,6 +2199,31 @@ async fn a_wrong_log_key_for_a_new_member_is_sent_again_by_another() {
     world.chain.mine(1);
     let mut dana = joiner.settle(material, &world.chain);
     assert!(dana.total().await > 29 * ZEC);
+}
+
+#[tokio::test]
+async fn changes_taken_back_make_room_for_new_ones() {
+    let relay = zafe_relay::Relay::new().with_quotas(zafe_relay::quota::Quotas {
+        mailboxes_per_key: Some(3),
+        ..zafe_relay::quota::Quotas::none()
+    });
+    let mut world = world_on(relay, (2, 3), 983, None, &[30 * ZEC]).await;
+    let leaver = world.members[2].pk();
+    let proposer = &mut world.members[1];
+    let kept = proposer.propose(&[leaver], 1, 2).await.unwrap();
+    for _ in 0..2 {
+        let change = proposer.propose(&[leaver], 1, 2).await.unwrap();
+        proposer
+            .at(async |desk| desk.take_back_change(&change, &mut rng()).await)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    proposer.propose(&[leaver], 1, 2).await.unwrap();
+    let kept = proposer.invite(kept).await;
+    let joiner = Identity::generate(&mut StdRng::seed_from_u64(984));
+    let joined = world.relay.join(&joiner, kept.room, kept.join_token).await;
+    assert!(joined.is_ok());
 }
 
 #[tokio::test]
@@ -6972,8 +7031,9 @@ async fn new_rules_then_new_members_then_another_server_keep_every_promise() {
         .unwrap();
     for member in world.members[0..2].iter_mut().chain([&mut newcomer]) {
         let copies = member.dir.path().join("log");
-        member.material.relay =
-            zafe_core::node::followed_relay_in(&copies, &member.material).unwrap();
+        member.material.relay = zafe_core::node::followed_relay_in(&copies, &member.material)
+            .unwrap()
+            .unwrap();
         member.relay = new_home
             .clone()
             .with_log_cache(Some(LogCache::in_dir(copies)));

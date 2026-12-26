@@ -67,7 +67,7 @@ impl World {
 
     fn material(&self, i: usize) -> VaultMaterial {
         let mut m = self.material[i].clone();
-        if let Some(relay) = followed_relay_in(&self.cache_dir(i), &m) {
+        if let Some(relay) = followed_relay_in(&self.cache_dir(i), &m).unwrap() {
             m.relay = relay;
         }
         m
@@ -198,9 +198,38 @@ async fn a_withdrawn_arrival_never_moves_its_phone() {
         "Bob withdrew: his phone must not follow the switch on its own ({wrote:?})"
     );
     assert_ne!(
-        followed_relay_in(&w.cache_dir(1), &w.material[1]).map(|r| r.url),
+        followed_relay_in(&w.cache_dir(1), &w.material[1])
+            .unwrap()
+            .map(|r| r.url),
         Some(zafe_core::moves::normalize_relay_url(&new).unwrap())
     );
+}
+
+#[tokio::test]
+async fn a_damaged_move_record_stops_every_write_until_a_restore() {
+    let w = world(2, 4, 23).await;
+    let new = serve(Relay::new()).await;
+    let started = w.move_to(0, &new).await.unwrap();
+    assert!(!w.follow(1, &started.link).await.unwrap().switched);
+    let bob = &w.material[1];
+    let name = format!("{}.move", hex::encode(bob.descriptor.vault_id));
+    std::fs::write(w.cache_dir(1).join(&name), b"damaged").unwrap();
+    let before = w.old_len().await;
+    let mut rng = StdRng::seed_from_u64(24);
+    let old = w.old(1);
+    let wrote = set_name(&old, &w.ids[1], bob, "Bob", &mut rng).await;
+    assert!(
+        matches!(wrote, Err(NodeError::MoveRecordUnreadable(_))),
+        "{wrote:?}"
+    );
+    assert_eq!(w.old_len().await, before);
+    let started = node::move_vault(&old, &w.ids[1], bob, &new, None, &mut rng).await;
+    assert!(matches!(started, Err(NodeError::MoveRecordUnreadable(_))));
+    let cache = LogCache::in_dir(w.cache_dir(1));
+    node::install_log_copy(&cache, bob, &[]).unwrap();
+    set_name(&old, &w.ids[1], bob, "Bob", &mut rng)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

@@ -20,6 +20,7 @@ use zcash_protocol::consensus::Parameters;
 
 use crate::{
     member_keys::{KeyRecord, PolicyTerms, WireKey},
+    message::hides_nothing,
     moves::{self, MoveTarget},
     network::ZafeNetwork,
     node::{Terms, FIRST_SET},
@@ -799,6 +800,7 @@ pub fn valid_vault_name(name: &str) -> bool {
         && !name
             .chars()
             .any(|c| c.is_control() || reorders_or_breaks(c))
+        && hides_nothing(name)
 }
 
 impl From<DecodeError> for VaultError {

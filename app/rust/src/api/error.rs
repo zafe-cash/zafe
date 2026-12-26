@@ -48,6 +48,7 @@ pub enum ZafeErrorKind {
     MoveCancelled,
     MoveUnconfirmed,
     MoveConflict,
+    MoveRecordUnreadable,
     WrongPassword,
     LinkBadCode,
     LinkExpired,
@@ -257,6 +258,7 @@ impl From<NodeError> for ZafeError {
             NodeError::MoveCancelled => ZafeErrorKind::MoveCancelled,
             NodeError::MoveUnconfirmed { .. } => ZafeErrorKind::MoveUnconfirmed,
             NodeError::MoveConflict => ZafeErrorKind::MoveConflict,
+            NodeError::MoveRecordUnreadable(_) => ZafeErrorKind::MoveRecordUnreadable,
             NodeError::Link(l) => match l {
                 LinkError::BadCode => ZafeErrorKind::LinkBadCode,
                 LinkError::Expired => ZafeErrorKind::LinkExpired,

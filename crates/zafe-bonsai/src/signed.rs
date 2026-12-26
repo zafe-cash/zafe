@@ -19,7 +19,7 @@ use crate::{
 };
 
 #[derive(Debug)]
-pub(crate) enum InputError {
+pub enum InputError {
     Digest(String),
     NotAuthorized(usize),
 }
@@ -43,7 +43,7 @@ pub(crate) fn output_of(vault: &Vault, value: u64) -> Option<pq::Output<Zatoshis
     ))
 }
 
-pub(crate) fn check_every_input(
+pub fn check_every_input(
     transaction: &Transaction,
     coins: Vec<(OutPoint, pq::Output<Zatoshis>)>,
 ) -> Result<V7SighashData, InputError> {

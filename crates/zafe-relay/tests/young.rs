@@ -70,6 +70,7 @@ fn server(name: &str, change: impl FnOnce(Relay) -> Relay) -> Server {
     let clock = now.clone();
     let (quotas, limits) = (Quotas::hosted(), Limits::hosted());
     let a_day = limits.young_bytes_per_ip.unwrap().per_day / SCALE as u32;
+    let reserve = limits.young_reserve_per_vault.unwrap();
     let relay = Relay::open_with_clock(
         &dir.join("relay.sqlite"),
         Arc::new(move || clock.load(Ordering::Relaxed)),
@@ -87,6 +88,10 @@ fn server(name: &str, change: impl FnOnce(Relay) -> Relay) -> Server {
         per_key: None,
         per_ip: None,
         young_bytes_per_ip: Some(DailyRate::whole(a_day)),
+        young_reserve_per_vault: Some(DailyRate::new(
+            reserve.per_day / SCALE as u32,
+            reserve.burst / SCALE as u32,
+        )),
         client_ip_header: Some("x-forwarded-for".into()),
         ..limits
     });
@@ -304,6 +309,7 @@ async fn one_new_vault_cannot_take_more_than_its_allowance() {
 async fn one_address_has_a_daily_share_and_an_ipv6_site_has_four() {
     let server = server("share", |relay| relay);
     let share = u64::from(Limits::hosted().young_bytes_per_ip.unwrap().per_day) / SCALE;
+    let reserve = u64::from(Limits::hosted().young_reserve_per_vault.unwrap().burst) / SCALE;
     let used = |vaults: &[Vault]| -> u64 {
         vaults
             .iter()
@@ -317,7 +323,7 @@ async fn one_address_has_a_daily_share_and_an_ipv6_site_has_four() {
         server.fill(STRANGER, &mut vault).await;
         from_one.push(vault);
     }
-    assert!(used(&from_one) <= share && used(&from_one) > share * 3 / 4);
+    assert!(used(&from_one) <= share + 5 * reserve && used(&from_one) > share * 3 / 4);
     let mut from_a_site = Vec::new();
     for net in 0..12 {
         let address = format!("2001:db8:1:{net}::1");
@@ -327,7 +333,7 @@ async fn one_address_has_a_daily_share_and_an_ipv6_site_has_four() {
             from_a_site.push(vault);
         }
     }
-    assert!(used(&from_a_site) <= 4 * share && used(&from_a_site) > 3 * share);
+    assert!(used(&from_a_site) <= 4 * share + 24 * reserve && used(&from_a_site) > 3 * share);
     let crowd = "2001:db8:2:1::1";
     let mut own = server.open(crowd, 200).await.unwrap();
     server.fill(crowd, &mut own).await;
@@ -353,6 +359,23 @@ async fn one_address_has_a_daily_share_and_an_ipv6_site_has_four() {
         server.log(STRANGER, last, 0, 16 * 1024).await,
         StatusCode::OK
     );
+}
+
+#[tokio::test]
+async fn a_neighbour_who_uses_up_a_shared_address_leaves_every_vault_a_few_messages() {
+    let server = server("neighbour", |relay| relay);
+    let mut honest = server.open(STRANGER, 1).await.unwrap();
+    for seed in 2..7 {
+        let mut vault = server.open(STRANGER, seed).await.unwrap();
+        server.fill(STRANGER, &mut vault).await;
+        while server.log(STRANGER, &mut vault, 0, 16).await == StatusCode::OK {}
+    }
+    let approval = server.log(STRANGER, &mut honest, 0, 512).await;
+    assert_eq!(approval, StatusCode::OK);
+    while server.log(STRANGER, &mut honest, 0, 16).await == StatusCode::OK {}
+    server.later(600);
+    let much = server.log(STRANGER, &mut honest, 0, 16 * 1024).await;
+    assert_eq!(much, StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]
@@ -418,6 +441,52 @@ async fn another_member_takes_over_a_restore_left_for_an_hour() {
     assert_eq!(whole(&stranger).await, StatusCode::BAD_REQUEST);
     assert_eq!(whole(second).await, StatusCode::OK);
     assert!(server.relay.usage(&vault.label).unwrap().log_bytes > 4 * 1024);
+    assert_eq!(server.log(HOME, &mut vault, 0, 16).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_restore_that_changes_hands_goes_on_from_the_entries_that_match() {
+    let server = server("goes-on", |relay| relay);
+    let mut vault = server.open(HOME, 1).await.unwrap();
+    vault.label = [9; 16];
+    let history = vault.history(6, 1024);
+    let (first, second) = (&vault.members[0], &vault.members[1]);
+    let stored = || server.relay.usage(&vault.label).unwrap().log_bytes;
+    let start = server.restore(first, &vault, &history[..4], 0, false);
+    assert_eq!(start.await, StatusCode::OK);
+    let done = stored();
+    server.later(UNFINISHED_RESTORE_SECS);
+    let taken = server.restore(second, &vault, &history[..2], 0, false);
+    assert_eq!(taken.await, StatusCode::OK);
+    assert_eq!(stored(), done);
+    let rest = server.restore(second, &vault, &history[4..], 4, true);
+    assert_eq!(rest.await, StatusCode::OK);
+    assert!(stored() > done);
+    assert_eq!(server.log(HOME, &mut vault, 0, 16).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_restore_that_changes_hands_drops_the_entries_that_differ() {
+    let server = server("differs", |relay| relay);
+    let mut vault = server.open(HOME, 1).await.unwrap();
+    vault.label = [9; 16];
+    let shared = vault.history(2, 1024);
+    let (len, head) = (vault.len, vault.head);
+    let theirs = vault.history(3, 2048);
+    (vault.len, vault.head) = (len, head);
+    let ours = vault.history(1, 512);
+    let (first, second) = (&vault.members[0], &vault.members[1]);
+    for (from, part) in [(0, &shared), (2, &theirs)] {
+        let sent = server.restore(first, &vault, part, from, false);
+        assert_eq!(sent.await, StatusCode::OK);
+    }
+    server.later(UNFINISHED_RESTORE_SECS);
+    let whole = [shared, ours].concat();
+    let taken = server.restore(second, &vault, &whole, 0, true);
+    assert_eq!(taken.await, StatusCode::OK);
+    let bytes: usize = whole.iter().map(|e| e.to_bytes().unwrap().len()).sum();
+    let usage = server.relay.usage(&vault.label).unwrap();
+    assert_eq!(usage.log_bytes, bytes as u64);
     assert_eq!(server.log(HOME, &mut vault, 0, 16).await, StatusCode::OK);
 }
 

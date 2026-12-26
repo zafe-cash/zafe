@@ -241,12 +241,23 @@ impl MoveState {
         format!("{}.move", hex::encode(vault))
     }
 
-    pub fn load(dir: &std::path::Path, vault: &MailboxId, log_key: &[u8; 32]) -> Option<Self> {
+    pub fn load(
+        dir: &std::path::Path,
+        vault: &MailboxId,
+        log_key: &[u8; 32],
+    ) -> std::io::Result<Option<Self>> {
+        use std::io::{Error, ErrorKind};
         let name = Self::file_name(vault);
-        let bytes = std::fs::read(dir.join(&name)).ok()?;
-        let body = version::unframe(Format::MoveState, &bytes).ok()?;
-        let plain = Self::file_key(log_key).open(&name, body)?;
-        postcard::from_bytes(&plain).ok()
+        let bytes = match std::fs::read(dir.join(&name)) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let body = version::unframe(Format::MoveState, &bytes).map_err(Error::other)?;
+        let plain = Self::file_key(log_key)
+            .open(&name, body)
+            .ok_or_else(|| Error::other("sealed with another key, or damaged"))?;
+        postcard::from_bytes(&plain).map(Some).map_err(Error::other)
     }
 
     pub fn save(&self, dir: &std::path::Path, log_key: &[u8; 32]) -> std::io::Result<()> {

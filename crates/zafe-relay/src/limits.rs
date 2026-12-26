@@ -45,6 +45,7 @@ pub struct Limits {
     pub per_ip: Option<Rate>,
     pub creates_per_ip: Option<DailyRate>,
     pub young_bytes_per_ip: Option<DailyRate>,
+    pub young_reserve_per_vault: Option<DailyRate>,
     pub client_ip_header: Option<String>,
 }
 
@@ -55,6 +56,7 @@ impl Limits {
             per_ip: None,
             creates_per_ip: None,
             young_bytes_per_ip: None,
+            young_reserve_per_vault: None,
             client_ip_header: None,
         }
     }
@@ -65,6 +67,7 @@ impl Limits {
             per_ip: Some(Rate::new(1200, 600)),
             creates_per_ip: Some(DailyRate::new(20, 10)),
             young_bytes_per_ip: Some(DailyRate::whole(32 * MIB)),
+            young_reserve_per_vault: Some(DailyRate::new(MIB / 128, MIB / 8)),
             client_ip_header: None,
         }
     }

@@ -71,7 +71,7 @@ impl World {
 
     fn material(&self, i: usize) -> VaultMaterial {
         let mut m = self.material[i].clone();
-        if let Some(relay) = followed_relay_in(&self.cache_dir(i), &m) {
+        if let Some(relay) = followed_relay_in(&self.cache_dir(i), &m).unwrap() {
             m.relay = relay;
         }
         m
@@ -408,7 +408,9 @@ async fn a_restore_from_a_pre_move_backup_follows() {
     .await
     .unwrap();
     assert!(status.switched);
-    let relay = followed_relay_in(&restored, &w.material[2]).unwrap();
+    let relay = followed_relay_in(&restored, &w.material[2])
+        .unwrap()
+        .unwrap();
     let mut m = w.material[2].clone();
     m.relay = relay;
     let client = RelayClient::new(&new).with_log_cache(Some(cache));

@@ -87,7 +87,8 @@ Runtime contract (both paths):
   16 MiB, to its history, and keep as much in undelivered messages; a history that was moved in doesn't count.
   A test measures it: setup of a 2-of-3 vault 41 KB, a payment 25 to 50 KB, a signer change 320 KB. One address may write a 48th of
   the database (at most 32 MiB) a day to vaults younger than 30 days, and one IPv6 /48 four times that; past it
-  `429` with the time to wait. So one address needs about 43 days to fill a new server. Someone with 43 addresses can
+  `429` with the time to wait. Then each new vault still has 128 KB of its own, and 8 KB more a day, so someone who
+  shares the address can't stop its approvals. So one address needs about 43 days to fill a new server. Someone with 43 addresses can
   still do it in a day: **set a create token on a server that only friends use**. Tune with
   `ZAFE_RELAY_NEW_VAULT_MB` and `ZAFE_RELAY_NEW_VAULT_MB_PER_DAY` (`0` = off). Restoring a long history through one
   address takes days at that pace.
@@ -111,7 +112,7 @@ Runtime contract (both paths):
   whole file to the server. Don't also list it under `environment` in the Compose file: that wins, and an
   empty default there turns the token off.
 - An unfinished restore belongs to the member who started it until an hour passes without progress. Then
-  another member's restore replaces it.
+  another member may take it over: entries that match theirs stay, and theirs replace the rest.
 - Upgrades migrate the database at startup, one way (`RELAY_DB` 12 here; the old line is at
   9). From 7 to 9 the tables of seat moves and recovery are dropped; older ones are refused.
   An image never opens a newer database. Don't start this version on an old server's

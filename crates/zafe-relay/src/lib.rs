@@ -104,6 +104,7 @@ pub struct Relay {
     creates_per_ip: Option<Arc<Buckets<std::net::IpAddr>>>,
     young_bytes_per_ip: Option<Arc<Buckets<std::net::IpAddr>>>,
     young_bytes_per_site: Option<Arc<Buckets<std::net::IpAddr>>>,
+    young_reserve: Option<Arc<Buckets<MailboxId>>>,
     client_ip_header: Option<String>,
     limits: Limits,
     quotas: Quotas,
@@ -384,6 +385,7 @@ impl Relay {
             creates_per_ip: None,
             young_bytes_per_ip: None,
             young_bytes_per_site: None,
+            young_reserve: None,
             client_ip_header: None,
             limits: Limits::none(),
             quotas: Quotas::none(),
@@ -484,12 +486,16 @@ impl Relay {
     fn charge_write(
         &self,
         ip: Option<std::net::IpAddr>,
-        mb: &MailboxRow,
+        (id, mb): (&MailboxId, &MailboxRow),
         bytes: usize,
     ) -> Result<(), RelayError> {
-        match self.age_in_days(mb) < YOUNG_MAILBOX_DAYS {
-            true => self.charge_young_bytes(ip, bytes),
-            false => Ok(()),
+        if self.age_in_days(mb) >= YOUNG_MAILBOX_DAYS {
+            return Ok(());
+        }
+        let shared = self.charge_young_bytes(ip, bytes);
+        match (&shared, &self.young_reserve) {
+            (Err(_), Some(reserve)) => reserve.take_many(*id, bytes as u64, self.now()).or(shared),
+            _ => shared,
         }
     }
 
@@ -570,6 +576,9 @@ impl Relay {
         self.young_bytes_per_site = limits
             .young_bytes_per_ip
             .map(|r| Arc::new(Buckets::daily(r.times(limits::CLIENTS_PER_SITE))));
+        self.young_reserve = limits
+            .young_reserve_per_vault
+            .map(|r| Arc::new(Buckets::daily(r)));
         self.client_ip_header = limits.client_ip_header.clone();
         self.limits = limits;
         self
@@ -668,6 +677,9 @@ impl Relay {
         let young = [&self.young_bytes_per_ip, &self.young_bytes_per_site];
         for buckets in young.into_iter().flatten() {
             buckets.prune(self.now());
+        }
+        if let Some(reserve) = &self.young_reserve {
+            reserve.prune(self.now());
         }
         let cutoff = self.now().saturating_sub(DELIVERY_RETENTION_SECS) as i64;
         let mut deleted = 0;
@@ -1441,9 +1453,11 @@ async fn reseed(
 
     let mut db = relay.db.lock().expect("lock");
     let tx = db.transaction()?;
+    let mut kept: Option<KeptLog> = None;
     let mut found = mailbox(&tx, &p.mailbox);
     if let Ok(mb) = &found {
         if !exists && takes_over(&relay, &tx, p, mb, &signer)? {
+            kept = Some(KeptLog::take_out(&tx, &p.mailbox, mb)?);
             delete_mailbox(&tx, &p.mailbox)?;
             found = Err(RelayError::NotFound);
         }
@@ -1481,7 +1495,10 @@ async fn reseed(
                     params![&p.mailbox[..], &m.sig_pk[..], &m.enc_pk[..]],
                 )?;
             }
-            None
+            match kept {
+                Some(kept) => kept.put_back(&tx, &p.mailbox)?,
+                None => None,
+            }
         }
         Err(e) => return Err(e),
         Ok(mb) if mb.sealed => {
@@ -1506,7 +1523,19 @@ async fn reseed(
     };
 
     let mut len = log_len(&tx, &p.mailbox)?;
-    if p.from != len {
+    let hashes: Vec<[u8; 32]> = checked.iter().map(|(_, hash)| *hash).collect();
+    let same = same_entries(&tx, &p.mailbox, p.from, &hashes)?;
+    let after = p.from.saturating_add(same as u64);
+    let goes_on = same < batch.len() || (p.finish && all);
+    if p.from <= len && after < len && goes_on && !batch.is_empty() {
+        cut_log(&tx, &p.mailbox, after)?;
+        len = after;
+    }
+    if after != len {
+        let len = match same > 0 {
+            true => after,
+            false => len,
+        };
         tx.commit()?;
         return ok(&ReseedResponse {
             len,
@@ -1514,6 +1543,8 @@ async fn reseed(
             restored: true,
         });
     }
+    let (checked, batch) = (&checked[same..], &batch[same..]);
+    let stored_vault = stored_vault.filter(|_| len > 0);
     let mut head: [u8; 32] = match tx
         .query_row(
             "SELECT hash FROM log_entries WHERE mailbox = ?1 ORDER BY idx DESC LIMIT 1",
@@ -1580,6 +1611,111 @@ async fn reseed(
         open,
         restored: true,
     })
+}
+
+struct KeptLog {
+    aside: Vec<u8>,
+    vault_id: Option<MailboxId>,
+    log_bytes: i64,
+    created_day: i64,
+}
+
+impl KeptLog {
+    fn hand_over(tx: &Connection, from: &[u8], to: &[u8]) -> Result<(), RelayError> {
+        for table in ["log_entries", "log_counts"] {
+            tx.execute(
+                &format!("UPDATE {table} SET mailbox = ?2 WHERE mailbox = ?1"),
+                params![from, to],
+            )?;
+        }
+        Ok(())
+    }
+
+    fn take_out(tx: &Connection, id: &MailboxId, mb: &MailboxRow) -> Result<Self, RelayError> {
+        let aside = [&id[..], b"kept"].concat();
+        Self::hand_over(tx, id, &aside)?;
+        Ok(Self {
+            aside,
+            vault_id: mb.vault_id,
+            log_bytes: log_bytes_of(tx, id)?,
+            created_day: mb.created_day,
+        })
+    }
+
+    fn put_back(self, tx: &Connection, id: &MailboxId) -> Result<Option<MailboxId>, RelayError> {
+        Self::hand_over(tx, &self.aside, id)?;
+        tx.execute(
+            "UPDATE mailboxes SET vault_id = ?2, log_bytes = ?3, restored_bytes = ?3,
+                 created_day = ?4 WHERE id = ?1",
+            params![
+                &id[..],
+                self.vault_id.as_ref().map(|vault| &vault[..]),
+                self.log_bytes,
+                self.created_day
+            ],
+        )?;
+        Ok(self.vault_id)
+    }
+}
+
+fn log_bytes_of(tx: &Connection, id: &MailboxId) -> Result<i64, RelayError> {
+    Ok(tx.query_row(
+        "SELECT log_bytes FROM mailboxes WHERE id = ?1",
+        params![&id[..]],
+        |r| r.get(0),
+    )?)
+}
+
+fn same_entries(
+    tx: &Connection,
+    id: &MailboxId,
+    from: u64,
+    hashes: &[[u8; 32]],
+) -> Result<usize, RelayError> {
+    let mut stmt = tx.prepare_cached(
+        "SELECT hash FROM log_entries WHERE mailbox = ?1 AND idx >= ?2 ORDER BY idx LIMIT ?3",
+    )?;
+    let from = i64::try_from(from).map_err(|_| RelayError::BadRequest)?;
+    let mut rows = stmt.query(params![&id[..], from, hashes.len() as i64])?;
+    let mut same = 0;
+    while let (Some(row), Some(hash)) = (rows.next()?, hashes.get(same)) {
+        if row.get::<_, Vec<u8>>(0)? != hash[..] {
+            break;
+        }
+        same += 1;
+    }
+    Ok(same)
+}
+
+fn cut_log(tx: &Connection, id: &MailboxId, len: u64) -> Result<(), RelayError> {
+    let cut: Vec<Vec<u8>> = {
+        let mut stmt =
+            tx.prepare("SELECT entry FROM log_entries WHERE mailbox = ?1 AND idx >= ?2")?;
+        let rows = stmt.query_map(params![&id[..], len as i64], |r| r.get(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    tx.execute(
+        "DELETE FROM log_entries WHERE mailbox = ?1 AND idx >= ?2",
+        params![&id[..], len as i64],
+    )?;
+    let mut bytes = 0;
+    for entry in cut {
+        let author = LogEntry::from_bytes(&entry)
+            .map_err(|_| RelayError::Storage)?
+            .header
+            .author;
+        tx.execute(
+            "UPDATE log_counts SET bytes = bytes - ?3 WHERE mailbox = ?1 AND author = ?2",
+            params![&id[..], &author[..], entry.len() as i64],
+        )?;
+        bytes += entry.len() as i64;
+    }
+    tx.execute(
+        "UPDATE mailboxes SET log_bytes = log_bytes - ?2, restored_bytes = restored_bytes - ?2,
+             vault_id = CASE WHEN ?3 = 0 THEN NULL ELSE vault_id END WHERE id = ?1",
+        params![&id[..], bytes, len as i64],
+    )?;
+    Ok(())
 }
 
 fn takes_over(
@@ -1729,7 +1865,11 @@ async fn post_envelope(
         &recipients,
         body.len(),
     )?;
-    relay.charge_write(ip, &mb, body.len().saturating_mul(recipients.len()))?;
+    relay.charge_write(
+        ip,
+        (&h.mailbox, &mb),
+        body.len().saturating_mul(recipients.len()),
+    )?;
     if from_member {
         relay.touch(&tx, &h.mailbox, &mb, &sender)?;
     }
@@ -1973,7 +2113,7 @@ fn append_entry(
             return Err(RelayError::QuotaExceeded(Quota::Log));
         }
     }
-    relay.charge_write(ip, &mb, bytes.len())?;
+    relay.charge_write(ip, (label, &mb), bytes.len())?;
     tx.execute(
         "INSERT INTO log_entries (mailbox, idx, entry, hash) VALUES (?1, ?2, ?3, ?4)",
         params![&label[..], len, bytes, &hash[..]],

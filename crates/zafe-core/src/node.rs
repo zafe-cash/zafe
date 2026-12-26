@@ -86,6 +86,8 @@ pub enum NodeError {
     MoveCancelled,
     #[error("can't reach {url} to check the vault's move")]
     MoveUnconfirmed { url: String },
+    #[error("this device's record of a move can't be read: {0}")]
+    MoveRecordUnreadable(String),
     #[error("the new relay's history doesn't match the vault's: start the move again")]
     MoveConflict,
     #[error(transparent)]
@@ -1205,6 +1207,7 @@ pub fn install_log_copy(
     material: &VaultMaterial,
     entries: &[Vec<u8>],
 ) -> Result<u64, NodeError> {
+    relay_move::drop_unreadable_move(cache.dir(), material);
     let parsed = entries
         .iter()
         .map(|b| LogEntry::from_bytes(b).map_err(proto))
@@ -1789,7 +1792,7 @@ pub async fn set_name<R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> Result<(), NodeError> {
     let name = name.trim();
-    if !crate::vault::valid_name(name) {
+    if !crate::vault::valid_name(name) || !crate::message::hides_nothing(name) {
         return Err(NodeError::Protocol("not a valid display name".into()));
     }
     let (mut chain, mut state) = load_state(relay, me, material).await?;

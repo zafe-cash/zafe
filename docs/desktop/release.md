@@ -153,7 +153,7 @@ sudo apt update && sudo apt install zafe-testnet
   and its `windows-x64` sha256 equals the copy's. It then copies itself there and runs
   `run-update`, which takes no arguments. It waits for Zafe to close (and opens the old Zafe
   again if the setup fails), derives its folder from its own path, refuses anything but `<Program Files>\<app>\update\<16 hex>`, checks the feed again, and runs the
-  setup with an empty environment except the system variables and `TMP`/`TEMP` in an
+  setup with an empty environment except the system variables (asked from Windows, `setup_environment`) and `TMP`/`TEMP` in an
   admin-only `tmp` (`/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`). After a
   clean exit it deletes the setup (retried, reported if it stays) and opens `zafe.exe` with the
   desktop shell's token, only if that token is unelevated and belongs to the session user;

@@ -66,6 +66,17 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       a warning from 70% of the database.
 - [x] The joined branch `bonsai-final` (2026-12-26): phone, computer and core together. A dead Zcash server is
       named on Home and the computer's strip, with another one to pick, since creating and joining no longer ask it.
+- [x] Review 11a (2026-12-26): a spend of the vault's coins counts only with its signers' signatures; one the server
+      invents is shown and does nothing ([spec](bonsai-spec.md#what-the-zcash-server-says-and-what-the-app-proves)).
+      A payment with k approvals, or this phone's, counts although its deposit is left out. Tests in
+      `tests/log_records/invented.rs` and `zafe-bonsai/src/tests/signed.rs`.
+- [x] Review 11a, the smaller ones: hidden letters in names, a reserve for each new vault on a shared address, a
+      restore that changes hands goes on, a damaged server-move record stops writes, the Windows setup's environment,
+      https to the Zcash server, rooms of changes taken back make place for new ones.
+- [ ] A payment that mixes the vault's coins with someone else's (made outside Zafe) shows as "can't tell" on every
+      server: fetch the other coin's transaction (its ID binds the value) if anyone needs it.
+- [ ] Screens for a spend that isn't proven (`unproven_spends`): the Zcash server shows something the signers' keys
+      didn't sign, with another server to pick. Not the "sent without approval" alarm.
 - [ ] Before launch: delete the secret `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again (it is for
       testing; [how](../infra/relay/README.md#the-new-server-bonsai)).
 - [ ] Known and left (review 10): "Get history again" stops when one member's note disagrees, true or not. Leaving

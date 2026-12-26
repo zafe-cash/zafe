@@ -92,6 +92,20 @@ async fn rewound(w: &World, tag: &str) -> String {
 }
 
 #[tokio::test]
+async fn a_name_with_a_hidden_letter_is_refused_at_entry_and_read_in_replay() {
+    let w = world().await;
+    let hidden = "Bob\u{3164}";
+    let before = len(&w, 1, &w.url).await.unwrap();
+    let mut rng = StdRng::seed_from_u64(6);
+    let (client, id, material) = (w.client(1, &w.url), &w.vault.ids[1], &w.vault.material[1]);
+    let set = set_name(&client, id, material, hidden, &mut rng).await;
+    assert!(set.is_err());
+    assert_eq!(len(&w, 1, &w.url).await.unwrap(), before);
+    assert!(zafe_core::vault::valid_name(hidden));
+    assert!(!zafe_core::vault::valid_vault_name(hidden));
+}
+
+#[tokio::test]
 async fn a_relay_serving_an_older_log_is_refused() {
     let w = world().await;
     let before = len(&w, 0, &w.url).await.unwrap();

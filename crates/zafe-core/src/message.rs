@@ -1,6 +1,6 @@
 const REPLACEMENT: char = '\u{FFFD}';
 
-fn is_hidden(c: char) -> bool {
+pub fn is_hidden(c: char) -> bool {
     let is_format = matches!(c,
         '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
         | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
@@ -47,6 +47,10 @@ pub fn visible_text(text: &str) -> String {
     lines.join("\n")
 }
 
+pub fn hides_nothing(text: &str) -> bool {
+    visible_text(text) == text
+}
+
 pub fn shown_message(memo: &[u8]) -> String {
     let text = String::from_utf8_lossy(memo);
     visible_text(text.trim_end_matches('\0'))
@@ -74,6 +78,16 @@ mod tests {
         let sent = "thanks \u{2764}\u{FE0F} \u{1F469}\u{200D}\u{1F4BB}";
         assert_eq!(visible_text(sent), sent);
         assert_eq!(visible_text("a\u{FE0F}b\u{200D}"), "a\u{FFFD}b\u{FFFD}");
+    }
+
+    #[test]
+    fn a_name_with_an_invisible_letter_hides_something() {
+        for hidden in ['\u{3164}', '\u{115F}', '\u{1160}', '\u{FFA0}', '\u{200B}'] {
+            assert!(!hides_nothing(&format!("Alice{hidden}")), "{hidden:?}");
+        }
+        for plain in ["Alice", "José", "team \u{2764}\u{FE0F}"] {
+            assert!(hides_nothing(plain), "{plain}");
+        }
     }
 
     #[test]

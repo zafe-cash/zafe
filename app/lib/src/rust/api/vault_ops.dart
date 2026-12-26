@@ -222,6 +222,14 @@ Future<int> confirmHeight({
   secondUrl: secondUrl,
 );
 
+Future<List<UnprovenSpendInfo>> unprovenSpends({
+  required VaultSource source,
+  required String lightwalletdUrl,
+}) => RustLib.instance.api.crateApiVaultOpsUnprovenSpends(
+  source: source,
+  lightwalletdUrl: lightwalletdUrl,
+);
+
 Future<List<SetAsideInfo>> setAsideTransactions({
   required VaultSource source,
   required String lightwalletdUrl,
@@ -1393,6 +1401,36 @@ class UnloggedSpend {
           blockTimeSecs == other.blockTimeSecs &&
           confirmations == other.confirmations &&
           isUnapproved == other.isUnapproved;
+}
+
+enum UnprovenReason { notSignedByTheVault, cantTell }
+
+class UnprovenSpendInfo {
+  final String txId;
+  final int height;
+  final BigInt claimsZat;
+  final UnprovenReason reason;
+
+  const UnprovenSpendInfo({
+    required this.txId,
+    required this.height,
+    required this.claimsZat,
+    required this.reason,
+  });
+
+  @override
+  int get hashCode =>
+      txId.hashCode ^ height.hashCode ^ claimsZat.hashCode ^ reason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UnprovenSpendInfo &&
+          runtimeType == other.runtimeType &&
+          txId == other.txId &&
+          height == other.height &&
+          claimsZat == other.claimsZat &&
+          reason == other.reason;
 }
 
 class VaultSource {

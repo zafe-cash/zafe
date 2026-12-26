@@ -332,6 +332,9 @@ pub async fn say_my_name<R: RngCore + CryptoRng>(
     if name.is_empty() || name.len() > MOST_NAME_BYTES {
         return Err(NodeError::BadTerms("a name of 1 to 64 bytes".into()));
     }
+    if !crate::message::hides_nothing(name) {
+        return Err(NodeError::BadTerms("a name without hidden letters".into()));
+    }
     if !dir.join(WORDS_MATCHED).exists() {
         return Ok(0);
     }

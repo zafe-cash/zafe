@@ -177,9 +177,22 @@ either. The ones that lose money when broken:
   most `CHECK_BYTES` a visit (`chain-check.bin`). It starts at NU8 (`Chain::first_vault_height`), **never at a
   height someone tells us**: too late a start hides deposits for good. A payment is surely past only up to `read_to`. Files are
   written only while the clock is sure.
+- **The Zcash server is reached over https** except on this machine (`lightwalletd::check_encrypted`, before Tor too).
+- **A proposer's old rooms make place for new ones**: refused with `TOO_MANY_VAULTS`, `open_the_room` closes the
+  rooms of changes they took back, never of another. Until then a room stays, so a joiner reads "over" there.
 - **Strangers write part of the history** (`zafe_bonsai::history`; spec "What strangers can put on the
   chain"): an input is ours only if its scanned `body()` equals our script, never by searching bytes. What
   can't be read goes to `History.set_aside`; only what no honest server could show is an error.
+- **What someone states is a claim until it is proven, and a proof is a type** (four reviews in a row found one
+  believed): a spend of a vault coin is a `signed::ProvenSpend`, which only `Verdict::proves` builds after every
+  input's signatures verified against the vault that owns the coin. `History::{mined_at, spender_of}`,
+  `Movement.spends` and the limit take nothing else. The rest is `History.unproven`: told, never acted on (no
+  end, no freed coin, no balance, no error). A new value from a server, a link or a signer gets a line in
+  docs/bonsai-spec.md "What the Zcash server says" or the security review's table: who states it, what proves it,
+  what a false one does.
+- **A payment with k approvals or mine counts until it is mined, proven spent or surely over** (`Facts::stands`,
+  `Live.stands`), whatever the server shows of its coins. `is_possible` (coins seen) is only for payments others
+  proposed.
 - **Only `ChainView::is_surely_past` ends a cancel**: `send_kept`, `back_cancels` and `cancel` never
   forget or skip one by a server's height or history. `check_cancel` judges it against the payment
   (`Cancels`), not the tip. `refused: None` means a server took it.
@@ -344,7 +357,7 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `LINK_MESSAGE` 1 (phone to computer only; no desktop build has shipped).
   2026-12-26, no start height any more (`birthday_height` left `Terms` and `VaultDescriptor`): `INVITE` 5,
   `DESCRIPTOR` 5, `VAULT_EVENT` 18, `VAULT_MATERIAL` 6, `VIEW_MATERIAL` 5, `CHANGE_MESSAGE` 3, no older reader;
-  `CHAIN_COPY` 5 has the same layout, but an older copy or check may have started too late, so it is read again.
+  `CHAIN_COPY` 5 has the same layout, but an older copy or check may have started too late, so it is read again; 6 keeps each spend's verdict (never written before its signatures were checked).
   `VAULT_EVENT` 18, changed in place the same day: a change of signers carries the names members gave themselves
   into the new descriptor; a name cleared since is dropped, not brought back. No gate: no Bonsai build had testers.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
@@ -459,7 +472,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   a verified switch (`with_followed_relay`) before anything is built from the material.
   **Every write to the current relay reads its move notices first** (`write_target`): a
   phone that was off during a switch learns of it only there, and one write after it forks
-  the history it must follow from. **Unknown means stop** (rule 6): unreadable notices, or
+  the history it must follow from. **Unknown means stop** (rule 6): an unreadable move record
+  (`MoveRecordUnreadable`, never "no move"; only a restore removes it), unreadable notices, or
   an arrived phone that can't read its new relay, write nowhere (`MoveUnconfirmed`; the way
   out is Cancel move or the 14-day expiry). **The mover is named by the move id**
   (`moves::move_id_for(mover, label)`); a move is on while the mover's own arrival stands.
@@ -498,7 +512,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   creations stop and mailboxes younger than `YOUNG_MAILBOX_DAYS` can't write; creations
   check room **before** the creation charge. Without a create token a mailbox earns `Quotas::young_bytes` a month
   (`Relay::allowance`; `restored_bytes` come on top) and an address, or a /48, has a daily budget for young ones
-  (`charge_write`, after the quota checks, before the row): a new write path calls both.
+  (`charge_write`, after the quota checks, before the row): a new write path calls both. Past the budget a vault draws
+  on `Limits::young_reserve_per_vault`, which no other vault on the address can use. A restore taken over goes on from
+  the entries that match (`KeptLog`, `same_entries`, `cut_log`).
   Never put `ZAFE_RELAY_CREATE_TOKEN` under `environment` in Compose: an empty default there beats `secrets.env`.
   A test that work stays bounded counts database steps (`Relay::count_database_steps`), never time: load breaks a clock.
   IP limits need `into_make_service_with_connect_info`; IPv6 counts by /64 (one client owns 2^64 addresses).
@@ -649,7 +665,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `{app}\update\<random>`, and runs the setup only if the feed verifies there, is for the
   installed network (`{app}\zafe-release.txt`, written by the setup), names a newer version,
   hasn't expired and lists that setup's sha256 (never run a user-writable or unsigned-for setup
-  elevated: the prompt names our helper). It reopens Zafe with the shell's unelevated token
+  elevated: the prompt names our helper). The setup's folders and `Path` come from Windows
+  (`trust::windows_folders`), never from the caller's environment. It reopens Zafe with the shell's unelevated token
   only when that token is unelevated and the session user's. Release secrets live only in the `desktop-release`
   environment; the apt public key is committed (`app/desktop/zafe-archive-keyring.asc`).
 - Build Linux in a container when the host lacks GTK headers; Windows and macOS build in CI
@@ -787,7 +804,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Member names are claims** (`SignerNames`): a name a member gave itself always shows
   with its short key (`memberLabel`), a label this phone gave shows alone; never
   ellipsize text that holds a member label (the key must stay in view). Rust
-  `plain_name` limits shown claims to letters, digits, single spaces and `- ' ’ &`.
+  `plain_name` limits shown claims to letters, digits, single spaces and `- ' ’ &`, and drops one with a hidden
+  letter (`message::is_hidden`; U+3164 counts as a letter). Entry refuses those too (`hides_nothing`); **replay
+  doesn't** (`valid_name`), or members would disagree.
 - **Vault payment, Home and policy screens** (phone; design and the field behind every
   line: `ui3/DESIGN.md`): a payment's title, next line and buttons come only from
   `features/payments/payment_page_model.dart` (pure, one test per stage), Home's sections

@@ -27,25 +27,53 @@ pub const SETUP_ARGS: [&str; 5] = [
     "/NORESTART",
     "/CLOSEAPPLICATIONS",
 ];
-pub const KEPT_ENV: [&str; 17] = [
-    "SystemRoot",
-    "windir",
-    "SystemDrive",
-    "ProgramFiles",
-    "ProgramFiles(x86)",
-    "ProgramW6432",
-    "CommonProgramFiles",
-    "CommonProgramFiles(x86)",
-    "CommonProgramW6432",
-    "ProgramData",
-    "ALLUSERSPROFILE",
-    "PUBLIC",
-    "NUMBER_OF_PROCESSORS",
-    "PROCESSOR_ARCHITECTURE",
-    "OS",
-    "ComSpec",
-    "PATHEXT",
-];
+#[derive(Clone, Debug)]
+pub struct WindowsFolders {
+    pub windows: PathBuf,
+    pub program_files: PathBuf,
+    pub program_files_x86: PathBuf,
+    pub common_files: PathBuf,
+    pub common_files_x86: PathBuf,
+    pub program_data: PathBuf,
+    pub public: PathBuf,
+}
+
+pub fn drive_of(folder: &Path) -> String {
+    folder.to_string_lossy().chars().take(2).collect()
+}
+
+pub fn setup_environment(folders: &WindowsFolders, tmp: &Path) -> Vec<(&'static str, String)> {
+    let text = |folder: &Path| folder.to_string_lossy().into_owned();
+    let windows = text(&folders.windows);
+    let system = format!("{windows}\\System32");
+    let processors = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let architecture = match std::env::consts::ARCH {
+        "aarch64" => "ARM64",
+        _ => "AMD64",
+    };
+    vec![
+        ("SystemRoot", windows.clone()),
+        ("windir", windows.clone()),
+        ("SystemDrive", drive_of(&folders.windows)),
+        ("ProgramFiles", text(&folders.program_files)),
+        ("ProgramFiles(x86)", text(&folders.program_files_x86)),
+        ("ProgramW6432", text(&folders.program_files)),
+        ("CommonProgramFiles", text(&folders.common_files)),
+        ("CommonProgramFiles(x86)", text(&folders.common_files_x86)),
+        ("CommonProgramW6432", text(&folders.common_files)),
+        ("ProgramData", text(&folders.program_data)),
+        ("ALLUSERSPROFILE", text(&folders.program_data)),
+        ("PUBLIC", text(&folders.public)),
+        ("NUMBER_OF_PROCESSORS", processors.to_string()),
+        ("PROCESSOR_ARCHITECTURE", architecture.to_owned()),
+        ("OS", "Windows_NT".to_owned()),
+        ("ComSpec", format!("{system}\\cmd.exe")),
+        ("PATHEXT", ".COM;.EXE;.BAT;.CMD".to_owned()),
+        ("Path", format!("{system};{windows};{system}\\Wbem")),
+        ("TMP", text(tmp)),
+        ("TEMP", text(tmp)),
+    ]
+}
 
 fn fail(what: impl std::fmt::Display) -> InstallError {
     InstallError::new(what.to_string())
@@ -495,22 +523,7 @@ mod windows {
         trust::trusted_folder(&tmp)?;
         let mut command = Command::new(setup);
         command.args(SETUP_ARGS).current_dir(dir).env_clear();
-        for name in KEPT_ENV {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            let root = Path::new(&root);
-            let path = std::env::join_paths([
-                root.join("System32"),
-                root.to_path_buf(),
-                root.join("System32").join("Wbem"),
-            ])
-            .map_err(|e| fail(format!("PATH: {e}")))?;
-            command.env("Path", path);
-        }
-        command.env("TMP", &tmp).env("TEMP", &tmp);
+        command.envs(setup_environment(&trust::windows_folders()?, &tmp));
         let status = command
             .status()
             .map_err(|e| fail(format!("{}: {e}", setup.display())))?;
@@ -657,6 +670,31 @@ pub use windows::{install_update, open_as_desktop_user, run_update};
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_installers_environment_comes_from_windows_and_not_from_the_person() {
+        let folder = |name: &str| PathBuf::from(format!("D:\\{name}"));
+        let folders = WindowsFolders {
+            windows: folder("Windows"),
+            program_files: folder("Program Files"),
+            program_files_x86: folder("Program Files (x86)"),
+            common_files: folder("Program Files\\Common Files"),
+            common_files_x86: folder("Program Files (x86)\\Common Files"),
+            program_data: folder("ProgramData"),
+            public: folder("Users\\Public"),
+        };
+        std::env::set_var("ProgramData", "C:\\Users\\someone\\planted");
+        let set: std::collections::HashMap<_, _> = setup_environment(&folders, &folder("tmp"))
+            .into_iter()
+            .collect();
+        assert_eq!(
+            set["Path"],
+            "D:\\Windows\\System32;D:\\Windows;D:\\Windows\\System32\\Wbem"
+        );
+        assert_eq!(set["SystemDrive"], "D:");
+        assert_eq!(set["ComSpec"], "D:\\Windows\\System32\\cmd.exe");
+        assert!(set.values().all(|value| !value.contains("planted")));
+    }
+
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
 

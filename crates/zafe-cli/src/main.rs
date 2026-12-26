@@ -386,14 +386,14 @@ fn client_for(base: &RelayClient, material: &VaultMaterial) -> RelayClient {
 }
 
 async fn followed(home: &Home, base: &RelayClient, material: VaultMaterial) -> Result<RelayClient> {
-    let Some(relay) = node::followed_relay(&material) else {
+    let Some(relay) = node::followed_relay(&material)? else {
         return Ok(client_for(base, &material));
     };
     let old = client_for(base, &material);
     let mut next = material.clone();
     next.relay = relay;
     let new = client_for(base, &next);
-    let switched = node::move_state(&old, &material).is_some_and(|ms| ms.switched);
+    let switched = node::move_state(&old, &material)?.is_some_and(|ms| ms.switched);
     let told = match switched {
         true => {
             zafe_core::link::phone::notify_readers_moved(

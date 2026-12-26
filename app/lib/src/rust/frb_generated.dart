@@ -88,7 +88,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 1661454723;
+  int get rustContentHash => -1967914977;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -838,6 +838,11 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiLinkedUnlinkThisComputer({
     required List<int> seeds,
     required List<int> view,
+  });
+
+  Future<List<UnprovenSpendInfo>> crateApiVaultOpsUnprovenSpends({
+    required VaultSource source,
+    required String lightwalletdUrl,
   });
 
   Future<bool> crateApiUpdateUpdateChecksEnabled();
@@ -6063,6 +6068,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<UnprovenSpendInfo>> crateApiVaultOpsUnprovenSpends({
+    required VaultSource source,
+    required String lightwalletdUrl,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_vault_source(source, serializer);
+          sse_encode_String(lightwalletdUrl, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 156,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_unproven_spend_info,
+          decodeErrorData: sse_decode_zafe_error,
+        ),
+        constMeta: kCrateApiVaultOpsUnprovenSpendsConstMeta,
+        argValues: [source, lightwalletdUrl],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiVaultOpsUnprovenSpendsConstMeta =>
+      const TaskConstMeta(
+        debugName: "unproven_spends",
+        argNames: ["source", "lightwalletdUrl"],
+      );
+
+  @override
   Future<bool> crateApiUpdateUpdateChecksEnabled() {
     return handler.executeNormal(
       NormalTask(
@@ -6071,7 +6111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 156,
+            funcId: 157,
             port: port_,
           );
         },
@@ -6103,7 +6143,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 157,
+            funcId: 158,
             port: port_,
           );
         },
@@ -6138,7 +6178,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 158,
+            funcId: 159,
             port: port_,
           );
         },
@@ -6173,7 +6213,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 159,
+            funcId: 160,
             port: port_,
           );
         },
@@ -6208,7 +6248,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 160,
+            funcId: 161,
             port: port_,
           );
         },
@@ -6241,7 +6281,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 161,
+            funcId: 162,
           )!;
         },
         codec: SseCodec(
@@ -6271,7 +6311,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 162,
+            funcId: 163,
           )!;
         },
         codec: SseCodec(
@@ -6300,7 +6340,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 163,
+            funcId: 164,
           )!;
         },
         codec: SseCodec(
@@ -6327,7 +6367,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 164,
+            funcId: 165,
           )!;
         },
         codec: SseCodec(
@@ -6363,7 +6403,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 165,
+              funcId: 166,
               port: port_,
             );
           },
@@ -6405,7 +6445,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 166,
+              funcId: 167,
               port: port_,
             );
           },
@@ -6436,7 +6476,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 167,
+            funcId: 168,
             port: port_,
           );
         },
@@ -7367,6 +7407,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<UnloggedSpend> dco_decode_list_unlogged_spend(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_unlogged_spend).toList();
+  }
+
+  @protected
+  List<UnprovenSpendInfo> dco_decode_list_unproven_spend_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_unproven_spend_info).toList();
   }
 
   @protected
@@ -8351,6 +8397,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       blockTimeSecs: dco_decode_u_32(arr[3]),
       confirmations: dco_decode_u_32(arr[4]),
       isUnapproved: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  UnprovenReason dco_decode_unproven_reason(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return UnprovenReason.values[raw as int];
+  }
+
+  @protected
+  UnprovenSpendInfo dco_decode_unproven_spend_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return UnprovenSpendInfo(
+      txId: dco_decode_String(arr[0]),
+      height: dco_decode_u_32(arr[1]),
+      claimsZat: dco_decode_u_64(arr[2]),
+      reason: dco_decode_unproven_reason(arr[3]),
     );
   }
 
@@ -9702,6 +9768,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<UnprovenSpendInfo> sse_decode_list_unproven_spend_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <UnprovenSpendInfo>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_unproven_spend_info(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   LookalikeInfo sse_decode_lookalike_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_known = sse_decode_opt_box_autoadd_booked_payee(deserializer);
@@ -10940,6 +11020,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       blockTimeSecs: var_blockTimeSecs,
       confirmations: var_confirmations,
       isUnapproved: var_isUnapproved,
+    );
+  }
+
+  @protected
+  UnprovenReason sse_decode_unproven_reason(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return UnprovenReason.values[inner];
+  }
+
+  @protected
+  UnprovenSpendInfo sse_decode_unproven_spend_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_txId = sse_decode_String(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    var var_claimsZat = sse_decode_u_64(deserializer);
+    var var_reason = sse_decode_unproven_reason(deserializer);
+    return UnprovenSpendInfo(
+      txId: var_txId,
+      height: var_height,
+      claimsZat: var_claimsZat,
+      reason: var_reason,
     );
   }
 
@@ -12184,6 +12288,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_unproven_spend_info(
+    List<UnprovenSpendInfo> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_unproven_spend_info(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_lookalike_info(LookalikeInfo self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_box_autoadd_booked_payee(self.known, serializer);
@@ -13166,6 +13282,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.blockTimeSecs, serializer);
     sse_encode_u_32(self.confirmations, serializer);
     sse_encode_bool(self.isUnapproved, serializer);
+  }
+
+  @protected
+  void sse_encode_unproven_reason(
+    UnprovenReason self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_unproven_spend_info(
+    UnprovenSpendInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.txId, serializer);
+    sse_encode_u_32(self.height, serializer);
+    sse_encode_u_64(self.claimsZat, serializer);
+    sse_encode_unproven_reason(self.reason, serializer);
   }
 
   @protected

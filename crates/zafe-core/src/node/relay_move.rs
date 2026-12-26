@@ -44,9 +44,28 @@ fn move_dir(relay: &RelayClient) -> Result<std::path::PathBuf, NodeError> {
         .ok_or_else(|| NodeError::Protocol("a relay move needs this device's log copy".into()))
 }
 
-pub fn move_state(relay: &RelayClient, material: &VaultMaterial) -> Option<MoveState> {
-    let dir = relay.log_cache()?.dir().to_path_buf();
-    MoveState::load(&dir, &material.descriptor.vault_id, &material.log_key)
+fn saved_move(
+    dir: &std::path::Path,
+    material: &VaultMaterial,
+) -> Result<Option<MoveState>, NodeError> {
+    MoveState::load(dir, &material.descriptor.vault_id, &material.log_key)
+        .map_err(|e| NodeError::MoveRecordUnreadable(e.to_string()))
+}
+
+pub(super) fn drop_unreadable_move(dir: &std::path::Path, material: &VaultMaterial) {
+    if saved_move(dir, material).is_err() {
+        MoveState::remove(dir, &material.descriptor.vault_id);
+    }
+}
+
+pub fn move_state(
+    relay: &RelayClient,
+    material: &VaultMaterial,
+) -> Result<Option<MoveState>, NodeError> {
+    match relay.log_cache() {
+        Some(cache) => saved_move(cache.dir(), material),
+        None => Ok(None),
+    }
 }
 
 fn save_move(
@@ -58,13 +77,20 @@ fn save_move(
         .map_err(|e| NodeError::Io(format!("move state: {e}")))
 }
 
-pub fn followed_relay(material: &VaultMaterial) -> Option<VaultRelay> {
-    let cache = crate::log_cache::configured()?;
-    followed_relay_in(cache.dir(), material)
+pub fn followed_relay(material: &VaultMaterial) -> Result<Option<VaultRelay>, NodeError> {
+    match crate::log_cache::configured() {
+        Some(cache) => followed_relay_in(cache.dir(), material),
+        None => Ok(None),
+    }
 }
 
-pub fn followed_relay_in(dir: &std::path::Path, material: &VaultMaterial) -> Option<VaultRelay> {
-    let ms = MoveState::load(dir, &material.descriptor.vault_id, &material.log_key)?;
+pub fn followed_relay_in(
+    dir: &std::path::Path,
+    material: &VaultMaterial,
+) -> Result<Option<VaultRelay>, NodeError> {
+    let Some(ms) = saved_move(dir, material)? else {
+        return Ok(None);
+    };
     let relay = if ms.switched {
         VaultRelay {
             url: ms.target.relay.clone(),
@@ -74,13 +100,15 @@ pub fn followed_relay_in(dir: &std::path::Path, material: &VaultMaterial) -> Opt
     } else {
         ms.from
     };
-    (relay.label != material.relay.label).then_some(relay)
+    Ok((relay.label != material.relay.label).then_some(relay))
 }
 
 pub fn with_followed_relay(material: &VaultMaterial) -> VaultMaterial {
     let mut m = material.clone();
-    if let Some(relay) = followed_relay(material) {
-        m.relay = relay;
+    match followed_relay(material) {
+        Ok(Some(relay)) => m.relay = relay,
+        Ok(None) => {}
+        Err(e) => tracing::warn!("staying on the vault's saved server: {e}"),
     }
     m
 }
@@ -234,7 +262,7 @@ pub async fn move_vault<R: RngCore + CryptoRng>(
     rng: &mut R,
 ) -> Result<MoveStarted, NodeError> {
     let dir = move_dir(relay)?;
-    let before = move_state(relay, material);
+    let before = move_state(relay, material)?;
     if before.as_ref().is_some_and(|ms| ms.open(now())) {
         return Err(NodeError::MoveInProgress);
     }
@@ -534,7 +562,7 @@ pub async fn follow_move<R: RngCore + CryptoRng>(
         ));
     }
     let dir = move_dir(relay)?;
-    let existing = move_state(relay, material);
+    let existing = move_state(relay, material)?;
     if let Some(ms) = &existing {
         if ms.target.move_id != link.move_id && ms.open(now()) {
             return Err(NodeError::MoveInProgress);
@@ -665,7 +693,7 @@ async fn status_of(
     me: &Identity,
     material: &VaultMaterial,
 ) -> Result<MoveStatus, NodeError> {
-    let ms = move_state(relay, material)
+    let ms = move_state(relay, material)?
         .ok_or_else(|| NodeError::Protocol("no move in progress".into()))?;
     let state = load_copy(relay, material.descriptor.vault_id, &material.log_key())?
         .map(|(_, s)| s)
@@ -718,7 +746,7 @@ pub async fn move_progress<R: RngCore + CryptoRng>(
     material: &VaultMaterial,
     rng: &mut R,
 ) -> Result<Option<MoveStatus>, NodeError> {
-    let Some(mut ms) = move_state(relay, material) else {
+    let Some(mut ms) = move_state(relay, material)? else {
         return Ok(None);
     };
     let key = material.log_key();
@@ -899,7 +927,7 @@ pub async fn cancel_move<R: RngCore + CryptoRng>(
     material: &VaultMaterial,
     rng: &mut R,
 ) -> Result<(), NodeError> {
-    let Some(mut ms) = move_state(relay, material) else {
+    let Some(mut ms) = move_state(relay, material)? else {
         return Ok(());
     };
     if ms.switched || ms.moved_seen {
@@ -1105,7 +1133,7 @@ pub async fn move_notice(
         .cloned();
     if let Some(n) = &pick {
         if n.moved {
-            let ms = move_state(relay, material);
+            let ms = move_state(relay, material)?;
             let mut ms = match ms {
                 Some(ms) if ms.target.move_id == n.target.move_id => ms,
                 _ => MoveState {
@@ -1166,7 +1194,7 @@ async fn own_move_target(
     chain: &mut Chain,
     state: &mut VaultState,
 ) -> Result<Option<(RelayClient, VaultIds)>, NodeError> {
-    let Some(ms) = move_state(relay, material) else {
+    let Some(ms) = move_state(relay, material)? else {
         return Ok(None);
     };
     let on_new = material.relay.label == ms.target.label;

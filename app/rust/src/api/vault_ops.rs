@@ -7,6 +7,7 @@ use zafe_bonsai::{
     history::NotOurs,
     payment::PaidAs,
     rules::{last_approval_height, Rules, Starts},
+    signed::NotProven,
     TxId,
 };
 use zafe_core::{
@@ -1180,6 +1181,38 @@ pub fn confirm_height(
     source
         .viewing()?
         .confirm_height(&lightwalletd_url, &second_url)
+}
+
+pub enum UnprovenReason {
+    NotSignedByTheVault,
+    CantTell,
+}
+
+pub struct UnprovenSpendInfo {
+    pub tx_id: String,
+    pub height: u32,
+    pub claims_zat: u64,
+    pub reason: UnprovenReason,
+}
+
+pub fn unproven_spends(
+    source: VaultSource,
+    lightwalletd_url: String,
+) -> Result<Vec<UnprovenSpendInfo>, ZafeError> {
+    let seen = source.viewing()?.recent_overview(&lightwalletd_url)?;
+    Ok(seen
+        .unproven
+        .iter()
+        .map(|spend| UnprovenSpendInfo {
+            tx_id: spend.id.to_string(),
+            height: spend.height,
+            claims_zat: spend.claims,
+            reason: match spend.why {
+                NotProven::NotSigned => UnprovenReason::NotSignedByTheVault,
+                NotProven::CantTell => UnprovenReason::CantTell,
+            },
+        })
+        .collect())
 }
 
 pub enum SetAsideReason {

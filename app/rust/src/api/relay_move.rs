@@ -146,7 +146,7 @@ pub fn relay_move_notice(
     let m = self::material(&material)?;
     let relay = vault_relay(&m);
     let notice = runtime().block_on(Box::pin(node::move_notice(&relay, &me, &m)))?;
-    let mine = node::move_state(&relay, &m);
+    let mine = node::move_state(&relay, &m)?;
     let Some(n) = notice else { return Ok(None) };
     if mine
         .as_ref()

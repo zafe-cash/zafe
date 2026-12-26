@@ -44,6 +44,7 @@ pub fn untrusted_writer(who: &str, mask: u32, current_user: &str, owner: &str) -
 #[cfg(windows)]
 pub use windows::{
     current_sid, elevated, install_dir, program_files, session_user_sid, trusted_folder,
+    windows_folders,
 };
 
 #[cfg(windows)]
@@ -51,7 +52,7 @@ mod windows {
     use std::path::{Path, PathBuf};
 
     use windows_sys::{
-        core::PWSTR,
+        core::{GUID, PWSTR},
         Win32::{
             Foundation::{CloseHandle, LocalFree, HANDLE},
             Security::{
@@ -61,6 +62,7 @@ mod windows {
                 OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, TOKEN_ELEVATION,
                 TOKEN_QUERY, TOKEN_USER,
             },
+            System::SystemInformation::GetSystemWindowsDirectoryW,
             System::{
                 Com::CoTaskMemFree,
                 RemoteDesktop::{
@@ -69,12 +71,19 @@ mod windows {
                 },
                 Threading::{GetCurrentProcess, GetCurrentProcessId, OpenProcessToken},
             },
-            UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath},
+            UI::Shell::{
+                FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesCommon,
+                FOLDERID_ProgramFilesCommonX86, FOLDERID_ProgramFilesX86, FOLDERID_Public,
+                SHGetKnownFolderPath,
+            },
         },
     };
 
     use super::refuse_link;
-    use crate::error::InstallError;
+    use crate::{
+        error::InstallError,
+        update::{drive_of, WindowsFolders},
+    };
 
     use super::{untrusted_writer, TRUSTED_OWNERS};
     const ACCESS_ALLOWED: u8 = 0;
@@ -99,17 +108,43 @@ mod windows {
             .collect()
     }
 
-    pub fn program_files() -> Result<PathBuf, InstallError> {
+    fn known_folder(id: &GUID) -> Result<PathBuf, InstallError> {
         let mut path: PWSTR = std::ptr::null_mut();
-        let hr = unsafe {
-            SHGetKnownFolderPath(&FOLDERID_ProgramFiles, 0, std::ptr::null_mut(), &mut path)
-        };
+        let hr = unsafe { SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut path) };
         let found = (hr == 0).then(|| wide_string(path));
         unsafe { CoTaskMemFree(path.cast()) };
         found
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| InstallError::new(format!("no Program Files folder ({hr:#x})")))
+            .ok_or_else(|| InstallError::new(format!("Windows names no such folder ({hr:#x})")))
+    }
+
+    pub fn program_files() -> Result<PathBuf, InstallError> {
+        known_folder(&FOLDERID_ProgramFiles)
+    }
+
+    fn windows_folder() -> Result<PathBuf, InstallError> {
+        let mut path = [0u16; 261];
+        let len = unsafe { GetSystemWindowsDirectoryW(path.as_mut_ptr(), 260) };
+        match len {
+            1..=260 => Ok(PathBuf::from(wide_string(path.as_ptr()))),
+            _ => Err(InstallError::new("no Windows folder")),
+        }
+    }
+
+    pub fn windows_folders() -> Result<WindowsFolders, InstallError> {
+        let windows = windows_folder()?;
+        std::env::set_var("SystemRoot", &windows);
+        std::env::set_var("SystemDrive", drive_of(&windows));
+        Ok(WindowsFolders {
+            program_files: program_files()?,
+            program_files_x86: known_folder(&FOLDERID_ProgramFilesX86)?,
+            common_files: known_folder(&FOLDERID_ProgramFilesCommon)?,
+            common_files_x86: known_folder(&FOLDERID_ProgramFilesCommonX86)?,
+            program_data: known_folder(&FOLDERID_ProgramData)?,
+            public: known_folder(&FOLDERID_Public)?,
+            windows,
+        })
     }
 
     fn under(dir: &Path, root: &Path) -> bool {

@@ -100,6 +100,7 @@ enum ZafeErrorKind {
   moveCancelled,
   moveUnconfirmed,
   moveConflict,
+  moveRecordUnreadable,
   wrongPassword,
   linkBadCode,
   linkExpired,
