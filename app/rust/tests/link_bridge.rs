@@ -371,7 +371,7 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
         ),
         (
             "approve",
-            kind(vault_ops::approve_proposal(from(), url(), id())),
+            kind(vault_ops::approve_proposal(from(), url(), id(), false)),
         ),
         (
             "reject",
@@ -465,7 +465,6 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
                 url(),
                 vec![],
                 PaymentQuote {
-                    may_send_twice_until: None,
                     change_zat: None,
                     fee_zat: 0,
                     sends_at_height: None,
@@ -473,7 +472,7 @@ fn a_linked_source_never_acts(seeds: &[u8], view: &[u8]) {
                     counted_zat: 0,
                     competes_with: vec![],
                     replaces: vec![],
-                    cancel_first: None,
+                    may_pay_twice: None,
                 },
             )),
         ),

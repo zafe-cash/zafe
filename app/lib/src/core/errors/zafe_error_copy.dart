@@ -40,7 +40,7 @@ String zafeErrorMessage(
   if (error is UserFacingError) return error.message;
   if (error is! ZafeError) return fallback;
   if (error.blockingPayment != null) {
-    return 'Another payment is being cancelled first. Try again once that confirms.';
+    return 'An earlier payment to this address may still go out.';
   }
   return switch (error.kind) {
     ZafeErrorKind.network =>

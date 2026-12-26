@@ -1361,15 +1361,15 @@ impl VaultState {
     }
 
     pub fn agreed_to_stop(&self, stopper: &TxId, id: &TxId) -> bool {
-        let Some(known) = self.transactions.get(stopper.as_ref()) else {
-            return false;
+        let was_there = |record: &LoggedPayment| {
+            self.records_of(id)
+                .any(|known| known.is_a_move() && known.index < record.index)
         };
         self.records_of(stopper).any(|record| {
-            let after = known.approved_by.iter();
-            let after = after.filter(|(_, index)| *index > record.index).count();
             record.purpose == Purpose::ToOurselves
                 && record.replaces.contains(id)
-                && after >= usize::from(record.vault.required())
+                && record.is_fully_approved()
+                && was_there(record)
         })
     }
 

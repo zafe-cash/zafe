@@ -2,9 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
-import 'package:zafe/src/features/proposals/proposal_screen.dart';
 import 'package:zafe/src/features/send/send_screen.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
 import 'package:zafe/src/providers/proposals_provider.dart';
@@ -143,69 +141,25 @@ void main() {
     expect(find.text('Receive'), findsOneWidget);
   });
 
-  testWidgets('Propose again comes on when the other cancel confirms', (
-    tester,
-  ) async {
-    final mine = pay(
-      'a',
-      author: me,
-      approvals: [me],
-      waits: false,
-      stage: rust.ProposalStage.stopped,
-    );
-    rust.ProposalInfo other(rust.ProposalStage stage) => pay(
-      'b',
-      author: ravi,
-      approvals: [maya, me],
-      stage: stage,
-      cancelSigners: [me, maya],
-    );
-    await pumpRoute(
-      tester,
-      location: '/proposal/a',
-      routes: {'/proposal/:id': (_) => const ProposalScreen(id: 'a')},
-      size: const Size(600, 2400),
-      overrides: vaultOverrides(
-        items: [mine, other(rust.ProposalStage.cancelling)],
-        calls: [],
-        quote: quoteOf(cancelFirst: 'b'),
-        realAgain: true,
-      ),
-    );
-    await settleTaps(tester);
-    AppButton button() =>
-        tester.widget(find.widgetWithText(AppButton, 'Propose again'));
-    expect(button().onPressed, isNull);
-    expect(shownText(tester), contains('once that confirms'));
-    final proposals =
-        ProviderScope.containerOf(
-              tester.element(find.byType(ProposalScreen)),
-            ).read(proposalsProvider.notifier)
-            as RecordingProposals;
-    proposals
-      ..nextQuote = quoteOf()
-      ..show([mine, other(rust.ProposalStage.cancelled)]);
-    await settleTaps(tester);
-    expect(button().onPressed, isNotNull);
-    expect(shownText(tester), isNot(contains('once that confirms')));
-  });
-
-  testWidgets('a refusal at the tap says what it waits for, not an error', (
+  testWidgets('an earlier payment found at the tap asks, and is not an error', (
     tester,
   ) async {
     final proposals = await openReview(tester);
     proposals
-      ..nextQuote = quoteOf(cancelFirst: 'c1')
+      ..nextQuote = quoteOf(mayPayTwice: mayPayTwice('c1', tipHeight + 1152))
       ..refusePropose = const ZafeError(
         kind: ZafeErrorKind.paymentRefused,
-        message: 'cancel first',
+        message: 'may pay twice',
         endpoint: ZafeEndpoint.none,
         blockingPayment: 'c1',
       );
     await tester.tap(find.text('Propose and approve'));
     await settleTaps(tester);
     final shown = shownText(tester);
-    expect(shown, contains('Waiting for a cancel to confirm'));
+    expect(
+      shown,
+      contains('An earlier payment to this address may still go out'),
+    );
     expect(shown, isNot(contains('failed the check')));
   });
 }

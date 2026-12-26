@@ -290,8 +290,12 @@ class RecordingProposals extends ProposalsNotifier {
   }
 
   @override
-  Future<rust.ApproveResult> approve(String id, {bool refresh = true}) async {
-    _apply('approve $id');
+  Future<rust.ApproveResult> approve(
+    String id, {
+    bool refresh = true,
+    bool payAnyway = false,
+  }) async {
+    _apply(payAnyway ? 'approve $id anyway' : 'approve $id');
     return const rust.ApproveResult(completed: false);
   }
 
@@ -345,17 +349,15 @@ rust.PaymentQuote quoteOf({
   int? approveBy,
   List<String> competesWith = const [],
   List<String> replaces = const [],
-  String? cancelFirst,
-  int? maySendTwiceUntil,
+  rust.MayPayTwiceInfo? mayPayTwice,
 }) => rust.PaymentQuote(
-  maySendTwiceUntil: maySendTwiceUntil,
+  mayPayTwice: mayPayTwice,
   feeZat: BigInt.from(fee),
   sendsAtHeight: sendsAt,
   approveByHeight: approveBy,
   countedZat: BigInt.zero,
   competesWith: competesWith,
   replaces: replaces,
-  cancelFirst: cancelFirst,
 );
 
 class FakeAuthenticator implements DeviceAuthenticator {
@@ -391,7 +393,14 @@ class FakeEndpoints extends EndpointsNotifier {
   );
 }
 
-rust.ReviewInfo reviewOk({bool waits = false}) => rust.ReviewInfo(
+rust.MayPayTwiceInfo mayPayTwice(String id, int until, {int others = 0}) =>
+    rust.MayPayTwiceInfo(payment: id, untilHeight: until, others: others);
+
+rust.ReviewInfo reviewOk({
+  bool waits = false,
+  rust.MayPayTwiceInfo? mayPayTwice,
+}) => rust.ReviewInfo(
+  mayPayTwice: mayPayTwice,
   verified: true,
   problem: '',
   feeZat: BigInt.from(10000),

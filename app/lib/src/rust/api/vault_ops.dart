@@ -12,7 +12,7 @@ import 'vault.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acting_seat`, `ask_second_server`, `balance_in`, `check_payments`, `confirm_height`, `contact`, `declines`, `detail_of`, `doubt_of`, `facts_in`, `info_of_rules`, `info_of_spender`, `info_of_step`, `info_of`, `last_read_at`, `last_seen`, `overview`, `past_payment`, `payees`, `person`, `policy_change_id`, `policy_in`, `proposals_in`, `read_id`, `read_rules`, `reason_of`, `received_in`, `recent_overview`, `reload_history`, `review_before`, `review_of`, `secs`, `starts_at`, `strongest`, `viewing`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Viewing`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `sent_before_in`
 
 Future<String> vaultAddress({
@@ -270,10 +270,12 @@ Future<ApproveResult> approveProposal({
   required VaultSource source,
   required String lightwalletdUrl,
   required String proposalId,
+  required bool payAnyway,
 }) => RustLib.instance.api.crateApiVaultOpsApproveProposal(
   source: source,
   lightwalletdUrl: lightwalletdUrl,
   proposalId: proposalId,
+  payAnyway: payAnyway,
 );
 
 Future<void> rejectProposal({
@@ -608,6 +610,30 @@ class LastSeen {
           payees == other.payees;
 }
 
+class MayPayTwiceInfo {
+  final String payment;
+  final int untilHeight;
+  final int others;
+
+  const MayPayTwiceInfo({
+    required this.payment,
+    required this.untilHeight,
+    required this.others,
+  });
+
+  @override
+  int get hashCode => payment.hashCode ^ untilHeight.hashCode ^ others.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MayPayTwiceInfo &&
+          runtimeType == other.runtimeType &&
+          payment == other.payment &&
+          untilHeight == other.untilHeight &&
+          others == other.others;
+}
+
 class MoneyOut {
   final String txid;
   final BigInt leftZat;
@@ -715,8 +741,7 @@ class PaymentQuote {
   final BigInt countedZat;
   final List<String> competesWith;
   final List<String> replaces;
-  final String? cancelFirst;
-  final int? maySendTwiceUntil;
+  final MayPayTwiceInfo? mayPayTwice;
   final BigInt? changeZat;
 
   const PaymentQuote({
@@ -726,8 +751,7 @@ class PaymentQuote {
     required this.countedZat,
     required this.competesWith,
     required this.replaces,
-    this.cancelFirst,
-    this.maySendTwiceUntil,
+    this.mayPayTwice,
     this.changeZat,
   });
 
@@ -739,8 +763,7 @@ class PaymentQuote {
       countedZat.hashCode ^
       competesWith.hashCode ^
       replaces.hashCode ^
-      cancelFirst.hashCode ^
-      maySendTwiceUntil.hashCode ^
+      mayPayTwice.hashCode ^
       changeZat.hashCode;
 
   @override
@@ -754,8 +777,7 @@ class PaymentQuote {
           countedZat == other.countedZat &&
           competesWith == other.competesWith &&
           replaces == other.replaces &&
-          cancelFirst == other.cancelFirst &&
-          maySendTwiceUntil == other.maySendTwiceUntil &&
+          mayPayTwice == other.mayPayTwice &&
           changeZat == other.changeZat;
 }
 
@@ -1164,7 +1186,6 @@ enum RefusalDetail {
   policyChanged,
   tooLate,
   rival,
-  maySendTwice,
   other,
 }
 
@@ -1180,6 +1201,7 @@ class ReviewInfo {
   final BigInt changeZat;
   final bool isPublic;
   final bool waits;
+  final MayPayTwiceInfo? mayPayTwice;
 
   const ReviewInfo({
     required this.verified,
@@ -1191,6 +1213,7 @@ class ReviewInfo {
     required this.changeZat,
     required this.isPublic,
     required this.waits,
+    this.mayPayTwice,
   });
 
   @override
@@ -1203,7 +1226,8 @@ class ReviewInfo {
       feeZat.hashCode ^
       changeZat.hashCode ^
       isPublic.hashCode ^
-      waits.hashCode;
+      waits.hashCode ^
+      mayPayTwice.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1218,7 +1242,8 @@ class ReviewInfo {
           feeZat == other.feeZat &&
           changeZat == other.changeZat &&
           isPublic == other.isPublic &&
-          waits == other.waits;
+          waits == other.waits &&
+          mayPayTwice == other.mayPayTwice;
 }
 
 class SentBefore {

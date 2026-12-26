@@ -57,6 +57,8 @@ pub enum PayCmd {
         amount: u64,
         #[arg(long, default_value = "")]
         memo: String,
+        #[arg(long)]
+        anyway: bool,
     },
     Payments,
     Review {
@@ -64,6 +66,8 @@ pub enum PayCmd {
     },
     Approve {
         payment: String,
+        #[arg(long)]
+        anyway: bool,
     },
     Decline {
         payment: String,
@@ -254,22 +258,29 @@ pub async fn run(
             address,
             amount,
             memo,
+            anyway,
         } => {
             let payee = PayeeTerms {
                 address,
                 amount,
                 memo: memo.into_bytes(),
             };
-            let (id, tried) = desk.pay(vec![payee], rng).await?;
+            let (id, tried) = match anyway {
+                true => desk.pay_anyway(vec![payee], rng).await?,
+                false => desk.pay(vec![payee], rng).await?,
+            };
             println!("payment {id}");
             print_review(&desk, &id)?;
             print_tried(&tried);
         }
         PayCmd::Payments => print_payments(&desk),
         PayCmd::Review { payment } => print_review(&desk, &payment_id(&payment)?)?,
-        PayCmd::Approve { payment } => {
+        PayCmd::Approve { payment, anyway } => {
             let id = payment_id(&payment)?;
-            let tried = desk.approve(&id, rng).await?;
+            let tried = match anyway {
+                true => desk.approve_anyway(&id, rng).await?,
+                false => desk.approve(&id, rng).await?,
+            };
             println!("approved {id}");
             print_status(&desk, &id);
             print_tried(&tried);

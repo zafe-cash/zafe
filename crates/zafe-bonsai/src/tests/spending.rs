@@ -6,7 +6,7 @@ use crate::{
     payment::{balance, coins_for_payment, Balance, Coin, PaymentError},
     rules::{Delay, Period},
     spending::{
-        period_total, CoinId, Holds, KnownTo, Left, Live, ThisPayment, REORG_MARGIN_BLOCKS,
+        period_total, CoinId, Ended, Holds, KnownTo, Left, Live, ThisPayment, REORG_MARGIN_BLOCKS,
     },
     TxId,
 };
@@ -151,26 +151,37 @@ fn a_new_payment_never_picks_a_held_coin_by_itself() {
     let coins = [coin(1, 90 * ZEC), coin(2, 5 * ZEC)];
     let live = [live(1, &[1], 30, 12, &[13])];
     let me = person(11);
-    let choose = |replaces: &[TxId], delay| {
+    let spend_of = |number: u8| Ended {
+        id: TxId::from_bytes([number; 32]),
+        coins: vec![coin(number, 1).id],
+        only_without_it: Vec::new(),
+        cant_be_beside: Vec::new(),
+        outflow: 0,
+        payees: Vec::new(),
+    };
+    let choose = |free_to_spend: &[TxId], instead_of: &[Ended], delay| {
         coins_for_payment(
             &world.chain,
             &world.vault,
             &coins,
             &holds(&live, &me),
-            replaces,
-            &[],
+            free_to_spend,
+            instead_of,
             &[legacy_payee(ZEC)],
             &timing(delay),
         )
     };
     for delay in [None, Some(Delay::OneDay)] {
-        assert_eq!(choose(&[], delay), Ok(vec![coins[1]]));
-        assert_eq!(choose(&[live[0].id], delay), Ok(vec![coins[0]]));
-        let other = TxId::from_bytes([77; 32]);
-        assert_eq!(
-            choose(&[other], delay),
-            Err(PaymentError::NothingToReplace(other))
-        );
+        let free = [live[0].id];
+        assert_eq!(choose(&[], &[], delay), Ok(vec![coins[1]]));
+        assert_eq!(choose(&free, &[], delay), Ok(vec![coins[1]]));
+        assert_eq!(choose(&free, &[spend_of(1)], delay), Ok(vec![coins[0]]));
+        for (free, spent) in [(&free[..], spend_of(3)), (&[], spend_of(1))] {
+            assert_eq!(
+                choose(free, std::slice::from_ref(&spent), delay),
+                Err(PaymentError::NothingToReplace(spent.id))
+            );
+        }
     }
     let too_much = coins_for_payment(
         &world.chain,

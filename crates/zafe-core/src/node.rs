@@ -201,7 +201,7 @@ impl Terms {
     }
 }
 
-pub const DEFAULT_EXPIRY_BLOCKS: u32 = 7 * BLOCKS_PER_DAY;
+pub const DEFAULT_EXPIRY_BLOCKS: u32 = 3 * BLOCKS_PER_DAY;
 const EXPIRY_BLOCKS: core::ops::RangeInclusive<u32> = BLOCKS_PER_DAY..=30 * BLOCKS_PER_DAY;
 
 impl Invite {

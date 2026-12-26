@@ -101,6 +101,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LookalikeInfo dco_decode_box_autoadd_lookalike_info(dynamic raw);
 
   @protected
+  MayPayTwiceInfo dco_decode_box_autoadd_may_pay_twice_info(dynamic raw);
+
+  @protected
   PayeeBook dco_decode_box_autoadd_payee_book(dynamic raw);
 
   @protected
@@ -379,6 +382,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LookalikeInfo dco_decode_lookalike_info(dynamic raw);
 
   @protected
+  MayPayTwiceInfo dco_decode_may_pay_twice_info(dynamic raw);
+
+  @protected
   MemberChangeAction dco_decode_member_change_action(dynamic raw);
 
   @protected
@@ -437,6 +443,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LookalikeInfo? dco_decode_opt_box_autoadd_lookalike_info(dynamic raw);
+
+  @protected
+  MayPayTwiceInfo? dco_decode_opt_box_autoadd_may_pay_twice_info(dynamic raw);
 
   @protected
   ProposedAgainInfo? dco_decode_opt_box_autoadd_proposed_again_info(
@@ -769,6 +778,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LookalikeInfo sse_decode_box_autoadd_lookalike_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MayPayTwiceInfo sse_decode_box_autoadd_may_pay_twice_info(
     SseDeserializer deserializer,
   );
 
@@ -1115,6 +1129,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LookalikeInfo sse_decode_lookalike_info(SseDeserializer deserializer);
 
   @protected
+  MayPayTwiceInfo sse_decode_may_pay_twice_info(SseDeserializer deserializer);
+
+  @protected
   MemberChangeAction sse_decode_member_change_action(
     SseDeserializer deserializer,
   );
@@ -1197,6 +1214,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LookalikeInfo? sse_decode_opt_box_autoadd_lookalike_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MayPayTwiceInfo? sse_decode_opt_box_autoadd_may_pay_twice_info(
     SseDeserializer deserializer,
   );
 
@@ -1590,6 +1612,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_lookalike_info(
     LookalikeInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_may_pay_twice_info(
+    MayPayTwiceInfo self,
     SseSerializer serializer,
   );
 
@@ -2047,6 +2075,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_lookalike_info(LookalikeInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_may_pay_twice_info(
+    MayPayTwiceInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_member_change_action(
     MemberChangeAction self,
     SseSerializer serializer,
@@ -2148,6 +2182,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_lookalike_info(
     LookalikeInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_may_pay_twice_info(
+    MayPayTwiceInfo? self,
     SseSerializer serializer,
   );
 

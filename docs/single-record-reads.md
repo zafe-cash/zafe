@@ -6,9 +6,9 @@ record can change the answer in a harmful way ("Right" means it can't).
 
 - Found by reading at commit 00251f12 (2026-12-26). Line numbers are from that commit. P is
   `crates/zafe-core/src/payments.rs`, V is `vault.rs` and C is `changes.rs` beside it.
-- "Goes" and "Shrinks" mean the code goes or shrinks with the rework of paying twice, which isn't built
-  ([tracker](tracker.md), "Rework paying twice"). The verdicts were written for an earlier design in which phones signed only
-  after k promises. That was rejected, so check a "Goes" against the design that is built.
+- "Gone" means the code went with the one rule for paying the same payee again (2026-12-27,
+  [spec](bonsai-spec.md)): `Facts::earlier_to` and `may_pay_twice` read every record and the signatures of the transaction.
+  "Fixed" rows name the commit.
 - When a row is fixed, say so in the row, with the commit.
 
 ## payments.rs
@@ -30,23 +30,23 @@ record can change the answer in a harmful way ("Right" means it can't).
 | 3096 `back_way_out` | `approvers` of the shown record | action | Right for money. If I approved a copy, it signs the shown one too |
 | 1333 `meets_a_ready_cancel` | any record | safety | Right |
 | 1783 `terms_before`, 1813 `waiting_before`, 1882 `competing`, 1914 `payments`, 1931 `proposed_again` (`.replaces`, `.author`) | one record | display | Right |
-| 2000 `cancels_asked_of_others` | each record alone | safety | Right since 00251f12 |
-| 2015 `being_cancelled_by_others` | each named payment, all records | planner | Right, goes |
-| 2035 `was_never_agreed` | any record | planner | Right, goes |
-| 2050 `cancelling`, 2060 `cancelling_before`, 2078 `is_worth_waiting_for` | any record | safety | Right, except the next line |
-| 2088 `is_its_authors_first_today` | `shown().author`, `other.author` | safety and blocking | **Wrong.** A copy can change whose first cancel it is. Goes |
-| 2117 `refused_here` | the shown record's status and payees | planner | Tolerable. Goes |
-| 2161 `likeliest_first` | `shown.author`; the largest approval count of one record, not all approvers together | **safety** | **Wrong.** Review 15 finding 1. Goes |
-| 2182 `with_a_free_coin` | drops a payment without a word | **safety** | **Wrong.** Review 15 finding 3. Goes |
-| 2210 `draft_replacing` | shortens the list when it is too large | **safety** | **Wrong.** Silent. Goes |
-| 2229 `naming_all_it_ends` | `shown().live` coins | planner | Right, but gives up silently. Goes |
-| 2481 `paid_before`, 2492 `rivals` | `Ended`, cut at 8 | planner | Fails safe for required ones: the check refuses. Shrinks |
-| 2578 `plan_around` | cuts the list at 8 | **safety** | **Wrong.** Review 15 finding 1. Goes |
+| 2000 `cancels_asked_of_others` | each record alone | safety | Right since 00251f12. Now `Facts::stops` |
+| 2015 `being_cancelled_by_others` | each named payment, all records | planner | Right. Now `Facts::free_to_spend` |
+| 2035 `was_never_agreed` | any record | planner | Right. Now on `Facts` |
+| 2050 `cancelling`, 2060 `cancelling_before`, 2078 `is_worth_waiting_for` | any record | safety | Right, except the next line. **Gone** |
+| 2088 `is_its_authors_first_today` | `shown().author`, `other.author` | safety and blocking | **Wrong.** A copy can change whose first cancel it is. **Gone** |
+| 2117 `refused_here` | the shown record's status and payees | planner | Tolerable. **Gone** |
+| 2161 `likeliest_first` | `shown.author`; the largest approval count of one record, not all approvers together | **safety** | **Wrong.** Review 15 finding 1. **Gone** |
+| 2182 `with_a_free_coin` | drops a payment without a word | **safety** | **Wrong.** Review 15 finding 3. **Gone** |
+| 2210 `draft_replacing` | shortens the list when it is too large | **safety** | **Wrong.** Silent. **Gone** |
+| 2229 `naming_all_it_ends` | `shown().live` coins | planner | Right, but gives up silently. **Gone** |
+| 2481 `paid_before`, 2492 `rivals` | `Ended`, cut at 8 | planner | `paid_before` is **gone**. `rivals` is still cut at 8 and fails safe: the payment waits |
+| 2578 `plan_around` | cuts the list at 8 | **safety** | **Wrong.** Review 15 finding 1. **Gone**: nothing is cut off without a warning |
 | 2844 `approve`, 2860 `approve_as`, 3605 `may_approve` | the shown record | safety | Right. This is the record the person sees and signs |
-| 2881 `not_while_cancelling` | any record of others | safety | Right, inherits line 2088 |
+| 2881 `not_while_cancelling` | any record of others | safety | Right, inherits line 2088. **Gone** |
 | 2906 `cancel`, 3112 `back_cancels`, 3137 `sign_cancel`, 3157 `stop`, 3219 `keep_cancel`, 3242 `log_cancel`, 3273 `log_kept_cancels` | the shown record's cancel | action | Right, but a cancel belongs to one record, so signatures can be spread over copies |
 | 3036 `way_out_of` | `state.payment` for coins and expiry; `.purpose`, `.approvers` of the shown one | safety | Coins right. Choice too loose, next line |
-| 3091 `says_it_stops` | checks only that the wanted names are included | safety | **Too weak.** Extra names pass |
+| 3091 `says_it_stops` | checks only that the wanted names are included | safety | **Fixed** in 2fccc1b7 (was: extra names pass) |
 | 3441 `keep_if_approved`, 3496 `finish` | one record's `approvals` | action | Right. k approvals on one record |
 | 3511 `stopped_by` | names in all records, all that share a coin | action | Right |
 | 3327 `decline_policy_change`, `.declined` at 3340 | a policy change, not a payment | none | Not affected |
@@ -60,7 +60,7 @@ record can change the answer in a harmful way ("Right" means it can't).
 | 705 `note_hold`, 734 `held_before` | one record's approvals and cancel | safety | Right by reading. It can miss approvals spread over copies, which delays and doesn't lose money |
 | 1324 `add_record` | copies `declined` and `cancel_asked_by` to a new record | safety | Right |
 | 1352 `can_be_taken_back` | all records and all `approved_by` | safety | Right |
-| **1363 `agreed_to_stop`** | approvals of the **transaction**, names of **one** record | **safety** | **Wrong**, below |
+| **1363 `agreed_to_stop`** | approvals of the **transaction**, names of **one** record | **safety** | **Fixed** in 2fccc1b7, below |
 | 1386 `all_share_a_coin` | the first record's coins | safety | Right, the ID covers coins |
 | 1394 `ask_to_cancel` | all records for "asked", one for the signature | safety | Right |
 | 1457 `decline` | all records | safety | Right |
@@ -69,7 +69,7 @@ record can change the answer in a harmful way ("Right" means it can't).
 | 2156 `is_approved`, 2164 `is_declined`, 2168 `still_wants`, 2172 `can_send_cancel` | one record | mixed | Right for the record at hand |
 | 2179 `payment_cancelled_by` | the first record whose cancel has this ID | display | Right |
 
-**`agreed_to_stop`: yes, a false label logged first passes.** It takes any record of the stopping transaction that
+**`agreed_to_stop`: a false label logged first passed, until 2fccc1b7.** It took any record of the stopping transaction that
 names the payment. It then counts all approvals of that transaction logged later, on any record.
 
 1. A cancel can be guessed: its coins and form are fixed. Mallory logs that same transaction first, and also names a
@@ -90,13 +90,13 @@ only if its names are exactly the ones the person asked for (`says_it_stops`, P 
 | Line | What it reads | Kind | Verdict |
 |---|---|---|---|
 | C 270 `fate`, 289 `is_called_off_by` | any move record of the spender | safety | Right |
-| C 302 `goes_home_instead` | the shown purpose and `agreed_to_stop` | safety | Wrong through `agreed_to_stop` |
-| C 378 `was_called_off` | the same | display | Wrong in the same way |
+| C 302 `goes_home_instead` | the shown purpose and `agreed_to_stop` | safety | **Fixed** in 2fccc1b7 through `agreed_to_stop` |
+| C 378 `was_called_off` | the same | display | **Fixed** in 2fccc1b7 through `agreed_to_stop` |
 | C 261, 358, 1955: `moves.approvers` | a set of payments, not a payment record | safety | Right |
 | C 533 `may_still_land`, 569 `may_land` | any record, through `find` | safety | Right. The amount shown is display |
 | C 2032 `sent_from_here`, 2568 `late_coins` | one record | display | Right |
 | C 2116 `build_moves` | the shown record's ID and coins | safety | Right, the ID covers both |
 | C 2589 `move_late_coins` | the shown record's purpose and status | action | Right. The check runs again before signing |
 | C 851, 2436 `.declined`; C 1152, 1181, 1199, 1454 `.author` | a change, not a payment | none | Not affected |
-| `address_left.rs` 17 `is_explained_by_the_log` | `state.payment(id).purpose` | warning | **Suspect.** `payment()` prefers a record that isn't a move. A false "payment" record of a move could hide the "money left" warning. Not tested |
+| `address_left.rs` 17 `is_explained_by_the_log` | `state.payment(id).purpose` | warning | **Fixed** in 2fccc1b7: any record that is a move counts |
 | `overview.rs` 245-308, 444; `app/rust/src/seen.rs` | one record | display | Right |

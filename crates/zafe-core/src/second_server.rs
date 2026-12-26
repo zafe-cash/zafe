@@ -91,7 +91,7 @@ impl Reading {
     fn rests_on(&self, state: &VaultState, payment: &LoggedPayment) -> Option<Fact> {
         let live = &payment.live;
         let may_matter = matches!(payment.purpose, Purpose::Pay(_) | Purpose::Move { .. })
-            && self.facts.stands(payment)
+            && !live.approvers.is_empty()
             && !self.is_over_for_good(payment);
         if !may_matter {
             return None;
@@ -132,6 +132,7 @@ impl Reading {
         let facts = &self.facts;
         let open = self
             .rests_on(state, payment)
+            .filter(|_| facts.stands(payment))
             .filter(|fact| !facts.is_confirmed(&fact.mined));
         let Some(fact) = open else {
             return Backing::Settled;

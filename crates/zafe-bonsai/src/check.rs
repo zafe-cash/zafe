@@ -33,8 +33,8 @@ use crate::{
     keys::MemberKey,
     members::NextSet,
     payment::{
-        self, Coin, Destination, PaidAs, Payee, PayeeAddress, PaymentError, Shape, Target,
-        FINAL_SEQUENCE, MAX_CHANGE_COINS, MAX_PAYMENT_BYTES, WAITING_SEQUENCE,
+        self, Coin, Destination, PaidAs, Payee, PaymentError, Shape, Target, FINAL_SEQUENCE,
+        MAX_CHANGE_COINS, MAX_PAYMENT_BYTES, WAITING_SEQUENCE,
     },
     rules::{is_not_too_far, leaves_full_delay, RuleBook, Rules, SEND_BLOCKS},
     spending::{period_total, that_count, CoinId, Ended, KnownTo, Left, Live, ThisPayment},
@@ -131,8 +131,6 @@ pub enum Refusal {
     CoinHeld(TxId),
     #[error("it can't replace {0}: they share no coin")]
     ReplacesNothing(TxId),
-    #[error("{0} may still go out, and nothing here rules that out")]
-    MaySendTwice(TxId),
     #[error("the cancel doesn't spend one coin of the payment")]
     CancelsNothing,
     #[error("coins may only go to the vault's current address")]
@@ -176,7 +174,6 @@ impl Refusal {
                 | Self::CrossesUpgrade(_)
                 | Self::CoinHeld(_)
                 | Self::ReplacesNothing(_)
-                | Self::MaySendTwice(_)
         )
     }
 
@@ -189,7 +186,6 @@ impl Refusal {
             | Self::Expired
             | Self::CoinHeld(_)
             | Self::ReplacesNothing(_)
-            | Self::MaySendTwice(_)
             | Self::LeavesCoins(_)
             | Self::NotOnePayment
             | Self::NotOneCoinEach => RefusalKind::Over,
@@ -682,22 +678,6 @@ fn held_coins<P>(
     }
 }
 
-fn may_send_twice<'a, P: Parameters>(
-    view: &View<'a, P>,
-    id: &TxId,
-    coins: &[CoinId],
-    payees: &[Payee],
-) -> Vec<&'a Ended> {
-    let addresses = payees.iter().map(|payee| payee.address.as_str());
-    let payees = PayeeAddress::ids(view.chain.params(), addresses);
-    view.ended
-        .iter()
-        .filter(|ended| ended.may_still_go_out && ended.id != *id)
-        .filter(|ended| ended.pays_one_of(&payees))
-        .filter(|ended| !ended.is_ruled_out_by(coins))
-        .collect()
-}
-
 struct Transfers {
     targets: Vec<Target>,
     home: Vault,
@@ -875,12 +855,6 @@ fn check_goal<P: Parameters + Clone>(
     if !matches!(goal, Goal::Move(_) | Goal::Cancel(_)) {
         held_coins(view, &[id], &coins, replaces, &mut refusals);
     }
-    if let Goal::Pay(payees) = goal {
-        for ended in may_send_twice(view, &id, &coins, payees) {
-            refusals.push(Refusal::MaySendTwice(ended.id));
-        }
-    }
-
     if !refusals.is_empty() {
         return Err(refusals);
     }

@@ -140,6 +140,7 @@ abstract class RustLibApi extends BaseApi {
     required VaultSource source,
     required String lightwalletdUrl,
     required String proposalId,
+    required bool payAnyway,
   });
 
   Future<bool> crateApiVaultOpsAskSecondServer({
@@ -1137,6 +1138,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required VaultSource source,
     required String lightwalletdUrl,
     required String proposalId,
+    required bool payAnyway,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1145,6 +1147,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_box_autoadd_vault_source(source, serializer);
           sse_encode_String(lightwalletdUrl, serializer);
           sse_encode_String(proposalId, serializer);
+          sse_encode_bool(payAnyway, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1157,7 +1160,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsApproveProposalConstMeta,
-        argValues: [source, lightwalletdUrl, proposalId],
+        argValues: [source, lightwalletdUrl, proposalId, payAnyway],
         apiImpl: this,
       ),
     );
@@ -1166,7 +1169,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiVaultOpsApproveProposalConstMeta =>
       const TaskConstMeta(
         debugName: "approve_proposal",
-        argNames: ["source", "lightwalletdUrl", "proposalId"],
+        argNames: ["source", "lightwalletdUrl", "proposalId", "payAnyway"],
       );
 
   @override
@@ -6652,6 +6655,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MayPayTwiceInfo dco_decode_box_autoadd_may_pay_twice_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_may_pay_twice_info(raw);
+  }
+
+  @protected
   PayeeBook dco_decode_box_autoadd_payee_book(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_payee_book(raw);
@@ -7449,6 +7458,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MayPayTwiceInfo dco_decode_may_pay_twice_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return MayPayTwiceInfo(
+      payment: dco_decode_String(arr[0]),
+      untilHeight: dco_decode_u_32(arr[1]),
+      others: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
   MemberChangeAction dco_decode_member_change_action(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return MemberChangeAction.values[raw as int];
@@ -7650,6 +7672,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MayPayTwiceInfo? dco_decode_opt_box_autoadd_may_pay_twice_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_may_pay_twice_info(raw);
+  }
+
+  @protected
   ProposedAgainInfo? dco_decode_opt_box_autoadd_proposed_again_info(
     dynamic raw,
   ) {
@@ -7835,8 +7863,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PaymentQuote dco_decode_payment_quote(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return PaymentQuote(
       feeZat: dco_decode_u_64(arr[0]),
       sendsAtHeight: dco_decode_opt_box_autoadd_u_32(arr[1]),
@@ -7844,9 +7872,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       countedZat: dco_decode_u_64(arr[3]),
       competesWith: dco_decode_list_String(arr[4]),
       replaces: dco_decode_list_String(arr[5]),
-      cancelFirst: dco_decode_opt_String(arr[6]),
-      maySendTwiceUntil: dco_decode_opt_box_autoadd_u_32(arr[7]),
-      changeZat: dco_decode_opt_box_autoadd_u_64(arr[8]),
+      mayPayTwice: dco_decode_opt_box_autoadd_may_pay_twice_info(arr[6]),
+      changeZat: dco_decode_opt_box_autoadd_u_64(arr[7]),
     );
   }
 
@@ -8150,8 +8177,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReviewInfo dco_decode_review_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return ReviewInfo(
       verified: dco_decode_bool(arr[0]),
       problem: dco_decode_String(arr[1]),
@@ -8162,6 +8189,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       changeZat: dco_decode_u_64(arr[6]),
       isPublic: dco_decode_bool(arr[7]),
       waits: dco_decode_bool(arr[8]),
+      mayPayTwice: dco_decode_opt_box_autoadd_may_pay_twice_info(arr[9]),
     );
   }
 
@@ -8787,6 +8815,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_lookalike_info(deserializer));
+  }
+
+  @protected
+  MayPayTwiceInfo sse_decode_box_autoadd_may_pay_twice_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_may_pay_twice_info(deserializer));
   }
 
   @protected
@@ -9867,6 +9903,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MayPayTwiceInfo sse_decode_may_pay_twice_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_payment = sse_decode_String(deserializer);
+    var var_untilHeight = sse_decode_u_32(deserializer);
+    var var_others = sse_decode_u_32(deserializer);
+    return MayPayTwiceInfo(
+      payment: var_payment,
+      untilHeight: var_untilHeight,
+      others: var_others,
+    );
+  }
+
+  @protected
   MemberChangeAction sse_decode_member_change_action(
     SseDeserializer deserializer,
   ) {
@@ -10177,6 +10226,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MayPayTwiceInfo? sse_decode_opt_box_autoadd_may_pay_twice_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_may_pay_twice_info(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   ProposedAgainInfo? sse_decode_opt_box_autoadd_proposed_again_info(
     SseDeserializer deserializer,
   ) {
@@ -10463,8 +10525,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_countedZat = sse_decode_u_64(deserializer);
     var var_competesWith = sse_decode_list_String(deserializer);
     var var_replaces = sse_decode_list_String(deserializer);
-    var var_cancelFirst = sse_decode_opt_String(deserializer);
-    var var_maySendTwiceUntil = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_mayPayTwice = sse_decode_opt_box_autoadd_may_pay_twice_info(
+      deserializer,
+    );
     var var_changeZat = sse_decode_opt_box_autoadd_u_64(deserializer);
     return PaymentQuote(
       feeZat: var_feeZat,
@@ -10473,8 +10536,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       countedZat: var_countedZat,
       competesWith: var_competesWith,
       replaces: var_replaces,
-      cancelFirst: var_cancelFirst,
-      maySendTwiceUntil: var_maySendTwiceUntil,
+      mayPayTwice: var_mayPayTwice,
       changeZat: var_changeZat,
     );
   }
@@ -10856,6 +10918,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_changeZat = sse_decode_u_64(deserializer);
     var var_isPublic = sse_decode_bool(deserializer);
     var var_waits = sse_decode_bool(deserializer);
+    var var_mayPayTwice = sse_decode_opt_box_autoadd_may_pay_twice_info(
+      deserializer,
+    );
     return ReviewInfo(
       verified: var_verified,
       problem: var_problem,
@@ -10866,6 +10931,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       changeZat: var_changeZat,
       isPublic: var_isPublic,
       waits: var_waits,
+      mayPayTwice: var_mayPayTwice,
     );
   }
 
@@ -11490,6 +11556,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_lookalike_info(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_may_pay_twice_info(
+    MayPayTwiceInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_may_pay_twice_info(self, serializer);
   }
 
   @protected
@@ -12429,6 +12504,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_may_pay_twice_info(
+    MayPayTwiceInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.payment, serializer);
+    sse_encode_u_32(self.untilHeight, serializer);
+    sse_encode_u_32(self.others, serializer);
+  }
+
+  @protected
   void sse_encode_member_change_action(
     MemberChangeAction self,
     SseSerializer serializer,
@@ -12677,6 +12763,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_lookalike_info(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_may_pay_twice_info(
+    MayPayTwiceInfo? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_may_pay_twice_info(self, serializer);
     }
   }
 
@@ -12950,8 +13049,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_64(self.countedZat, serializer);
     sse_encode_list_String(self.competesWith, serializer);
     sse_encode_list_String(self.replaces, serializer);
-    sse_encode_opt_String(self.cancelFirst, serializer);
-    sse_encode_opt_box_autoadd_u_32(self.maySendTwiceUntil, serializer);
+    sse_encode_opt_box_autoadd_may_pay_twice_info(self.mayPayTwice, serializer);
     sse_encode_opt_box_autoadd_u_64(self.changeZat, serializer);
   }
 
@@ -13219,6 +13317,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_64(self.changeZat, serializer);
     sse_encode_bool(self.isPublic, serializer);
     sse_encode_bool(self.waits, serializer);
+    sse_encode_opt_box_autoadd_may_pay_twice_info(self.mayPayTwice, serializer);
   }
 
   @protected

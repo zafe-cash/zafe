@@ -303,6 +303,7 @@ fn wire__crate__api__vault_ops__approve_proposal_impl(
             let api_source = <crate::api::vault_ops::VaultSource>::sse_decode(&mut deserializer);
             let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             let api_proposal_id = <String>::sse_decode(&mut deserializer);
+            let api_pay_anyway = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
@@ -310,6 +311,7 @@ fn wire__crate__api__vault_ops__approve_proposal_impl(
                         api_source,
                         api_lightwalletd_url,
                         api_proposal_id,
+                        api_pay_anyway,
                     )?;
                     Ok(output_ok)
                 })())
@@ -7208,6 +7210,20 @@ impl SseDecode for crate::api::payees::LookalikeInfo {
     }
 }
 
+impl SseDecode for crate::api::vault_ops::MayPayTwiceInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_payment = <String>::sse_decode(deserializer);
+        let mut var_untilHeight = <u32>::sse_decode(deserializer);
+        let mut var_others = <u32>::sse_decode(deserializer);
+        return crate::api::vault_ops::MayPayTwiceInfo {
+            payment: var_payment,
+            until_height: var_untilHeight,
+            others: var_others,
+        };
+    }
+}
+
 impl SseDecode for crate::api::members::MemberChangeAction {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7559,6 +7575,19 @@ impl SseDecode for Option<crate::api::payees::LookalikeInfo> {
     }
 }
 
+impl SseDecode for Option<crate::api::vault_ops::MayPayTwiceInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::vault_ops::MayPayTwiceInfo>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::vault_ops::ProposedAgainInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7865,8 +7894,8 @@ impl SseDecode for crate::api::vault_ops::PaymentQuote {
         let mut var_countedZat = <u64>::sse_decode(deserializer);
         let mut var_competesWith = <Vec<String>>::sse_decode(deserializer);
         let mut var_replaces = <Vec<String>>::sse_decode(deserializer);
-        let mut var_cancelFirst = <Option<String>>::sse_decode(deserializer);
-        let mut var_maySendTwiceUntil = <Option<u32>>::sse_decode(deserializer);
+        let mut var_mayPayTwice =
+            <Option<crate::api::vault_ops::MayPayTwiceInfo>>::sse_decode(deserializer);
         let mut var_changeZat = <Option<u64>>::sse_decode(deserializer);
         return crate::api::vault_ops::PaymentQuote {
             fee_zat: var_feeZat,
@@ -7875,8 +7904,7 @@ impl SseDecode for crate::api::vault_ops::PaymentQuote {
             counted_zat: var_countedZat,
             competes_with: var_competesWith,
             replaces: var_replaces,
-            cancel_first: var_cancelFirst,
-            may_send_twice_until: var_maySendTwiceUntil,
+            may_pay_twice: var_mayPayTwice,
             change_zat: var_changeZat,
         };
     }
@@ -8167,8 +8195,7 @@ impl SseDecode for crate::api::vault_ops::RefusalDetail {
             4 => crate::api::vault_ops::RefusalDetail::PolicyChanged,
             5 => crate::api::vault_ops::RefusalDetail::TooLate,
             6 => crate::api::vault_ops::RefusalDetail::Rival,
-            7 => crate::api::vault_ops::RefusalDetail::MaySendTwice,
-            8 => crate::api::vault_ops::RefusalDetail::Other,
+            7 => crate::api::vault_ops::RefusalDetail::Other,
             _ => unreachable!("Invalid variant for RefusalDetail: {}", inner),
         };
     }
@@ -8327,6 +8354,8 @@ impl SseDecode for crate::api::vault_ops::ReviewInfo {
         let mut var_changeZat = <u64>::sse_decode(deserializer);
         let mut var_isPublic = <bool>::sse_decode(deserializer);
         let mut var_waits = <bool>::sse_decode(deserializer);
+        let mut var_mayPayTwice =
+            <Option<crate::api::vault_ops::MayPayTwiceInfo>>::sse_decode(deserializer);
         return crate::api::vault_ops::ReviewInfo {
             verified: var_verified,
             problem: var_problem,
@@ -8337,6 +8366,7 @@ impl SseDecode for crate::api::vault_ops::ReviewInfo {
             change_zat: var_changeZat,
             is_public: var_isPublic,
             waits: var_waits,
+            may_pay_twice: var_mayPayTwice,
         };
     }
 }
@@ -10309,6 +10339,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::payees::LookalikeInfo>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::MayPayTwiceInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.payment.into_into_dart().into_dart(),
+            self.until_height.into_into_dart().into_dart(),
+            self.others.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::vault_ops::MayPayTwiceInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::vault_ops::MayPayTwiceInfo>
+    for crate::api::vault_ops::MayPayTwiceInfo
+{
+    fn into_into_dart(self) -> crate::api::vault_ops::MayPayTwiceInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::members::MemberChangeAction {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -10774,8 +10826,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::PaymentQuote {
             self.counted_zat.into_into_dart().into_dart(),
             self.competes_with.into_into_dart().into_dart(),
             self.replaces.into_into_dart().into_dart(),
-            self.cancel_first.into_into_dart().into_dart(),
-            self.may_send_twice_until.into_into_dart().into_dart(),
+            self.may_pay_twice.into_into_dart().into_dart(),
             self.change_zat.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -11123,8 +11174,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::RefusalDetail {
             Self::PolicyChanged => 4.into_dart(),
             Self::TooLate => 5.into_dart(),
             Self::Rival => 6.into_dart(),
-            Self::MaySendTwice => 7.into_dart(),
-            Self::Other => 8.into_dart(),
+            Self::Other => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -11328,6 +11378,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::ReviewInfo {
             self.change_zat.into_into_dart().into_dart(),
             self.is_public.into_into_dart().into_dart(),
             self.waits.into_into_dart().into_dart(),
+            self.may_pay_twice.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -13124,6 +13175,15 @@ impl SseEncode for crate::api::payees::LookalikeInfo {
     }
 }
 
+impl SseEncode for crate::api::vault_ops::MayPayTwiceInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.payment, serializer);
+        <u32>::sse_encode(self.until_height, serializer);
+        <u32>::sse_encode(self.others, serializer);
+    }
+}
+
 impl SseEncode for crate::api::members::MemberChangeAction {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13408,6 +13468,16 @@ impl SseEncode for Option<crate::api::payees::LookalikeInfo> {
     }
 }
 
+impl SseEncode for Option<crate::api::vault_ops::MayPayTwiceInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::vault_ops::MayPayTwiceInfo>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::vault_ops::ProposedAgainInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13663,8 +13733,10 @@ impl SseEncode for crate::api::vault_ops::PaymentQuote {
         <u64>::sse_encode(self.counted_zat, serializer);
         <Vec<String>>::sse_encode(self.competes_with, serializer);
         <Vec<String>>::sse_encode(self.replaces, serializer);
-        <Option<String>>::sse_encode(self.cancel_first, serializer);
-        <Option<u32>>::sse_encode(self.may_send_twice_until, serializer);
+        <Option<crate::api::vault_ops::MayPayTwiceInfo>>::sse_encode(
+            self.may_pay_twice,
+            serializer,
+        );
         <Option<u64>>::sse_encode(self.change_zat, serializer);
     }
 }
@@ -13864,8 +13936,7 @@ impl SseEncode for crate::api::vault_ops::RefusalDetail {
                 crate::api::vault_ops::RefusalDetail::PolicyChanged => 4,
                 crate::api::vault_ops::RefusalDetail::TooLate => 5,
                 crate::api::vault_ops::RefusalDetail::Rival => 6,
-                crate::api::vault_ops::RefusalDetail::MaySendTwice => 7,
-                crate::api::vault_ops::RefusalDetail::Other => 8,
+                crate::api::vault_ops::RefusalDetail::Other => 7,
                 _ => {
                     unimplemented!("");
                 }
@@ -13979,6 +14050,10 @@ impl SseEncode for crate::api::vault_ops::ReviewInfo {
         <u64>::sse_encode(self.change_zat, serializer);
         <bool>::sse_encode(self.is_public, serializer);
         <bool>::sse_encode(self.waits, serializer);
+        <Option<crate::api::vault_ops::MayPayTwiceInfo>>::sse_encode(
+            self.may_pay_twice,
+            serializer,
+        );
     }
 }
 

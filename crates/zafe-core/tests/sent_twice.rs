@@ -6,7 +6,7 @@ use common::{
     relay_vault::{start_relay_with, vault_with},
 };
 use rand::{rngs::StdRng, SeedableRng};
-use zafe_bonsai::{check::Refusal, TxId};
+use zafe_bonsai::TxId;
 use zafe_core::{
     chain_access::{ChainError, ChainServer, VaultFiles},
     file_key::FileKey,
@@ -468,11 +468,11 @@ async fn nothing_left_on(terms: Terms, seed: u64) -> Withheld {
 async fn with_nothing_left_of_the_returned_coin_only_that_payee_has_to_wait() {
     let mut vault = nothing_left_of_the_returned_coin(1213).await;
     let refused = vault.members[0].try_to_pay(SHOP, 8 * ZEC).await;
-    let Err(PayError::MaySendTwice { payment, until }) = refused else {
+    let Err(PayError::MayPayTwice(found)) = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(payment, vault.first);
-    assert!(until > vault.shown.height());
+    assert_eq!((found.payment, found.others), (vault.first, 0));
+    assert!(found.until > vault.shown.height());
     let other = vault.members[0]
         .try_to_pay(SOMEONE_ELSE, 9 * ZEC)
         .await
@@ -488,7 +488,7 @@ async fn a_second_server_that_shows_the_cancel_lifts_that_wait() {
     let mut vault = nothing_left_of_the_returned_coin(1214).await;
     let refused = vault.members[0].try_to_pay(SHOP, 8 * ZEC).await;
     assert!(
-        matches!(refused, Err(PayError::MaySendTwice { .. })),
+        matches!(refused, Err(PayError::MayPayTwice(_))),
         "{refused:?}"
     );
     let second = chain_like(&vault.shown);
@@ -508,10 +508,14 @@ async fn an_approver_asks_for_the_same_as_the_proposer() {
     let refused = vault.members[1]
         .at(async |desk| desk.approve(&again, &mut rng()).await)
         .await;
-    let Err(PayError::Refused(why)) = refused else {
+    let Err(PayError::MayPayTwice(found)) = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(why, [Refusal::MaySendTwice(vault.first)]);
+    assert_eq!(found.payment, vault.first);
+    let anyway = vault.members[1]
+        .at(async |desk| desk.approve_anyway(&again, &mut rng()).await)
+        .await;
+    assert!(anyway.is_ok(), "{anyway:?}");
 }
 
 #[tokio::test]
@@ -533,10 +537,10 @@ async fn proposing_the_next_one_before_the_cancel_doesnt_get_around_it() {
     let refused = members[1]
         .at(async |desk| desk.approve(&also, &mut rng()).await)
         .await;
-    let Err(PayError::Refused(why)) = refused else {
+    let Err(PayError::MayPayTwice(found)) = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(why, [Refusal::MaySendTwice(first)]);
+    assert_eq!(found.payment, first);
     members[1].approve(elsewhere).await;
     let once_more = members[0].pay(4 * ZEC).await;
     members[1].approve(once_more).await;
@@ -548,7 +552,7 @@ async fn a_server_that_jumps_ahead_doesnt_end_the_wait() {
     let mut vault = nothing_left_on(testnet, 1218).await;
     let refused = vault.members[0].try_to_pay(SHOP, 8 * ZEC).await;
     assert!(
-        matches!(refused, Err(PayError::MaySendTwice { .. })),
+        matches!(refused, Err(PayError::MayPayTwice(_))),
         "{refused:?}"
     );
     vault.shown.set(|node| node.height += 30_000);

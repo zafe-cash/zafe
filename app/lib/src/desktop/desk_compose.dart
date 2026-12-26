@@ -516,6 +516,7 @@ extension _DeskCompose on _SendScreenState {
             ? snap.data
             : null;
         final problem = settled && quote == null ? snap.error : null;
+        final mayPayTwice = quote?.mayPayTwice != null;
         final now = policy?.now;
         final limit =
             now == null ||
@@ -571,16 +572,23 @@ extension _DeskCompose on _SendScreenState {
                     label: proposeLabel(
                       isHiding: isHiding,
                       isDoubted: lookalikes.isNotEmpty,
+                      mayPayTwice: mayPayTwice,
                     ),
-                    kind: isHiding || lookalikes.isNotEmpty
+                    kind: isHiding || mayPayTwice || lookalikes.isNotEmpty
                         ? DeskButtonKind.secondary
                         : DeskButtonKind.primary,
                     large: true,
                     busyLabel: _busy ? 'Building transaction...' : null,
                     errorFallback: kNoProposal,
-                    enabled: _deskMayPropose(quote),
+                    enabled: quote != null,
                     afterSeen: true,
                     onPressed: _propose,
+                  ),
+                if (mayPayTwice)
+                  DeskButton(
+                    label: kWait,
+                    large: true,
+                    onPressed: _busy ? null : () => context.pop(),
                   ),
               ],
             ),
@@ -710,7 +718,7 @@ extension _DeskCompose on _SendScreenState {
                   'Approvals',
                   '${summary.threshold} of ${summary.members.length} signers',
                 ),
-                if (quote != null && quote.cancelFirst == null) ...[
+                if (quote != null) ...[
                   if (quote.changeZat case final change?
                       when change > BigInt.zero)
                     DeskFact(kHeldWithIt, backAfterSent(change, hide: hide)),
@@ -730,11 +738,8 @@ extension _DeskCompose on _SendScreenState {
     );
   }
 
-  bool _deskMayPropose(rust.PaymentQuote? quote) =>
-      quote != null && quote.cancelFirst == null;
-
   void _deskPressPropose(rust.PaymentQuote? quote) {
-    if (_deskMayPropose(quote)) {
+    if (quote != null) {
       unawaited(_deskPropose.currentState?.run());
     }
   }
@@ -930,29 +935,18 @@ extension _DeskCompose on _SendScreenState {
     final total = payments.fold(BigInt.zero, (sum, p) => sum + p.amountZat);
     Widget strip(Widget child) =>
         Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
-    if (quote.cancelFirst case final first?) {
-      final (title, body) = _cancelFirstWords(
-        first,
-        payments,
-        maySendTwiceUntil: quote.maySendTwiceUntil,
-      );
-      return [
-        strip(
-          DeskNext(
-            title,
-            body: body,
-            icon: DeskIcons.warn,
-            tone: DeskTone.warn,
-            onTap: _known(first) == null
-                ? null
-                : () => unawaited(context.push('/proposal/$first')),
-          ),
-        ),
-      ];
-    }
     final at = quote.sendsAtHeight;
     final by = quote.approveByHeight;
     return [
+      if (_mayPayTwice(quote) case final line?)
+        strip(
+          DeskNext(
+            line,
+            icon: DeskIcons.warn,
+            tone: DeskTone.warn,
+            onTap: _opens(quote.mayPayTwice!.payment),
+          ),
+        ),
       if (_twinOf(payments) case final twin?)
         strip(
           DeskNext(

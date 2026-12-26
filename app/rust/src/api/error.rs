@@ -354,11 +354,7 @@ impl From<PayError> for ZafeError {
             PayError::QuoteChanged => (ZafeErrorKind::QuoteChanged, None),
             PayError::NoLog(_) => (ZafeErrorKind::Network, None),
             PayError::BackupFirst => (ZafeErrorKind::BackupFirst, None),
-            PayError::CancelFirst(_) => (
-                ZafeErrorKind::PaymentRefused,
-                Some("a payment is still being cancelled. Try again when it's done"),
-            ),
-            PayError::MaySendTwice { .. } => (
+            PayError::MayPayTwice(_) => (
                 ZafeErrorKind::PaymentRefused,
                 Some("an earlier payment to the same address may still go out"),
             ),
@@ -418,8 +414,8 @@ impl From<PayError> for ZafeError {
         }
         let error = Self::new(kind, message.map_or_else(|| e.to_string(), str::to_owned));
         match e {
-            PayError::CancelFirst(id) | PayError::MaySendTwice { payment: id, .. } => Self {
-                blocking_payment: Some(id.to_string()),
+            PayError::MayPayTwice(found) => Self {
+                blocking_payment: Some(found.payment.to_string()),
                 ..error
             },
             _ => error,

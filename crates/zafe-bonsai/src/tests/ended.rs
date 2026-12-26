@@ -30,7 +30,6 @@ fn ended(number: u8, spends: &[u8], only_without_it: &[u8], beside: &[u8], outfl
         cant_be_beside: beside.iter().map(|number| id(*number)).collect(),
         outflow,
         payees: ids_of(&legacy_payee(1)),
-        may_still_go_out: true,
     }
 }
 
@@ -99,37 +98,6 @@ fn a_payment_just_ended_is_counted_once() {
         ..same
     };
     assert_eq!(total(&[], &[shallow], &[same], &[10], 5), 8);
-}
-
-fn refusals_with(change: impl Fn(&mut Ended), spends: u8) -> Vec<Refusal> {
-    let mut world = World::new();
-    let mut before = ended(9, &[7], &[1], &[50], 8);
-    change(&mut before);
-    world.ended = vec![before];
-    let payees = [legacy_payee(ZEC)];
-    let draft = honest_draft(&world, &[coin(spends, COIN)], &payees, None);
-    world.refusals(&forge(&world, &draft), &payees)
-}
-
-#[test]
-fn the_same_payee_is_paid_again_only_when_that_rules_the_first_out() {
-    let again = [Refusal::MaySendTwice(id(9))];
-    assert_eq!(refusals_with(|_| {}, 2), again);
-    assert_eq!(refusals_with(|_| {}, 1), []);
-    assert_eq!(refusals_with(|before| before.outflow = 0, 2), again);
-}
-
-#[test]
-fn other_payees_and_what_is_surely_over_are_left_alone() {
-    let other = legacy_payee_at(9, ZEC);
-    assert_eq!(
-        refusals_with(|before| before.payees = ids_of(&other), 2),
-        []
-    );
-    assert_eq!(
-        refusals_with(|before| before.may_still_go_out = false, 2),
-        []
-    );
 }
 
 #[test]

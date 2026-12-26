@@ -67,7 +67,7 @@ A member who lost both phone and backup is replaced (§7). More than n − k suc
 ## 5. Payments
 
 1. **Propose.** The app builds a v7 PCZT with the vault's coins, payees, change to the same address, the
-   exact ZIP 317 fee, and an expiry of 7 days or the vault's setting.
+   exact ZIP 317 fee, and an expiry of 3 days or the vault's setting.
 2. **Check.** Every app checks it on its own before signing, and refuses otherwise:
    - this network, v7, the current branch ID, no other transparent inputs, no Sapling or Orchard part,
      no real Ironwood spends
@@ -89,13 +89,27 @@ still be mined. A payment that replaces others must spend a coin of each, so onl
 
 **Payments that ended early.** A payment that was taken back, declined by enough members, or not approved
 within 24 hours can still be finished by other software until it expires. In Zafe it is closed: nobody can
-approve it, not even a member who declined it. Its coins can be spent again. A new payment to the same payee spends
-one coin of each such payment, so only one of them can be mined, with two exceptions today: beyond 8 such payments,
-and when a waiting payment holds its coins. Then the payee can be paid twice if a dishonest member finishes the old one,
-and nobody is warned yet (tracker, review 15, findings 1 and 3). A payment to someone else spends such a coin only
-when it needs the coins or would otherwise wait. Every ended payment whose coin a new one spends is named in
-`replaces`, or whoever signed the ended one couldn't approve (`Desk::naming_all_it_ends`). An approval still counts after the
-payment it replaced has expired.
+approve it, not even a member who declined it. Its coins can be spent again.
+
+**Paying the same payee again** (`Facts::earlier_to`). Every phone makes one list from its own view of the log: payments
+to one of these payees that have at least one signature, were given up or are being cancelled, and can still go out.
+A signature counts wherever it was logged, so a copy or another label takes nothing off the list. Two payments that spend
+the same coin can't both be mined.
+
+- The proposer's app adds a coin of each payment on the list, where it fits (`Desk::draft_spending`): a coin that is free, and no
+  extra wait. After a mined cancel it doesn't take one that another open payment spends, or two ordinary bills would collide. The payments of one signer can't push another's to the back (`each_signer_in_turn`). After 8 that
+  don't fit it stops looking.
+- Every phone, the proposer's and each approver's, asks its own list what this payment does not rule out
+  (`Facts::may_pay_twice`). If anything is left it says so before the tap, in one sentence: the latest one
+  that another member signed, "and N more", with **Wait** and **Pay anyway**. The answer is read again from the newest log
+  when the approval is posted, once. After **Pay anyway** nothing asks again.
+- It warns and never refuses. An approval is final: nothing asks an earlier approver again. So a payment that is given
+  up after the new one got its k approvals isn't covered.
+- An open payment to the same payee that nobody gave up is an ordinary second bill. It isn't on the list.
+
+Whoever signed an ended payment can approve a new one that spends its coin, whether the new one names it or not
+(`Facts::all_it_ends`). An approval still counts after the payment it replaced has expired. A payment to somebody else
+takes no coin for this.
 
 **Coins of open payments.** A new payment avoids coins that any open payment spends, if the others are enough.
 Otherwise two members proposing at the same moment would pick the same coin, and one payment would fail.
@@ -214,20 +228,16 @@ that was cancelled. (Review 12a: it could send that one and the one made in its 
 of 10.) Two layers answer this.
 
 **1. By construction** (`spending::Ended`, `Facts::ended`). A payment that lost its coins to another transaction,
-isn't surely past its expiry (+ 30 blocks) and has k approvals, or this phone's, may still go out. A coin that one
+isn't surely past its expiry (+ 30 blocks) may still go out until two servers confirm what took its
+coins, whoever signed it. A coin that one
 of its own coins became (what the cancel or the move paid, and change from that) exists only if it did *not* go
 out. So a transaction that spends such a coin can never be mined beside it: the network refuses one of the two.
 
-- **Same payee**: a new payment to a payee the ended one pays must spend such a coin (`Refusal::MaySendTwice`).
+- **Same payee**: a new payment to a payee the ended one pays spends such a coin where it fits, or the phone warns.
   It doesn't matter which of the two was proposed first. Payees are compared by what their addresses decode to
   (`PayeeId`; in the app `PayeeKey`), never as text: one payee can be written in several ways.
 - **The limit**: the ended payment still counts for its period, unless the new one spends such a coin. Then only the
   larger of the two counts. It never counts beside what took its place.
-- The proposer's app adds the coin, whatever its size, next to the others. The approvers' apps check it. It must add
-  one only for payments that may still go out. For one to the same payee with fewer than k approvals it takes a
-  coin only if that adds no input and no fee and no open payment spends it, so such payments can't fill a payment
-  (tested with ten in a 2-of-3, 3-of-5 and 5-of-6) and don't make two others collide. Without it, whoever approved
-  the ended one refuses, and proposes it again.
 - **A payment to anyone else** goes on as usual and never takes a returned coin for safety's sake. What stays open: a payee
   who gives a truly different address while the server lies. (Tried and taken out, review 14: taking a returned coin
   for any payee whenever it cost nothing made unrelated payments collide after every cancel.) If there is a choice, the required coin
@@ -238,8 +248,8 @@ out. So a transaction that spends such a coin can never be mined beside it: the 
 - The page's "used this period" doesn't count ended payments. The next payment usually spends the returned coin, and
   then only the larger counts, so showing both would mislead. The review shows what counts for that payment.
 - **No such coin left** (spent, or held by another payment): over the limit the new payment waits, as any other. To
-  the same payee it can't be proposed until the ended one is surely past its expiry or a second server confirms
-  (layer 2). Every other payment goes on.
+  the same payee the phone warns until the ended one is surely past its expiry or a second server confirms
+  (layer 2).
 - **Nobody can block others with it**: an ended payment only matters with k approvals or this phone's own. It holds
   no coins.
 - **Member changes**: payments of the earlier vault count the same way for those who were there. A phone restored from
@@ -254,22 +264,15 @@ out. So a transaction that spends such a coin can never be mined beside it: the 
   new address, which every member who stays controls, and the payments made since are void: they spend coins the
   call-off returned. Every phone follows the move then.
 
-**When the others refuse a newcomer's payment.** A new member pays someone the earlier group had cancelled a payment
-to. Their app can't know, the others refuse, and proposing it again from the same phone gives the same payment. So
-the way on is on the phone that refuses: **Propose again** there makes the same payment (payees, amounts, messages,
-through the usual review). `Desk::plan` treats the refused one as given up: the new one names it in `replaces`, and
-spends one of its coins *and* one that rules out the cancelled payment. Of the three only one can ever be mined, and
-if two members do it at once, one of theirs. The refusing member's approval counts, the newcomer approves the new
-one. No new kind of log entry is needed. The newcomer's page opens the new one (`Desk::proposed_again`), and after
-four hours without an answer, and once its 24 hours are over, it says to ask. Without a free coin the refusing page gives the date instead. On mainnet it is
-rare: once the second server confirms the cancel, the newcomer's own payment is approved as it is. A request from a
-linked computer is planned on its phone, so the same holds.
+**When a newcomer pays somebody again.** A new member can't read the earlier log, so their app doesn't know of a payment
+the earlier group cancelled. The other members' phones do, and warn before they approve.
 
 **A payment taken back or being cancelled, then made again.** Its author's signature is in the log, so k − 1 dishonest
 members can still finish it. The new payment to that payee replaces it (spends one of its coins) if any record of it was
 taken back, whatever a copy says. If someone logged a copy or an approval first, it can't be taken back and its cancel needs k
 signatures. While that cancel waits and the payment has fewer than k approvals, the new payment replaces both; once the
-cancel has k, a payment to that payee waits until it is mined (`CancelFirst`).
+cancel has k, its coins stay with it: a new payment to that payee takes other coins and the phone warns, or it has to wait for
+the money.
 
 **A payment that ran out while a server hid it** (`Facts::ran_out_unseen`): it had k approvals, it is past its time
 and one of its coins still looks unspent. A new payment to the same address has to spend one of its coins, if one is

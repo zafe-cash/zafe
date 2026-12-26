@@ -12,7 +12,10 @@ pub mod chain;
 pub mod relay_vault;
 
 pub fn regtest_terms() -> Terms {
-    Terms::new(&ZafeNetwork::from_name("regtest").unwrap())
+    Terms {
+        proposal_expiry_blocks: 7 * 3456,
+        ..Terms::new(&ZafeNetwork::from_name("regtest").unwrap())
+    }
 }
 
 pub fn descriptor(

@@ -143,10 +143,25 @@ final _trustedAsk = change(
   waitSecs: 2 * 86400,
 );
 
-final _paysTwice = reviewRefused(
+final _paysTwice = reviewOk(
+  mayPayTwice: mayPayTwice('gone', heightAt(goesOut)),
+);
+
+final _paysMoreThanTwice = reviewOk(
+  mayPayTwice: mayPayTwice('gone', heightAt(goesOut), others: 2),
+);
+
+final _replacedByAnother = reviewRefused(
   rust.RefusalReason.over,
-  detail: rust.RefusalDetail.maySendTwice,
-  rival: 'gone',
+  detail: rust.RefusalDetail.rival,
+  rival: 'n',
+);
+
+final _givenUp = pay(
+  'gone',
+  amount: 30,
+  author: ravi,
+  stage: rust.ProposalStage.cancelled,
 );
 
 rust.ProposedAgainInfo _proposedAgain({required String by}) =>
@@ -208,7 +223,6 @@ class _Case {
     this.seatFails = false,
     this.left = false,
     this.crowd = members.RoomCrowd.usual,
-    this.again,
     this.serverClock,
     this.contact,
     this.backups = const {},
@@ -242,7 +256,6 @@ class _Case {
   final bool seatFails;
   final bool left;
   final members.RoomCrowd crowd;
-  final rust.PaymentQuote? again;
   final List<rust.UnapprovedSpendDetail> unapproved;
   final FakeVault Function()? vault;
   final bool keyboard;
@@ -1088,20 +1101,18 @@ List<_Case> _cases() => [
     'request-same-payee',
     '/proposal/a',
     review: _paysTwice,
-    again: quoteOf(),
-    items: [_newcomers()],
+    items: [_newcomers(), _givenUp],
   ),
   _Case(
-    'request-same-payee-until',
+    'request-same-payee-more',
     '/proposal/a',
-    review: _paysTwice,
-    again: quoteOf(maySendTwiceUntil: heightAt(goesOut)),
-    items: [_newcomers()],
+    review: _paysMoreThanTwice,
+    items: [_newcomers(), _givenUp],
   ),
   _Case(
     'request-proposed-again',
     '/proposal/a',
-    review: _paysTwice,
+    review: _replacedByAnother,
     items: [
       _newcomers(again: _proposedAgain(by: ravi)),
       _secondTry,
@@ -1166,9 +1177,9 @@ List<_Case> _cases() => [
     items: [_rival],
   ),
   _Case(
-    'review-cancelling-first',
+    'review-same-payee',
     '/send?amount=80&memo=Q1 grants',
-    quote: quoteOf(cancelFirst: 'c1'),
+    quote: quoteOf(mayPayTwice: mayPayTwice('c1', heightAt(goesOut))),
     items: [
       pay(
         'c1',
@@ -1772,29 +1783,6 @@ List<_Case> _cases() => [
       ),
     ],
     atOldAddress: {'a'},
-  ),
-  _Case(
-    'pay-again-waits',
-    '/proposal/a',
-    items: [
-      pay(
-        'a',
-        author: me,
-        approvals: [me],
-        waits: false,
-        stage: rust.ProposalStage.stopped,
-        steps: [..._mine, step(rust.ProposalStep.takenBack, me, _cancelAt)],
-      ),
-      pay(
-        'c1',
-        amount: 15,
-        author: ravi,
-        approvals: [maya, me],
-        stage: rust.ProposalStage.cancelling,
-        cancelSigners: [me, maya],
-      ),
-    ],
-    again: quoteOf(cancelFirst: 'c1'),
   ),
   _Case('request-moving', '/proposal/a', items: [pay('a')], changes: [_moving]),
   const _Case(
@@ -3086,7 +3074,6 @@ void main() {
             quote: c.quote,
             failCancel: c.failCancel,
             after: c.onCall,
-            again: c.again,
             serverClock: switch (c.reading) {
               final r? => readUntil(r.readTo, r.height),
               null => c.serverClock,

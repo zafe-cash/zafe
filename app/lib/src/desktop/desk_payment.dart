@@ -72,6 +72,8 @@ class DeskPaymentRequest extends ConsumerWidget {
           if (cancelAlert(input, why) case final alert)
             DeskAlertStrip(alert.title, body: alert.body, isUrgent: false),
         if (doubted) DeskAlertStrip(model.pill!, body: model.line),
+        if (model.mayPayTwice case final line?)
+          MustSee(what: line, child: DeskAlertStrip(line, isUrgent: false)),
         if (amountZat != null)
           _Amount(zat: amountZat, isMuted: doubted, isHidden: false),
         if (p.payments.isEmpty)

@@ -9,8 +9,7 @@ use rust_lib_zafe::api::{
     vault_log,
     vault_ops::{
         self, ChangeDeclineResult, MyVote, PastKind, PastPayment, PaymentInput, ProposalInfo,
-        ProposalStage, RefusalDetail, RefusalReason, SentBefore, SpenderKind, VaultSource,
-        VaultSourceKind,
+        ProposalStage, SentBefore, SpenderKind, VaultSource, VaultSourceKind,
     },
 };
 
@@ -227,7 +226,7 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     let review = vault_ops::review_proposal(b.source(), server(), id.clone()).unwrap();
     assert!(review.verified && review.is_public && !review.waits);
     assert_eq!(review.fee_zat, fee);
-    let approved = vault_ops::approve_proposal(b.source(), server(), id.clone()).unwrap();
+    let approved = vault_ops::approve_proposal(b.source(), server(), id.clone(), false).unwrap();
     assert!(approved.completed);
     assert_eq!(
         vault_ops::send_proposal(b.source(), server(), id.clone()).unwrap(),
@@ -265,7 +264,7 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     let large = vault_ops::propose_payment(b.source(), server(), pay(4 * ZEC)).unwrap();
     let review = vault_ops::review_proposal(a.source(), server(), large.clone()).unwrap();
     assert!(review.waits);
-    let approved = vault_ops::approve_proposal(a.source(), server(), large.clone()).unwrap();
+    let approved = vault_ops::approve_proposal(a.source(), server(), large.clone(), false).unwrap();
     assert!(!approved.completed);
     let waiting = b.payment(&large);
     assert_eq!(waiting.stage, ProposalStage::Waiting);
@@ -338,10 +337,8 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     let nobody = "http://127.0.0.1:1".to_owned();
     let cancel = vault_ops::cancel_proposal(a.source(), nobody, mine_alone.clone()).unwrap();
     assert_eq!(cancel.missing_signatures, 1);
-    let held = vault_ops::propose_payment(b.source(), server(), pay(ZEC)).unwrap_err();
-    assert_eq!(held.kind, ZafeErrorKind::PaymentRefused);
     let quote = vault_ops::quote_payment(b.source(), server(), pay(ZEC)).unwrap();
-    assert_eq!(quote.cancel_first, Some(mine_alone.clone()));
+    assert!(quote.may_pay_twice.is_none(), "one coin, one of the two");
     assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelling);
     mine(1);
     assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelled);
@@ -360,11 +357,11 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
 fn pay_two_and_cancel_one(phones: &[Phone; 2]) -> [String; 2] {
     let [a, b] = phones;
     let paid = vault_ops::propose_payment(a.source(), server(), pay(2 * ZEC)).unwrap();
-    vault_ops::approve_proposal(b.source(), server(), paid.clone()).unwrap();
+    vault_ops::approve_proposal(b.source(), server(), paid.clone(), false).unwrap();
     vault_ops::send_proposal(b.source(), server(), paid.clone()).unwrap();
     mine(1);
     let stopped = vault_ops::propose_payment(a.source(), server(), pay(7 * ZEC)).unwrap();
-    vault_ops::approve_proposal(b.source(), server(), stopped.clone()).unwrap();
+    vault_ops::approve_proposal(b.source(), server(), stopped.clone(), false).unwrap();
     assert_eq!(a.payment(&stopped).stage, ProposalStage::Waiting);
     vault_ops::cancel_proposal(a.source(), server(), stopped.clone()).unwrap();
     assert_eq!(b.payment(&stopped).stage, ProposalStage::Cancelling);
@@ -661,21 +658,18 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     assert!(total > arrived + 2 * ZEC - ZEC / 100, "{total}");
     let hers = vault_ops::propose_payment(carol.source(), server(), pay(ZEC)).unwrap();
     let review = vault_ops::review_proposal(phones[1].source(), server(), hers.clone()).unwrap();
-    assert_eq!(review.refusal, Some(RefusalReason::Over));
-    assert_eq!(review.detail, Some(RefusalDetail::MaySendTwice));
-    assert!(carol.payment(&hers).proposed_again.is_none());
-    let paid = vault_ops::propose_payment(phones[1].source(), server(), pay(ZEC)).unwrap();
-    let again = carol.payment(&hers).proposed_again.unwrap();
-    assert_eq!(again.id, paid);
-    assert!(!again.i_approved);
-    assert!(phones[1].payment(&hers).proposed_again.unwrap().i_approved);
-    let hers_again = carol.payment(&paid);
-    assert_eq!(hers_again.payments[0].address, PAYEE);
-    assert_eq!((hers_again.total_zat, hers_again.approvals.len()), (ZEC, 1));
-    vault_ops::approve_proposal(carol.source(), server(), paid.clone()).unwrap();
+    assert_eq!(review.refusal, None);
+    let earlier = review.may_pay_twice.unwrap();
+    assert_eq!((earlier.payment, earlier.others), (open.clone(), 1));
+    let approve =
+        |anyway| vault_ops::approve_proposal(phones[1].source(), server(), hers.clone(), anyway);
+    assert_eq!(
+        approve(false).err().map(|error| error.kind),
+        Some(ZafeErrorKind::PaymentRefused)
+    );
+    approve(true).unwrap();
     mine(1);
-    assert_eq!(carol.payment(&paid).stage, ProposalStage::Sent);
-    assert_ne!(carol.payment(&hers).stage, ProposalStage::Sent);
+    assert_eq!(carol.payment(&hers).stage, ProposalStage::Sent);
 }
 
 #[test]
@@ -688,7 +682,7 @@ fn without_a_limit_a_removal_moves_the_money_in_the_next_block() {
     let [a, b, c] = &mut phones;
     let old_address = vault_ops::vault_address(a.source(), server()).unwrap();
     let paid = vault_ops::propose_payment(a.source(), server(), pay(2 * ZEC)).unwrap();
-    vault_ops::approve_proposal(b.source(), server(), paid.clone()).unwrap();
+    vault_ops::approve_proposal(b.source(), server(), paid.clone(), false).unwrap();
     vault_ops::send_proposal(b.source(), server(), paid.clone()).unwrap();
     mine(1);
     let total = a.balance().total_zat;

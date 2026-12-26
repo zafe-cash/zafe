@@ -13,7 +13,7 @@ rust.PaymentQuote quoted({
   bool waits = false,
   num change = 19.9999,
   List<String> rivals = const [],
-  String? cancelFirst,
+  rust.MayPayTwiceInfo? mayPayTwice,
 }) => rust.PaymentQuote(
   feeZat: BigInt.from(10000),
   sendsAtHeight: waits ? heightAt(goesOut) : null,
@@ -21,7 +21,7 @@ rust.PaymentQuote quoted({
   countedZat: zat(18.5),
   competesWith: rivals,
   replaces: const [],
-  cancelFirst: cancelFirst,
+  mayPayTwice: mayPayTwice,
   changeZat: zat(change),
 );
 
@@ -82,9 +82,9 @@ void main() {
         items: [waiting],
       ),
       pays(
-        '07-cancel-first',
+        '07-same-payee',
         paying(12.5),
-        quote: quoted(cancelFirst: 'c'),
+        quote: quoted(mayPayTwice: mayPayTwice('c', heightAt(goesOut))),
         items: [cancelling],
       ),
       pays(
