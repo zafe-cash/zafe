@@ -1,7 +1,7 @@
 pub mod common;
 
 use common::{
-    chain::{TestChain, NOW, START, ZEC},
+    chain::{chain_like, TestChain, NOW, START, ZEC},
     regtest_terms,
     relay_vault::{spend_the_budget, start_counted_relay, start_relay_with, vault_with, Requests},
 };
@@ -26,9 +26,10 @@ use zafe_core::{
     node::{self, append_event, load_state, NodeError, Terms, VaultMaterial},
     overview::{changes_of, ChangeView, Overview, PolicyChangeView},
     pairs::{crowd, Crowd, MOST_PAIRS, USUAL_PAIRS},
-    payments::{Cancelled, Desk, PayError, PaymentStatus, SendResult},
+    payments::{Cancelled, Desk, PayError, PaymentStatus, ProposedAgain, SendResult},
     relay_client::RelayClient,
     sas::PAIR_WORDS,
+    second_server::ask_a_second_server,
     state_dir,
     vault::{ChangeSigned, PayeeTerms, Purpose, VaultError, VaultEvent, VaultState},
     zrng::zrng,
@@ -1701,7 +1702,7 @@ async fn a_move_without_a_policy_is_open_for_a_day_and_restoring_midway_works() 
 
     let lost = &world.members[1];
     let (relay, chain) = (world.relay.clone(), world.chain.clone());
-    let id = Identity::from_seeds(lost.id.seeds().clone());
+    let id = Identity::from_seeds(lost.id.seeds().clone().clone());
     let mut before = lost.material.clone();
     before.next = None;
     world.members[1] = Member::new(&relay, id, before, &chain);
@@ -2305,7 +2306,7 @@ async fn getting_ready_for_a_second_change_costs_no_seat_in_the_first() {
 
     let lost = &world.members[1];
     let (relay, chain) = (world.relay.clone(), world.chain.clone());
-    let id = Identity::from_seeds(lost.id.seeds().clone());
+    let id = Identity::from_seeds(lost.id.seeds().clone().clone());
     let mut restored = Member::new(&relay, id, with_the_second_saved, &chain);
     assert!(restored.follow().await.unwrap());
     assert_eq!(restored.material.descriptor.members.len(), 2);
@@ -7596,4 +7597,220 @@ async fn a_change_called_off_only_on_one_server_moves_the_money_once_and_everyon
     }
     let next = world.members[0].pay(ZEC).await.unwrap();
     world.members[1].approve(next).await.unwrap();
+}
+
+async fn after_two_changes(seed: u64) -> (World, [String; 2]) {
+    let mut world = world((2, 3), seed, None, &[30 * ZEC]).await;
+    let mut addresses = vec![world.address.clone()];
+    for round in 1..=2 {
+        let (change, joiner, material) = world.replace_the_third(seed + 10 * round).await;
+        for member in &mut world.members[0..2] {
+            member.approve_change(change).await.unwrap();
+        }
+        world.chain.mine(1);
+        for member in &mut world.members[0..2] {
+            assert!(member.follow().await.unwrap());
+        }
+        addresses.push(next_address(&material));
+        let joined = joiner.settle(material, &world.chain);
+        world.members[2] = joined;
+        if round == 1 {
+            world.members.rotate_left(1);
+        }
+    }
+    (world, [addresses[0].clone(), addresses[1].clone()])
+}
+
+async fn move_what_is_late(world: &mut World) {
+    for member in &mut world.members {
+        let _ = member
+            .at(async |desk| desk.move_late_coins(&mut rng()).await)
+            .await
+            .unwrap();
+    }
+    world.chain.mine(1);
+}
+
+async fn late_money_arrives(also_at_the_first_address: bool, seed: u64) -> Vec<(u64, usize, u8)> {
+    let (mut world, [first, second]) = after_two_changes(seed).await;
+    if also_at_the_first_address {
+        world.chain.fund(&first, &[ZEC / 100]);
+    }
+    world.chain.fund(&second, &[5 * ZEC]);
+    world.chain.mine(40);
+    move_what_is_late(&mut world).await;
+    late(&mut world.members[0]).await
+}
+
+#[tokio::test]
+async fn late_money_at_the_last_address_can_be_moved() {
+    assert_eq!(late_money_arrives(false, 1310).await, []);
+}
+
+#[tokio::test]
+async fn a_strangers_coin_at_an_older_address_doesnt_lock_late_money_at_the_last_one() {
+    assert_eq!(late_money_arrives(true, 1340).await, [(ZEC / 100, 1, 2)]);
+}
+
+struct CancelledBefore {
+    world: World,
+    newcomer: Member,
+    cancelled: TxId,
+}
+
+async fn a_newcomer_after_a_cancel(seed: u64) -> CancelledBefore {
+    let mut world = world((2, 3), seed, Some(policy()), &[30 * ZEC, 20 * ZEC]).await;
+    let cancelled = world.members[0].pay(4 * ZEC).await.unwrap();
+    world.members[1].approve(cancelled).await.unwrap();
+    world.chain.set(|node| node.mempool.clear());
+    let answer = world.members[0]
+        .at(async |desk| desk.cancel(&cancelled, &mut rng()).await)
+        .await
+        .unwrap();
+    let Ok(Cancelled::Replaced(way_out)) = answer else {
+        panic!("{answer:?}");
+    };
+    world.chain.set(|node| node.mempool.clear());
+    world.members[1].approve(way_out).await.unwrap();
+    world.chain.mine(1);
+    let (change, joiner, material) = world.replace_the_third(seed + 1).await;
+    for member in &mut world.members[0..2] {
+        member.approve_change(change).await.unwrap();
+    }
+    let ChangeStatus::Approved {
+        sends_at: Some(moves_at),
+    } = world.members[0].change(change).await
+    else {
+        panic!("the move waits");
+    };
+    world.chain.mine_to(moves_at);
+    world.members[0].sync().await;
+    world.chain.mine(1);
+    for member in &mut world.members[0..2] {
+        assert!(member.follow().await.unwrap());
+    }
+    world
+        .chain
+        .fund(&next_address(&material), &[100 * ZEC, 101 * ZEC]);
+    world.chain.mine(1);
+    let newcomer = joiner.settle(material, &world.chain);
+    CancelledBefore {
+        world,
+        newcomer,
+        cancelled,
+    }
+}
+
+fn is_refused_for(refused: &Result<(), PayError>, payment: TxId) -> bool {
+    matches!(refused, Err(PayError::Refused(why)) if *why == [Refusal::MaySendTwice(payment)])
+}
+
+async fn seen_again(member: &mut Member, payment: TxId) -> Option<ProposedAgain> {
+    member
+        .at(async |desk| {
+            let found = desk.state().payment(&payment).unwrap();
+            desk.proposed_again(desk.state(), found)
+        })
+        .await
+        .unwrap()
+}
+
+async fn proposed_again_by_two(seed: u64, amount: u64) -> (CancelledBefore, [TxId; 3]) {
+    let mut now = a_newcomer_after_a_cancel(seed).await;
+    let hers = now.newcomer.pay(amount).await.unwrap();
+    for member in &mut now.world.members[0..2] {
+        let refused = member.approve(hers).await;
+        assert!(is_refused_for(&refused, now.cancelled), "{refused:?}");
+    }
+    let first = now.world.members[0].pay(amount).await.unwrap();
+    let second = now.world.members[1].pay(amount).await.unwrap();
+    let state = now.newcomer.state().await;
+    let [original, first_of_two, second_of_two] =
+        [hers, first, second].map(|id| state.payment(&id).unwrap());
+    for again in [first_of_two, second_of_two] {
+        assert!(again.replaces.contains(&hers));
+        assert!(again.live.shares_a_coin(&original.live.coins));
+        assert_eq!(again.purpose, original.purpose);
+        assert_eq!(again.live.approvers.len(), 1, "only who proposed it");
+    }
+    assert!(first_of_two.live.shares_a_coin(&second_of_two.live.coins));
+    let seen = seen_again(&mut now.newcomer, hers).await.unwrap();
+    assert_eq!(
+        (seen.id, seen.author, seen.i_approved),
+        (second, now.world.members[1].pk(), false)
+    );
+    let own = seen_again(&mut now.world.members[1], hers).await.unwrap();
+    assert!(own.i_approved);
+    now.newcomer.approve(first).await.unwrap();
+    (now, [hers, first, second])
+}
+
+#[tokio::test]
+async fn a_newcomers_refused_payment_proposed_again_by_two_is_paid_once() {
+    let (mut now, [hers, first, second]) = proposed_again_by_two(1350, 4 * ZEC).await;
+    now.world.chain.mine(1);
+    let paid = now.newcomer.payment(first).await;
+    assert!(matches!(paid, PaymentStatus::Mined { .. }), "{paid:?}");
+    for other in [hers, second] {
+        let status = now.newcomer.payment(other).await;
+        assert!(
+            matches!(status, PaymentStatus::CoinsSpentElsewhere { .. }),
+            "{status:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_newcomers_refused_payment_over_the_limit_waits_when_it_is_proposed_again() {
+    let (mut now, [_, first, _]) = proposed_again_by_two(1352, 12 * ZEC).await;
+    let status = now.newcomer.payment(first).await;
+    assert!(
+        matches!(status, PaymentStatus::Waiting { .. }),
+        "{status:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_different_payment_to_that_payee_leaves_the_newcomers_alone() {
+    let mut now = a_newcomer_after_a_cancel(1354).await;
+    let hers = now.newcomer.pay(4 * ZEC).await.unwrap();
+    let other = now.world.members[0].pay(3 * ZEC).await.unwrap();
+    let state = now.newcomer.state().await;
+    assert!(state.payment(&other).unwrap().replaces.is_empty());
+    assert_eq!(seen_again(&mut now.newcomer, hers).await, None);
+}
+
+#[tokio::test]
+async fn a_newcomers_payment_is_approved_as_it_is_once_a_second_server_shows_the_cancel() {
+    let mut now = a_newcomer_after_a_cancel(1356).await;
+    let mut second = chain_like(&now.world.chain);
+    for member in &mut now.world.members[0..2] {
+        let wanted = member
+            .at(async |desk| desk.for_a_second_server().unwrap())
+            .await
+            .unwrap();
+        assert!(ask_a_second_server(&mut second, &member.files, &wanted)
+            .await
+            .unwrap());
+    }
+    let hers = now.newcomer.pay(4 * ZEC).await.unwrap();
+    now.world.members[0].approve(hers).await.unwrap();
+    now.world.chain.mine(1);
+    let paid = now.newcomer.payment(hers).await;
+    assert!(matches!(paid, PaymentStatus::Mined { .. }), "{paid:?}");
+}
+
+#[tokio::test]
+async fn a_phone_restored_after_the_change_still_knows_what_was_cancelled_before_it() {
+    let mut now = a_newcomer_after_a_cancel(1358).await;
+    let lost = &now.world.members[0];
+    let mut restored = Member::new(
+        &now.world.relay,
+        Identity::from_seeds(lost.id.seeds().clone()),
+        lost.material.clone(),
+        &now.world.chain,
+    );
+    let hers = now.newcomer.pay(4 * ZEC).await.unwrap();
+    let refused = restored.approve(hers).await;
+    assert!(is_refused_for(&refused, now.cancelled), "{refused:?}");
 }

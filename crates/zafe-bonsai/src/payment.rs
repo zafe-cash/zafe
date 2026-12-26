@@ -194,6 +194,16 @@ pub struct PayeeAddress {
 }
 
 impl PayeeAddress {
+    pub fn ids<'a, P: Parameters>(
+        params: &P,
+        addresses: impl Iterator<Item = &'a str>,
+    ) -> Vec<PayeeId> {
+        addresses
+            .filter_map(|address| Self::read(params, address))
+            .map(|address| address.payee)
+            .collect()
+    }
+
     pub fn read<P: Parameters>(params: &P, address: &str) -> Option<Self> {
         let address = address.trim();
         let decoded = Address::decode(params, address)?;

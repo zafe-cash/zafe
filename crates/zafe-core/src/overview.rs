@@ -17,7 +17,7 @@ use crate::{
     node,
     pairs::Crowd,
     payees::PayeeBook,
-    payments::{Desk, PayError, PaymentStatus},
+    payments::{Desk, PayError, PaymentStatus, ProposedAgain},
     reading::Reading,
     second_server::Backing,
     vault::{LoggedChange, LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
@@ -76,6 +76,7 @@ pub struct PaymentView {
     pub cancel_signers: Vec<[u8; 32]>,
     pub approve_by: Option<u32>,
     pub nobody_asked_to_cancel: bool,
+    pub proposed_again: Option<ProposedAgain>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -356,6 +357,12 @@ fn view_in(
         nobody_asked_to_cancel: payment.cancel.as_ref().is_some_and(|cancel| {
             cancel.asked_by.is_none() && desk.chain().history.mined_at(&cancel.id).is_some()
         }),
+        proposed_again: match status {
+            PaymentStatus::Open | PaymentStatus::Declined | PaymentStatus::NotApprovedInTime => {
+                desk.proposed_again(state, payment)
+            }
+            _ => None,
+        },
     }
 }
 

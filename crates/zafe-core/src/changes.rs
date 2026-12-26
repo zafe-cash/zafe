@@ -2608,6 +2608,7 @@ impl<S: ChainServer> Desk<'_, S> {
             delay: None,
         };
         let mut drafts = Vec::new();
+        let mut is_short_of_keys = false;
         for (position, old) in self.facts.vaults[..self.facts.current].iter().enumerate() {
             let own = own_key(old, &self.seed).map(|key| key.public_key);
             let holds = Holds {
@@ -2629,7 +2630,8 @@ impl<S: ChainServer> Desk<'_, S> {
                 Err(error) => return Err(error.into()),
             };
             if own.is_err() || self.key_holders(old) < usize::from(old.required()) {
-                return Err(PayError::TooFewOldKeys);
+                is_short_of_keys = true;
+                continue;
             }
             drafts.extend(
                 proposals
@@ -2642,10 +2644,11 @@ impl<S: ChainServer> Desk<'_, S> {
             let (id, _) = Box::pin(self.propose(pczt, purpose, Vec::new(), rng)).await?;
             moved.push(id);
         }
-        if moved.is_empty() {
-            return Err(PayError::NoLateCoins);
+        match (moved.is_empty(), is_short_of_keys) {
+            (true, true) => Err(PayError::TooFewOldKeys),
+            (true, false) => Err(PayError::NoLateCoins),
+            (false, _) => Ok(moved),
         }
-        Ok(moved)
     }
 }
 

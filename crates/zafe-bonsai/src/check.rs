@@ -33,8 +33,8 @@ use crate::{
     keys::MemberKey,
     members::NextSet,
     payment::{
-        self, Coin, Destination, PaidAs, Payee, PaymentError, Shape, Target, FINAL_SEQUENCE,
-        MAX_CHANGE_COINS, MAX_PAYMENT_BYTES, WAITING_SEQUENCE,
+        self, Coin, Destination, PaidAs, Payee, PayeeAddress, PaymentError, Shape, Target,
+        FINAL_SEQUENCE, MAX_CHANGE_COINS, MAX_PAYMENT_BYTES, WAITING_SEQUENCE,
     },
     rules::{is_not_too_far, leaves_full_delay, RuleBook, Rules, SEND_BLOCKS},
     spending::{period_total, that_count, CoinId, Ended, KnownTo, Left, Live, ThisPayment},
@@ -682,16 +682,18 @@ fn held_coins<P>(
     }
 }
 
-fn may_send_twice<'a, P>(
+fn may_send_twice<'a, P: Parameters>(
     view: &View<'a, P>,
     id: &TxId,
     coins: &[CoinId],
     payees: &[Payee],
 ) -> Vec<&'a Ended> {
+    let addresses = payees.iter().map(|payee| payee.address.as_str());
+    let payees = PayeeAddress::ids(view.chain.params(), addresses);
     view.ended
         .iter()
         .filter(|ended| ended.may_still_go_out && ended.id != *id)
-        .filter(|ended| ended.pays_one_of(payees.iter().map(|payee| payee.address.as_str())))
+        .filter(|ended| ended.pays_one_of(&payees))
         .filter(|ended| !ended.is_ruled_out_by(coins))
         .collect()
 }

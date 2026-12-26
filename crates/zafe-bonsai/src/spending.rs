@@ -4,7 +4,7 @@ use zcash_protocol::TxId;
 use crate::{
     chain::{HALT_BLOCKS, TIP_LEAD_BLOCKS},
     keys::MemberId,
-    payment::{Coin, WAITING_SEQUENCE},
+    payment::{Coin, PayeeId, WAITING_SEQUENCE},
     rules::{Delay, Period, APPROVAL_BLOCKS, SEND_BLOCKS},
 };
 
@@ -63,7 +63,7 @@ pub struct Ended {
     pub only_without_it: Vec<CoinId>,
     pub cant_be_beside: Vec<TxId>,
     pub outflow: u64,
-    pub payees: Vec<String>,
+    pub payees: Vec<PayeeId>,
     pub may_still_go_out: bool,
 }
 
@@ -74,8 +74,8 @@ impl Ended {
             .any(|coin| self.coins.contains(coin) || self.only_without_it.contains(coin))
     }
 
-    pub fn pays_one_of<'a>(&self, mut payees: impl Iterator<Item = &'a str>) -> bool {
-        payees.any(|payee| self.payees.iter().any(|known| known == payee))
+    pub fn pays_one_of(&self, payees: &[PayeeId]) -> bool {
+        payees.iter().any(|payee| self.payees.contains(payee))
     }
 }
 

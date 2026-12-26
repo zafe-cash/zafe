@@ -1,6 +1,7 @@
 use super::support::*;
 use crate::{
     check::Refusal,
+    payment::{Payee, PayeeAddress, PayeeId},
     rules::Period,
     spending::{period_total, CoinId, Ended, KnownTo, Left, Live, ThisPayment},
     TxId,
@@ -17,6 +18,10 @@ fn coins(numbers: &[u8]) -> Vec<CoinId> {
     ids.collect()
 }
 
+fn ids_of(payee: &Payee) -> Vec<PayeeId> {
+    PayeeAddress::ids(&network(2), [payee.address.as_str()].into_iter())
+}
+
 fn ended(number: u8, spends: &[u8], only_without_it: &[u8], beside: &[u8], outflow: u64) -> Ended {
     Ended {
         id: id(number),
@@ -24,7 +29,7 @@ fn ended(number: u8, spends: &[u8], only_without_it: &[u8], beside: &[u8], outfl
         only_without_it: coins(only_without_it),
         cant_be_beside: beside.iter().map(|number| id(*number)).collect(),
         outflow,
-        payees: vec![legacy_payee(1).address],
+        payees: ids_of(&legacy_payee(1)),
         may_still_go_out: true,
     }
 }
@@ -116,9 +121,9 @@ fn the_same_payee_is_paid_again_only_when_that_rules_the_first_out() {
 
 #[test]
 fn other_payees_and_what_is_surely_over_are_left_alone() {
-    let other = legacy_payee_at(9, ZEC).address;
+    let other = legacy_payee_at(9, ZEC);
     assert_eq!(
-        refusals_with(|before| before.payees = vec![other.clone()], 2),
+        refusals_with(|before| before.payees = ids_of(&other), 2),
         []
     );
     assert_eq!(
@@ -130,9 +135,9 @@ fn other_payees_and_what_is_surely_over_are_left_alone() {
 #[test]
 fn a_proposer_who_leaves_the_ended_payment_out_of_the_limit_is_refused() {
     let mut world = World::with_rules();
-    let other = legacy_payee_at(9, ZEC).address;
+    let other = legacy_payee_at(9, ZEC);
     let before = Ended {
-        payees: vec![other],
+        payees: ids_of(&other),
         ..ended(9, &[7], &[1], &[50], rules().limit)
     };
     let payees = [legacy_payee(ZEC)];
