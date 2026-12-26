@@ -359,6 +359,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       name = file?.name ?? '';
       bytes = await file?.readAsBytes();
     } catch (_) {
+      if (isDesktopPlatform && mounted) {
+        await fail(['Couldn\'t open the file. Try again.']);
+      }
       return null;
     }
     if (bytes == null || !mounted) return null;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart' show FilePickerPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,6 +79,13 @@ Future<void> proposeAll(WidgetTester tester) async {
 }
 
 void main() {
+  desk('a file window that can\'t open says so', (tester) async {
+    FilePickerPlatform.instance = NoPicker();
+    await compose(tester);
+    await tap(tester, 'Import CSV');
+    expect(find.textContaining('Couldn\'t open the file'), findsOneWidget);
+  });
+
   desk('an import keeps the payment being typed', (tester) async {
     final calls = <String>[];
     CsvPicker.offer('invoices.csv', fourRows);

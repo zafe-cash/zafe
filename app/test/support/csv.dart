@@ -20,6 +20,12 @@ final class _CsvFile extends PlatformFile {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class NoPicker extends FilePickerPlatform {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw Exception('no portal on this computer');
+}
+
 class CsvPicker extends FilePickerPlatform {
   CsvPicker(this.name, this.rows);
 
