@@ -137,7 +137,6 @@ class _VaultSwitcher extends ConsumerWidget {
 
 String vaultDisplayName(StoredVault v, String? localName) {
   if (localName != null && localName.isNotEmpty) return localName;
-  if (v.old case final old?) return old.name;
   if (storedSummary(v) case final s?) return s.name;
   if (v.invite != null) return rust.parseInvite(invite: v.invite!).name;
   return 'Vault';
@@ -178,9 +177,7 @@ class VaultRow extends ConsumerWidget {
             final info = snap.data;
             final balance = live ?? info?.balanceZat;
             final parts = [
-              if (vault.old != null)
-                'Made with an earlier Zafe'
-              else if (!vault.ready)
+              if (!vault.ready)
                 'Setting up'
               else if (balance != null)
                 amountWithTicker(
@@ -190,7 +187,7 @@ class VaultRow extends ConsumerWidget {
               if (showRule && summary != null)
                 '${summary.threshold} of ${summary.members.length} signers',
             ];
-            final waiting = vault.old == null && (info?.actionable ?? 0) > 0;
+            final waiting = (info?.actionable ?? 0) > 0;
             return Row(
               children: [
                 Stack(
@@ -234,7 +231,7 @@ class VaultRow extends ConsumerWidget {
                         const SizedBox(height: 2),
                         Text(
                           parts.join(' · '),
-                          maxLines: vault.old == null ? 1 : 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.labelMedium.copyWith(
                             color: colors.text.secondary,

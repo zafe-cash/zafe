@@ -15,7 +15,7 @@ import 'package:zafe/src/providers/proposals_provider.dart';
 import 'package:zafe/src/providers/unapproved_spends_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' show MoneyOut;
 
-import 'support/old_phone.dart';
+import 'support/stored_phone.dart';
 import 'support/payments.dart' show spent, zat;
 
 const _fork = ZafeError(
@@ -55,9 +55,9 @@ class _Board implements NoticeBoard {
 }
 
 void main() {
-  late OldPhone phone;
+  late StoredPhone phone;
 
-  setUpAll(() async => phone = await OldPhone.start());
+  setUpAll(() async => phone = await StoredPhone.start());
   tearDownAll(() => phone.dispose());
 
   Future<void> check({List<String> spends = const [], Object? logError}) async {
@@ -69,7 +69,7 @@ void main() {
   }
 
   test('money leaving is told, not judged, when the history fails', () async {
-    await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+    await phone.holdVaults();
     await check();
     expect(phone.notified, isEmpty);
     await check(spends: ['ab'], logError: _fork);
@@ -83,7 +83,7 @@ void main() {
   });
 
   test('a check never writes keys, so the app\'s newer ones stay', () async {
-    await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+    await phone.holdVaults();
     const key = 'zafe_vault_${newVaultId}_material';
     final before = phone.api.store[key]!;
     final newer = base64Encode([4, 9]);
@@ -109,7 +109,7 @@ void main() {
     final before = debugPrint;
     debugPrint = (message, {wrapWidth}) => said.add('$message');
     try {
-      await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+      await phone.holdVaults();
       await check();
       await check(logError: _fork);
     } finally {
@@ -150,7 +150,7 @@ void main() {
     setUp(() async {
       noticeBoard = board = _Board();
       day = DateTime.utc(2026, 12, 1, 9);
-      await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+      await phone.holdVaults();
     });
 
     test('money that left is told at once, once', () async {
@@ -243,7 +243,7 @@ void main() {
 
     setUp(() async {
       noticeBoard = board = _Board();
-      await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+      await phone.holdVaults();
       phone.api
         ..unapproved = const []
         ..moneyOut = const []

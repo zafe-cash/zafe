@@ -7,11 +7,11 @@ import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/desktop/desktop_lock.dart';
 import 'package:zafe/src/providers/lock_hint_provider.dart';
 
-import 'support/old_phone.dart';
+import 'support/stored_phone.dart';
 
 void main() {
-  late OldPhone computer;
-  setUpAll(() async => computer = await OldPhone.start());
+  late StoredPhone computer;
+  setUpAll(() async => computer = await StoredPhone.start());
   tearDownAll(() => computer.dispose());
 
   Future<void> look(WidgetTester tester, {required int waiting}) async {

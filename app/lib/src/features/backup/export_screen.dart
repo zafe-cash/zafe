@@ -26,10 +26,7 @@ import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../core/widgets/line_icon.dart';
 import 'backup_prompt_screen.dart' show backupStatusProvider;
-import '../../core/storage/old_vault.dart';
-import '../../providers/endpoints_provider.dart';
 import '../../rust/api/backup.dart' as rust;
-import '../../rust/api/old_vault.dart' as old_rust;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'dart:typed_data';
@@ -122,7 +119,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   bool _writing = false;
   bool get _needsHistory {
-    if (_done != null || ref.watch(vaultProvider).old != null) return false;
+    if (_done != null) return false;
     return _wasRefused ||
         isHistoryDamaged(ref.watch(proposalsProvider.select((p) => p.error)));
   }
@@ -173,23 +170,13 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     final names = MemberNames.toSigners(
       await MemberNames.read(vault.activeId!),
     );
-    final old = vault.old;
-    final backup = old != null
-        ? await old_rust.exportOldVaultBackup(
-            seeds: old.identity!,
-            material: old.material!,
-            invite: old.invite!,
-            defaultRelay: ref.read(endpointsProvider).relayUrl,
-            names: names,
-            passphrase: _words.join(' '),
-          )
-        : await rust.exportVaultBackup(
-            seeds: vault.identity!,
-            material: keys!,
-            invite: vault.invite!,
-            names: names,
-            passphrase: _words.join(' '),
-          );
+    final backup = await rust.exportVaultBackup(
+      seeds: vault.identity!,
+      material: keys!,
+      invite: vault.invite!,
+      names: names,
+      passphrase: _words.join(' '),
+    );
     if (!mounted) return;
     setState(() {
       _done = backup;
@@ -332,10 +319,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           _Note(
             icon: AppIcons.checkCircle,
             iconColor: colors.icon.brand,
-            text: _opened.old == null
-                ? kKeepApart
-                : '$kKeepApart Keep both away from this phone. '
-                      'It opens only in Zafe $kLastOldVersion.',
+            text: kKeepApart,
           ),
           const SizedBox(height: AppSpacing.md),
           ActionButton(

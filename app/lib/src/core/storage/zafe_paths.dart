@@ -69,16 +69,6 @@ class ZafePaths {
     }
   }
 
-  Future<void> deleteOldVault(String vaultId) async {
-    await deleteVault(vaultId);
-    await _deleteNamed(dbDir, 'vault-$vaultId.sqlite');
-  }
-
-  Future<void> deleteOldRecovery() async {
-    final dir = Directory('$_support/recovery');
-    if (await dir.exists()) await dir.delete(recursive: true);
-  }
-
   static Future<void> _deleteNamed(String dir, String prefix) async {
     if (!await Directory(dir).exists()) return;
     final found = [

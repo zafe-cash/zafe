@@ -5,19 +5,15 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/diagnostics/crash_log.dart';
-import 'package:zafe/src/core/storage/old_vault.dart' show isOldInvite;
 import 'package:zafe/src/core/storage/zafe_paths.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/app.dart';
 import 'package:zafe/src/rust/api/desktop_store.dart';
 import 'package:zafe/src/rust/api/link.dart';
 import 'package:zafe/src/rust/api/linked.dart';
-import 'package:zafe/src/rust/api/old_vault.dart';
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/api/vault_log.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
@@ -25,25 +21,11 @@ import 'package:zafe/src/rust/frb_generated.dart';
 
 import 'fakes.dart';
 
-const kOldPhoneFixture = '../crates/zafe-core/tests/data/old_phone_0131.json';
-
-final String? bridgeLibrary = Platform.environment['ZAFE_BRIDGE_LIB'];
-
-final String? needsBridge = bridgeLibrary == null
-    ? 'set ZAFE_BRIDGE_LIB to a host build of rust_lib_zafe'
-    : null;
-
-final oldBackupText = base64Url.encode([
-  ...ascii.encode('ZAFEBAK'),
-  3,
-  ...List.filled(76, 0),
-]);
-
 const linkedVaultId = 'bb11bb22cc33dd44ee55ff6600778899';
 const newVaultId = 'aa11bb22cc33dd44ee55ff6600778899';
 final newMaterial = [4, 0, for (var i = 0; i < 30; i++) i];
 
-class OldPhoneApi extends FakeApi {
+class StoredPhoneApi extends FakeApi {
   final Map<String, String> store = {};
   final List<String> calls = [];
   final List<List<int>> checked = [];
@@ -103,16 +85,10 @@ class OldPhoneApi extends FakeApi {
   }) {}
 
   @override
-  OldVaultFacts? crateApiOldVaultOldVaultFacts({required List<int> material}) =>
-      const OldVaultFacts(name: 'Grants', threshold: 2, members: 3);
-
-  @override
-  OldVaultFacts? crateApiOldVaultOldInviteFacts({required String invite}) =>
-      const OldVaultFacts(name: 'Treasury', threshold: 2, members: 2);
-
-  @override
   rust.VaultSummary crateApiVaultVaultSummary({required List<int> material}) {
-    if (!listEquals(material, newMaterial)) throw StateError('old material');
+    if (!listEquals(material, newMaterial)) {
+      throw StateError('not the new material');
+    }
     return const rust.VaultSummary(
       name: 'New fund',
       vaultId: newVaultId,
@@ -120,12 +96,6 @@ class OldPhoneApi extends FakeApi {
       members: [],
       network: 'main',
     );
-  }
-
-  @override
-  rust.InviteInfo crateApiVaultParseInvite({required String invite}) {
-    if (isOldInvite(invite)) throw StateError('old invite');
-    return super.crateApiVaultParseInvite(invite: invite);
   }
 
   @override
@@ -238,28 +208,17 @@ class OldPhoneApi extends FakeApi {
   }
 }
 
-class OldPhone {
-  OldPhone._(this.support, this._fixture);
+class StoredPhone {
+  StoredPhone._(this.support);
 
   final Directory support;
-  final Map<String, dynamic> _fixture;
   final List<String> notified = [];
-  final api = OldPhoneApi();
+  final api = StoredPhoneApi();
 
-  Map<String, String> get secure =>
-      Map<String, String>.from(_fixture['secure'] as Map);
-
-  Map<String, String> get files =>
-      Map<String, String>.from(_fixture['files'] as Map);
-
-  String vault(String name) => (_fixture['vaults'] as Map)[name] as String;
-
-  static Future<OldPhone> start() async {
+  static Future<StoredPhone> start() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final phone = OldPhone._(
-      Directory.systemTemp.createTempSync('zafe-old-phone'),
-      jsonDecode(File(kOldPhoneFixture).readAsStringSync())
-          as Map<String, dynamic>,
+    final phone = StoredPhone._(
+      Directory.systemTemp.createTempSync('zafe-stored-phone'),
     );
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -277,19 +236,11 @@ class OldPhone {
         return call.method == 'initialize' ? true : null;
       },
     );
-    if (bridgeLibrary case final library?) {
-      await RustLib.init(externalLibrary: ExternalLibrary.open(library));
-    } else {
-      RustLib.initMock(api: phone.api);
-    }
+    RustLib.initMock(api: phone.api);
     return phone;
   }
 
-  Future<void> updatedFrom0131({
-    required List<String> vaults,
-    String? active,
-    bool recovering = false,
-    bool alsoNew = false,
+  Future<void> holdVaults({
     bool alsoLinked = false,
     Map<String, Object> prefs = const {},
   }) async {
@@ -297,17 +248,8 @@ class OldPhone {
       f.deleteSync(recursive: true);
     }
     notified.clear();
-    final ids = [for (final name in vaults) vault(name)];
-    for (final MapEntry(key: path, value: body) in files.entries) {
-      final here = ids.any(path.contains);
-      if (!here && !(recovering && path.startsWith('recovery/'))) continue;
-      File('${support.path}/$path')
-        ..createSync(recursive: true)
-        ..writeAsBytesSync(base64Decode(body));
-    }
     SharedPreferences.setMockInitialValues({
-      if (active != null)
-        kActiveVaultKey: active == 'new' ? newVaultId : vault(active),
+      kActiveVaultKey: newVaultId,
       ...prefs,
     });
     final paths = await ZafePaths.get();
@@ -320,22 +262,14 @@ class OldPhone {
       path: '${support.path}/secrets.bin',
       password: 'four unrelated words here',
     );
-    for (final MapEntry(:key, :value) in secure.entries) {
-      final here = ids.any(key.contains);
-      if (here || (recovering && key.startsWith('zafe_recovery_'))) {
-        await desktopStoreWrite(key: key, value: value);
-      }
-    }
-    if (alsoNew) {
-      await desktopStoreWrite(
-        key: 'zafe_vault_${newVaultId}_identity',
-        value: base64Encode(List.filled(96, 5)),
-      );
-      await desktopStoreWrite(
-        key: 'zafe_vault_${newVaultId}_material',
-        value: base64Encode(newMaterial),
-      );
-    }
+    await desktopStoreWrite(
+      key: 'zafe_vault_${newVaultId}_identity',
+      value: base64Encode(List.filled(96, 5)),
+    );
+    await desktopStoreWrite(
+      key: 'zafe_vault_${newVaultId}_material',
+      value: base64Encode(newMaterial),
+    );
     if (alsoLinked) {
       for (final field in ['identity', 'view']) {
         await desktopStoreWrite(
@@ -346,22 +280,9 @@ class OldPhone {
     }
     await desktopStoreWrite(
       key: 'zafe_vaults',
-      value: jsonEncode([
-        ...ids,
-        if (alsoNew) newVaultId,
-        if (alsoLinked) linkedVaultId,
-      ]),
+      value: jsonEncode([newVaultId, if (alsoLinked) linkedVaultId]),
     );
   }
-
-  Future<Map<String, String>> kept() async => {
-    for (final f in support.listSync(recursive: true).whereType<File>())
-      if (files.containsKey(_name(f)))
-        _name(f): base64Encode(f.readAsBytesSync()),
-    for (final entry in await desktopStoreReadAll())
-      if (secure.containsKey(entry.key) && entry.key != 'zafe_vaults')
-        'secure:${entry.key}': entry.value,
-  };
 
   String _name(File f) => f.path.substring(support.path.length + 1);
 

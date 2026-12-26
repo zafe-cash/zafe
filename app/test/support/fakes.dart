@@ -695,7 +695,7 @@ class FakeApi implements RustLibApi {
       const rust.VaultSizes(fewestMembers: 2, mostMembers: 10);
 
   @override
-  bool crateApiOldVaultIsOldBackup({required List<int> data}) {
+  bool crateApiBackupIsOldBackup({required List<int> data}) {
     const magic = 'ZAFEBAK';
     const prefix = 'zafe-backup-v1:';
     final text = String.fromCharCodes(data);

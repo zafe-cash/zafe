@@ -7,23 +7,8 @@ import 'package:zafe/src/providers/relay_move_provider.dart';
 import 'package:zafe/src/rust/api/endpoints.dart';
 import 'package:zafe/src/rust/api/relay_move.dart';
 import 'package:zafe/src/features/relay_move/relay_move_screen.dart';
-import 'package:zafe/src/services/invite_links.dart';
 
 void main() {
-  test('move links are recognised, other links are not', () {
-    expect(isMoveLink('https://zafe.cash/move#0100ab'), isTrue);
-    expect(isMoveLink('https://ZAFE.cash/move/#0100ab'), isTrue);
-    expect(isMoveLink('zafe://move#0100ab'), isTrue);
-    expect(
-      isMoveLink('https://zafe.cash/move'),
-      isFalse,
-      reason: 'no fragment',
-    );
-    expect(isMoveLink('https://zafe.cash/join#zafe-invite-v3:00'), isFalse);
-    expect(isMoveLink('https://evil.example/move#0100ab'), isFalse);
-    expect(isMoveLink('zcash:u1abc?amount=1'), isFalse);
-  });
-
   test('move copy', () {
     expect(
       switchesWhenText('Grants', 3, 4),

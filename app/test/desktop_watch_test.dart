@@ -21,7 +21,7 @@ import 'package:zafe/src/providers/vault_provider.dart' show kActiveVaultKey;
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' show MyVote, ProposalStage;
 
-import 'support/old_phone.dart';
+import 'support/stored_phone.dart';
 import 'support/proposals.dart';
 
 class _Shown extends LinuxFlutterLocalNotificationsPlugin {
@@ -79,7 +79,7 @@ Future<void> _finish(WidgetTester tester, Future<void> Function() work) async {
 }
 
 void main() {
-  late OldPhone computer;
+  late StoredPhone computer;
   var isFocused = true;
   final windowCalls = <String>[];
   final trayIcons = <String>[];
@@ -87,7 +87,7 @@ void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
-    computer = await OldPhone.start();
+    computer = await StoredPhone.start();
     FlutterLocalNotificationsPlatform.instance = shown = _Shown(
       computer.notified,
     );
@@ -179,10 +179,7 @@ void main() {
     isFocused = true;
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final container = (await tester.runAsync(() async {
-      await computer.updatedFrom0131(
-        vaults: [],
-        active: 'new',
-        alsoNew: true,
+      await computer.holdVaults(
         alsoLinked: isLinked,
         prefs: {
           kKeepRunningKey: true,

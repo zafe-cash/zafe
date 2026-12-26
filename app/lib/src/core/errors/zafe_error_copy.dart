@@ -176,9 +176,6 @@ String zafeErrorMessage(
       'The vault changed since this was proposed. Propose the change again.',
     ZafeErrorKind.oldBackup => kOldBackupMessage,
     ZafeErrorKind.oldInvite => kOldInviteMessage,
-    ZafeErrorKind.oldVaultUnreadable =>
-      'Zafe couldn\'t read this vault\'s key, and changed nothing. Keep the app '
-          'and write to support@zafe.cash.',
     ZafeErrorKind.coinsMayBeSpent =>
       'The Zcash server says its money may already be spent. The page changes once the network shows it.',
     ZafeErrorKind.sendRefused =>

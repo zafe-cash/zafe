@@ -18,7 +18,6 @@ import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import 'tor_provider.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/my_name.dart';
-import '../core/storage/old_vault.dart';
 import '../core/storage/zafe_paths.dart';
 import '../core/storage/join_invite.dart';
 import '../core/storage/zafe_secure_store.dart';
@@ -206,12 +205,9 @@ class VaultState {
 
   bool get hasVault => material != null || view != null;
   bool get isSettingUp => !hasVault && invite != null;
-  OldVault? get old => active?.old;
 
   String get landing => hasVault
       ? '/home'
-      : old != null
-      ? '/old-vault'
       : isSettingUp
       ? '/setup'
       : '/welcome';
@@ -621,7 +617,6 @@ class VaultNotifier extends Notifier<VaultState> {
         v.identity != null &&
         v.invite != null &&
         !v.usable &&
-        v.old == null &&
         !isJoinInvite(v.invite);
   }
 
@@ -636,7 +631,7 @@ class VaultNotifier extends Notifier<VaultState> {
     bool startAgain = true,
   }) async {
     final v = _vaultOf(id);
-    if (v == null || v.old != null) {
+    if (v == null) {
       return (creator: false, deleted: true, left: SetupLeft.gone);
     }
     final info = _createdHere(v);
@@ -723,7 +718,7 @@ class VaultNotifier extends Notifier<VaultState> {
   Future<void> lookForFinished() async {
     final waiting = [
       for (final v in [...state.vaults, ...state.aside])
-        if (!v.usable && v.old == null && v.id != state.activeId) v,
+        if (!v.usable && v.id != state.activeId) v,
     ];
     if (waiting.isEmpty) return;
     for (final v in waiting) {
@@ -903,23 +898,7 @@ class VaultNotifier extends Notifier<VaultState> {
     return true;
   }
 
-  Future<void> removeOldVault(String id) async {
-    final old = state.vaults.where((v) => v.id == id).firstOrNull?.old;
-    if (old == null) return;
-    final paths = await ZafePaths.get();
-    if (old.kind == OldVaultKind.recovery) {
-      await _store.removeOldRecovery();
-      await paths.deleteOldRecovery();
-    } else {
-      await _store.remove(id);
-      await forgetVaultPrefs(id);
-      await paths.deleteOldVault(id);
-    }
-    await _afterRemoval(id);
-  }
-
   Future<void> removeVault(String id, {bool leaveComputers = false}) async {
-    if (state.vaults.any((v) => v.id == id && v.old != null)) return;
     final linkedVault = state.vaults
         .where((v) => v.id == id && v.linked)
         .firstOrNull;
