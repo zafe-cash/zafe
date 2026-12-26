@@ -468,8 +468,8 @@ class DeskCeremony extends StatelessWidget {
         children: [
           Positioned.fill(
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
+              decoration: GradientFill(
+                RadialGradient(
                   center: const Alignment(0, -0.2),
                   radius: gold ? 0.7 : 0.8,
                   colors: [
@@ -616,17 +616,17 @@ class _RaysPainter extends CustomPainter {
     final c = Offset(size.width / 2, size.height * 0.4);
     final rect = Offset.zero & size;
     canvas.drawRect(rect, Paint()..color = d.window);
-    canvas.drawRect(
+    paintGradient(
+      canvas,
       rect,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.2),
-          radius: 0.6,
-          colors: [
-            Color.lerp(d.window, d.goldGlow, 0.3)!,
-            d.window.withValues(alpha: 0),
-          ],
-        ).createShader(rect),
+      RadialGradient(
+        center: const Alignment(0, -0.2),
+        radius: 0.6,
+        colors: [
+          Color.lerp(d.window, d.goldGlow, 0.3)!,
+          d.window.withValues(alpha: 0),
+        ],
+      ),
     );
     final reach = size.longestSide;
     final ray = Paint()..color = d.ink.withValues(alpha: 0.07);
@@ -643,15 +643,15 @@ class _RaysPainter extends CustomPainter {
         ..close();
       canvas.drawPath(path, ray);
     }
-    canvas.drawRect(
+    paintGradient(
+      canvas,
       rect,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.2),
-          radius: 0.9,
-          colors: [d.window.withValues(alpha: 0), d.window],
-          stops: const [0.45, 1],
-        ).createShader(rect),
+      RadialGradient(
+        center: const Alignment(0, -0.2),
+        radius: 0.9,
+        colors: [d.window.withValues(alpha: 0), d.window],
+        stops: const [0.45, 1],
+      ),
     );
   }
 

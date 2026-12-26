@@ -10,6 +10,7 @@ import '../core/security/desktop_secrets.dart' show isDesktopOs;
 import '../core/theme/app_theme.dart';
 import '../rust/api/qr.dart' as rust_qr;
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 
 class DeskScan extends StatefulWidget {
   const DeskScan({
@@ -371,8 +372,8 @@ class _CameraViewState extends State<_CameraView> {
       fit: StackFit.expand,
       children: [
         DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
+          decoration: GradientFill(
+            RadialGradient(
               center: const Alignment(-0.2, -0.2),
               radius: 0.9,
               colors: [c.viewTop, c.viewBottom],

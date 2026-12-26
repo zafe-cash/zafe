@@ -9,6 +9,7 @@ import 'package:vector_graphics/vector_graphics_compat.dart'
 import '../core/theme/app_theme.dart';
 import '../core/widgets/raster_scale.dart';
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 import 'desktop_page.dart';
 
 class DeskSplit extends StatelessWidget {
@@ -73,8 +74,8 @@ class DeskSplit extends StatelessWidget {
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
+                      decoration: GradientFill(
+                        LinearGradient(
                           stops: narrow
                               ? const [0.26, 0.41, 0.48]
                               : const [0.36, 0.51, 0.58],

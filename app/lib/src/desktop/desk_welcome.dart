@@ -10,6 +10,7 @@ import '../features/onboarding/welcome_art.dart' show WelcomeArt;
 import '../features/onboarding/setup_words.dart';
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 import 'keeper.dart';
 
 final _doorClicks = ValueNotifier<int>(0);
@@ -63,8 +64,8 @@ class DeskWelcomeScene extends StatelessWidget {
               ),
               Positioned.fill(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                  decoration: GradientFill(
+                    LinearGradient(
                       stops: narrow
                           ? const [0.2, 0.38, 0.45]
                           : const [0.36, 0.51, 0.58],
