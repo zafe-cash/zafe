@@ -29,9 +29,11 @@ String blocksIn(int from, int to) {
   return 'about ${n(days, 'day')}';
 }
 
-bool needsMyAction(rust.ProposalInfo p, {int? height}) =>
+bool needsMyAction(rust.ProposalInfo p, {int? height, bool isMoving = false}) =>
     !(height != null && p.expiryHeight > 0 && height >= p.expiryHeight) &&
-    ((p.stage == rust.ProposalStage.open && p.myVote == rust.MyVote.none) ||
+    ((p.stage == rust.ProposalStage.open &&
+            p.myVote == rust.MyVote.none &&
+            !isMoving) ||
         p.stage == rust.ProposalStage.approved);
 
 const _months = [

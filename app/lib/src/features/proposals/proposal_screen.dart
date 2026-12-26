@@ -438,6 +438,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             (c) => c.changes.any(changeHoldsPayments),
           ),
         ),
+    isAuthorLeaving: ref.watch(
+      memberChangesProvider.select(
+        (c) => c.changes.any(
+          (x) => changeHoldsPayments(x) && x.leaving.contains(p.author),
+        ),
+      ),
+    ),
   );
 
   PaymentPageModel _pageModel(rust.ProposalInfo p, rust.PastPayment? past) {

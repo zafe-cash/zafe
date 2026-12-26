@@ -7,11 +7,28 @@ import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/home/home_screen.dart';
 import 'package:zafe/src/features/signers/join_change_screen.dart';
+import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
+import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'support/fakes.dart';
 import 'support/payments.dart';
+
+List<Override> _changing(members_api.MemberChangeStage stage) => [
+  memberChangesProvider.overrideWith(
+    () => FakeChanges([
+      change(
+        'c1',
+        stage: stage,
+        joiners: [joiner(confirmed: true)],
+        newThreshold: 3,
+        moving: 11.0476,
+        movesAt: tipHeight + 500,
+      ),
+    ], const []),
+  ),
+];
 
 Map<String, Widget Function(GoRouterState)> _routes() => {
   '/home': (_) => HomeView(onRefresh: () async {}),
@@ -34,6 +51,8 @@ Future<void> _home(
   DateTime? clockNow,
   List<rust.UnapprovedSpendDetail> unapproved = const [],
   List<Override> extra = const [],
+  rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
+  bool changes = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
   await pumpRoute(
@@ -48,6 +67,8 @@ Future<void> _home(
         vault: vault ?? FakeVaultState(held: held),
         policy: policy,
         clockNow: clockNow,
+        before: before,
+        changes: changes,
       ),
       ...homeOverrides(unapproved: unapproved),
       ...extra,
@@ -84,6 +105,86 @@ void main() {
     await tester.tap(find.text('Review'));
     await settleTaps(tester);
     expect(find.text('PAYMENT a'), findsOneWidget);
+  });
+
+  testWidgets('while the vault moves, a request waits and asks nothing', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      items: [pay('a')],
+      held: 142.3748,
+      changes: false,
+      extra: _changing(members_api.MemberChangeStage.waiting),
+    );
+    final shown = shownText(tester);
+    expect(shown, isNot(contains('Needs you')));
+    expect(shown, contains('Can\'t be approved now'));
+    expect(shown, isNot(contains('Payments tie up')));
+    expect(shown, isNot(contains('comes back')));
+    expect(shown, contains('142.3748 moves to the new address.'));
+  });
+
+  testWidgets('money on its way to the new address never shows as nothing', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      vault: FakeVaultState(total: 0),
+      changes: false,
+      extra: _changing(members_api.MemberChangeStage.waiting),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('Moving to the new address'));
+    expect(shown, contains('11.0476'));
+    expect(shown, contains('3 of 3 signers to send'));
+  });
+
+  testWidgets('money at the new address shows who sends from there', (
+    tester,
+  ) async {
+    await _home(
+      tester,
+      changes: false,
+      extra: _changing(members_api.MemberChangeStage.done),
+    );
+    final shown = shownText(tester);
+    expect(shown, contains('At the new address'));
+    expect(shown, contains('3 of 3 signers to send'));
+  });
+
+  testWidgets('a move in many pieces is one row on Home', (tester) async {
+    await _home(
+      tester,
+      before: rust.SentBefore(
+        unlogged: const [],
+        payments: [
+          for (var i = 0; i < 14; i++)
+            rust.PastPayment(
+              kind: rust.PastKind.movedToNewSigners,
+              proposal: pay(
+                'm$i',
+                stage: rust.ProposalStage.sent,
+                payments: const [],
+                settled: DateTime(2026, 12, 21, 9),
+              ),
+              feeZat: zat(0.0001),
+            ),
+          rust.PastPayment(
+            kind: rust.PastKind.paid,
+            proposal: pay(
+              'paid',
+              amount: 11,
+              stage: rust.ProposalStage.sent,
+              settled: DateTime(2026, 12, 18, 9),
+            ),
+            feeZat: zat(0.0001),
+          ),
+        ],
+      ),
+    );
+    expect(find.text('Moved to a new address'), findsOneWidget);
+    expect(shownText(tester), contains('11.00'));
   });
 
   testWidgets('a waiting payment is In progress with its date, and held', (

@@ -1247,6 +1247,7 @@ RequestModel requestModel(
   SpendingPolicy? policy,
   BigInt? counted,
   bool isMoving = false,
+  bool isAuthorLeaving = false,
 }) {
   final p = input.proposal;
   final waits = paymentWaits(p) || (review?.waits ?? false);
@@ -1299,7 +1300,7 @@ RequestModel requestModel(
       RequestKind.over,
       pill: 'Can\'t be approved now',
       line:
-          'The vault is moving to a new address. After that, ${input.whoInline(p.author)} must propose it again.',
+          'The vault is moving to a new address. After that, ${isAuthorLeaving ? 'another signer' : input.whoInline(p.author)} must propose it again.',
     );
   }
   if (review == null) return of(RequestKind.checking);

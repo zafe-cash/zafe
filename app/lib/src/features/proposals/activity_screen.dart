@@ -37,6 +37,7 @@ import '../home/home_model.dart';
 import '../home/home_parts.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_activity.dart';
+import '../signers/change_model.dart' show changeHoldsPayments;
 
 Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
   if (!await confirmUnlock(
@@ -104,9 +105,13 @@ List<ProgressItem> activityProgress(WidgetRef ref) {
   final clock = ref.watch(chainClockProvider);
   final me = ref.watch(vaultProvider.select((v) => v.myKeyHex));
   final names = ref.watch(signerNamesProvider);
+  final isMoving = ref
+      .watch(memberChangesProvider)
+      .changes
+      .any(changeHoldsPayments);
   return [
     for (final p in proposals.items)
-      if (needsMe(p, clock) && !p.isAtTheOldAddress)
+      if (needsMe(p, clock, isMoving: isMoving) && !p.isAtTheOldAddress)
         ProgressItem(
           key: '$kAskKey${p.id}',
           title: askWho(p, me: me, names: names),
@@ -119,6 +124,7 @@ List<ProgressItem> activityProgress(WidgetRef ref) {
       proposals.items,
       me: me,
       clock: clock,
+      isMoving: isMoving,
       policy: ref.watch(policyProvider).value,
     ),
   ];

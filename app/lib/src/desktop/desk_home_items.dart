@@ -54,11 +54,15 @@ extension _DeskItems on _DeskHomeState {
     final declines = ref.watch(declinesProvider);
     final height = vault.balance?.height;
     final me = vault.myKeyHex;
+    final isMoving = ref
+        .watch(memberChangesProvider)
+        .changes
+        .any(changeHoldsPayments);
     final items = <DeskItem>[];
     for (final p in proposals.items) {
       final asks =
           !p.isAtTheOldAddress &&
-          needsMyAction(p, height: height) &&
+          needsMyAction(p, height: height, isMoving: isMoving) &&
           !declines.pending.contains(p.id);
       if (!asks) continue;
       if (p.stage == rust.ProposalStage.open) {
@@ -99,6 +103,7 @@ extension _DeskItems on _DeskHomeState {
       me: me,
       clock: clock,
       policy: policy,
+      isMoving: isMoving,
     )) {
       final p = item.proposalId == null
           ? null

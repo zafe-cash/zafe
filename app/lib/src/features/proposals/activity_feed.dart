@@ -131,6 +131,18 @@ List<ActivityItem> withChanges(
   return out;
 }
 
+List<ActivityItem> movesAsOne(List<ActivityItem> items) {
+  bool moved(ActivityItem? item) =>
+      item is PastPaymentActivity &&
+      item.past.kind == rust.PastKind.movedToNewSigners;
+  final out = <ActivityItem>[];
+  for (final item in items) {
+    if (moved(item) && moved(out.lastOrNull)) continue;
+    out.add(item);
+  }
+  return out;
+}
+
 List<ActivityItem> withLapsed(
   List<ActivityItem> items,
   rust.PolicyInfo? policy,
