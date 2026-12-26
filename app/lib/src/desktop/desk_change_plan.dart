@@ -198,6 +198,9 @@ class _DeskChangeInvite extends ConsumerWidget {
   final String name;
   final String? leaver;
 
+  static bool? _isExpecting(rust.MemberChangeInfo? change) =>
+      change?.joiners.any((j) => j.state == rust.JoinerState.invited);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final d = context.desk;
@@ -206,6 +209,12 @@ class _DeskChangeInvite extends ConsumerWidget {
     void done() => !fresh && context.canPop()
         ? context.pop()
         : context.pushReplacement('/signers/change/$id');
+    ref.listen(memberChangesProvider.select((s) => _isExpecting(s.byId(id))), (
+      was,
+      expects,
+    ) {
+      if (was == true && expects == false) done();
+    });
     return DeskDocumentPage(
       crumb: 'Signers',
       onBack: done,

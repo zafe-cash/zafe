@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:zafe/src/desktop/desk_home.dart' show DeskHome;
@@ -77,10 +76,6 @@ Future<void> proposeAll(WidgetTester tester) async {
   }
   await tap(tester, 'Propose and approve');
 }
-
-ProviderContainer containerOf(WidgetTester tester) => ProviderScope.containerOf(
-  tester.element(find.byType(RepaintBoundary).first),
-);
 
 void main() {
   desk('an import keeps the payment being typed', (tester) async {

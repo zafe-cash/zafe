@@ -68,3 +68,7 @@ void onLinux() {
 }
 
 void offLinux() => debugDefaultTargetPlatformOverride = null;
+
+ProviderContainer containerOf(WidgetTester tester) => ProviderScope.containerOf(
+  tester.element(find.byType(RepaintBoundary).first),
+);

@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/signers/change_screens.dart'
     show kSomeoneCancels;
+import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/providers/setup_step.dart' show lastLookKey;
 import 'package:zafe/src/rust/api/members.dart'
     show MemberChangeAction, MemberChangeStage;
@@ -435,6 +436,21 @@ void main() {
     await press(tester, 'Create backup');
     expect(find.text('Export'), findsWidgets);
     expect(find.text('Encrypting...'), findsNothing);
+  });
+
+  desk('the invite gives way to the change once its signer has joined', (
+    tester,
+  ) async {
+    final router = await pumpDesk(
+      tester,
+      overrides: signersWith(changes: [changeInvited], next: [changeWords]),
+      path: '$_change/invite?new=1',
+    );
+    expect(where(router), '$_change/invite?new=1');
+    await containerOf(tester).read(memberChangesProvider.notifier).refresh();
+    await settleDesk(tester);
+    expect(where(router), _change);
+    expect(find.text('Compare safety words'), findsWidgets);
   });
 
   desk('the backup check starts in word one and Enter carries it through', (
