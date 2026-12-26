@@ -799,9 +799,16 @@ class CreatingKeysScreen extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          OnboardingHero(
-            'key_shards',
-            art: KeyShardsArt(assembled: ready, onAssembled: onReady),
+          Opacity(
+            opacity: words == null || ready ? 1 : artBehindWords(context),
+            child: Stack(
+              children: [
+                OnboardingHero(
+                  'key_shards',
+                  art: KeyShardsArt(assembled: ready, onAssembled: onReady),
+                ),
+              ],
+            ),
           ),
           SafeArea(
             child: LayoutBuilder(

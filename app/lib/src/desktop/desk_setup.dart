@@ -19,15 +19,22 @@ extension _DeskSetup on _SetupScreenState {
 
     if (_keysReady || _confirming) {
       final wait = _waitWords(vault);
+      final isUnknown =
+          !_keysReady &&
+          ((vault.keysWait?.isGone ?? false) ||
+              vault.keysWait?.problem != null);
       return DeskCeremony(
         step: 3,
         gold: true,
-        backdrop: KeyShardsArt(
-          piecesOnly: true,
-          assembled: _keysReady,
-          onAssembled: () {
-            if (mounted) context.go('/backup-prompt');
-          },
+        backdrop: Opacity(
+          opacity: wait == null ? 1 : artBehindWords(context),
+          child: KeyShardsArt(
+            piecesOnly: true,
+            assembled: _keysReady,
+            onAssembled: () {
+              if (mounted) context.go('/backup-prompt');
+            },
+          ),
         ),
         child: Column(
           children: [
@@ -57,10 +64,10 @@ extension _DeskSetup on _SetupScreenState {
             _MemberChips(
               members: members,
               me: me,
-              waiting: _keysReady
+              waiting: _keysReady || isUnknown
                   ? const []
                   : vault.keysWait?.waitingFor ?? members,
-              doneWord: 'done',
+              doneWord: isUnknown ? null : 'done',
             ),
             const SizedBox(height: 18),
             if (!_keysReady)

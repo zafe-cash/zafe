@@ -28,6 +28,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> secure_screen_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> payment_feedback_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> power_;
+  HPOWERNOTIFY sleep_notice_ = nullptr;
 };
 
 #endif

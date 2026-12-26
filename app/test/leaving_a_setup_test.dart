@@ -330,7 +330,7 @@ void main() {
     api.keys = Completer()..complete(waiting(wrong: const [maya]));
     await confirmed(tester);
     await calm(tester);
-    expect(find.textContaining('Something is wrong with'), findsOneWidget);
+    expect(find.textContaining('Wrong vault from'), findsOneWidget);
     expect(find.textContaining('nobody should pay in'), findsOneWidget);
     expect(find.text('Set aside'), findsOneWidget);
     await finish(tester);

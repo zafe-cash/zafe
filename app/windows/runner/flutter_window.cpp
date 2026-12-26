@@ -100,6 +100,8 @@ bool FlutterWindow::OnCreate() {
   power_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "xyz.zafe/power",
       &flutter::StandardMethodCodec::GetInstance());
+  sleep_notice_ = RegisterSuspendResumeNotification(
+      GetHandle(), DEVICE_NOTIFY_WINDOW_HANDLE);
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -114,6 +116,10 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   secure_screen_ = nullptr;
   payment_feedback_ = nullptr;
+  if (sleep_notice_) {
+    UnregisterSuspendResumeNotification(sleep_notice_);
+    sleep_notice_ = nullptr;
+  }
   power_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

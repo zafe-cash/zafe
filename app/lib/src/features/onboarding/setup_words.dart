@@ -1,4 +1,9 @@
+import 'package:flutter/widgets.dart';
+
 import '../../core/security/desktop_secrets.dart' show thisDevice;
+
+double artBehindWords(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) > 13 ? 0.12 : 1;
 
 const kWhatZafeIs = 'A multisig for Zcash.';
 const kSharedControl = 'Payments go out only when enough signers approve.';
@@ -51,12 +56,12 @@ KeysWords keysWaitWords({
   if (wrong.isNotEmpty) {
     final who = namesList(wrong);
     return (
-      title: 'Something is wrong with $who',
+      title: 'Wrong vault from $who',
       body: mayExist
-          ? 'Their app sent a different vault. Call the others: nobody should '
-                'pay in until every signer has it. Zafe keeps trying.'
-          : 'Their app sent a different vault, so nobody has this one yet. '
-                'Ask them to update Zafe, or start over without them.',
+          ? 'Call the others: nobody should pay in until every signer has the '
+                'same vault. Zafe keeps trying.'
+          : 'Nobody has this vault yet. Ask them to update Zafe, or start over '
+                'without them.',
     );
   }
   if (isOffline) {
