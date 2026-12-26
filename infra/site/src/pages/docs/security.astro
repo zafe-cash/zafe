@@ -25,7 +25,7 @@ const repo = 'https://github.com/zafe-cash/zafe';
     <li><b>Enough signers together</b> can spend. That is the rule. If money is sent without a payment in Zafe, every phone says it “was sent without approval in Zafe”.</li>
     <li><b>One signer</b> can cancel a payment that is waiting for its date, though <a href="/docs/spending-policy">a cancel can fail</a>.</li>
     <li><b>The vault’s server</b> sees who talks and when. It can’t read messages, forge them or spend. If it shows a phone a different history from the one that phone saw, Zafe stops using it.</li>
-    <li><b>The Zcash server</b> learns the vault’s address, because phones ask it for the vault’s payments. Without <a href="/docs/tor">Tor</a> it also sees your IP address. It can show a phone something false, such as a cancel that never happened. Zafe builds the next payment so that it can’t go out beside the cancelled one, and <a href="/docs/servers">asks a second server</a>.</li>
+    <li><b>The Zcash server</b> learns the vault’s address, because phones ask it for the vault’s payments. Without <a href="/docs/tor">Tor</a> it also sees your IP address. It can show a phone something false, such as a cancel that never happened. If you pay the same address again, Zafe builds that payment so that it can’t go out beside the cancelled one. With a server from its list, it also <a href="/docs/servers">asks a second one</a>.</li>
     <li><b>Zafe, the project</b>, can’t move your money. There are no accounts, analytics or crash reports.</li>
   </ul>
 

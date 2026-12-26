@@ -126,3 +126,25 @@ fn other_payees_and_what_is_surely_over_are_left_alone() {
         []
     );
 }
+
+#[test]
+fn a_proposer_who_leaves_the_ended_payment_out_of_the_limit_is_refused() {
+    let mut world = World::with_rules();
+    let other = legacy_payee_at(9, ZEC).address;
+    let before = Ended {
+        payees: vec![other],
+        ..ended(9, &[7], &[1], &[50], rules().limit)
+    };
+    let payees = [legacy_payee(ZEC)];
+    for (spends, doubted, expected) in [
+        (2, vec![before.clone()], vec![Refusal::MustWait]),
+        (1, vec![before], vec![]),
+        (2, vec![], vec![]),
+    ] {
+        world.ended = Vec::new();
+        let draft = honest_draft(&world, &[coin(spends, COIN)], &payees, None);
+        let forged = forge(&world, &draft);
+        world.ended = doubted;
+        assert_eq!(world.refusals(&forged, &payees), expected, "coin {spends}");
+    }
+}

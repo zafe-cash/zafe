@@ -16,7 +16,7 @@ use zafe_core::{
     node::{Terms, VaultMaterial},
     payments::{Cancelled, Desk, PayError, PaymentStatus},
     relay_client::RelayClient,
-    second_server::{ask_a_second_server, Backing, ForASecondServer},
+    second_server::{ask_a_second_server, Backing, Fact, ForASecondServer},
     vault::PayeeTerms,
 };
 use zafe_proto::Identity;
@@ -156,6 +156,13 @@ fn show_as_mined(shown: &TestChain, bytes: &[u8]) {
     shown.mine(1);
 }
 
+fn deposit_on_both(shown: &TestChain, real: &TestChain, address: &str, amount: u64) {
+    shown.fund(address, &[amount]);
+    let (_, bytes) = shown.0.lock().unwrap().mined.last().unwrap().clone();
+    real.set(|node| node.mempool.push(bytes));
+    real.mine(1);
+}
+
 fn is_mined(chain: &TestChain, id: TxId) -> bool {
     let node = chain.0.lock().unwrap();
     node.mined.iter().any(|(_, bytes)| read(bytes).txid() == id)
@@ -174,7 +181,7 @@ async fn offer(real: &TestChain, what: &str, bytes: &[u8]) {
 }
 
 async fn pays_out_after_a_cancel(server: Server, amount: u64, seed: u64) -> Vec<bool> {
-    let (mut members, shown, _) = members_seeing(seed, &[30 * ZEC, 30 * ZEC]).await;
+    let (mut members, shown, address) = members_seeing(seed, &[30 * ZEC, 30 * ZEC]).await;
     let real = chain_like(&shown);
     let mut kept = Vec::new();
 
@@ -201,6 +208,9 @@ async fn pays_out_after_a_cancel(server: Server, amount: u64, seed: u64) -> Vec<
         offer(&real, "cancel", &cancel).await;
     }
     show_as_mined(&shown, &cancel);
+    for decoy in [amount + ZEC, 60 * ZEC] {
+        deposit_on_both(&shown, &real, &address, decoy);
+    }
     let_blocks_pass(&shown, &mut members, 40);
     let status = members[0].status(first).await;
     println!("first payment is shown as {status:?}");
@@ -415,8 +425,7 @@ async fn change_from_the_returned_coin_does_as_well() {
     let other = vault.approved(other).await;
     vault.shows(&other);
     let address = vault.address.clone();
-    vault.shown.fund(&address, &[9 * ZEC]);
-    vault.real.fund(&address, &[9 * ZEC]);
+    deposit_on_both(&vault.shown, &vault.real, &address, 60 * ZEC);
     let again = vault.members[0].pay(8 * ZEC).await;
     let again = vault.approved(again).await;
     let first = vault.first_bytes.clone();
@@ -477,6 +486,11 @@ async fn with_nothing_left_of_the_returned_coin_only_that_payee_has_to_wait() {
 #[tokio::test]
 async fn a_second_server_that_shows_the_cancel_lifts_that_wait() {
     let mut vault = nothing_left_of_the_returned_coin(1214).await;
+    let refused = vault.members[0].try_to_pay(SHOP, 8 * ZEC).await;
+    assert!(
+        matches!(refused, Err(PayError::MaySendTwice { .. })),
+        "{refused:?}"
+    );
     let second = chain_like(&vault.shown);
     for member in &mut vault.members {
         assert!(member.look_at(&second).await);
@@ -672,4 +686,49 @@ async fn money_held_by_a_later_payment_doesnt_block_the_payee_of_one_that_ran_ou
     let again = members[0].pay(2 * ZEC).await;
     members[1].approve(again).await;
     assert_eq!(members[0].status(again).await, PaymentStatus::Approved);
+}
+
+#[tokio::test]
+async fn a_sent_payment_the_second_server_lacks_is_doubted_once_it_is_deep() {
+    let (mut members, shown, _) = members_seeing(1232, &[30 * ZEC]).await;
+    let second = chain_like(&shown);
+    let paid = members[0].pay(8 * ZEC).await;
+    members[1].approve(paid).await;
+    shown.mine(1);
+    let_blocks_pass(&shown, &mut members, 5);
+    second.mine_to(shown.height());
+    assert!(members[0].look_at(&second).await);
+    assert_eq!(members[0].backing(paid).await, Backing::OneServer);
+    let_blocks_pass(&shown, &mut members, 40);
+    second.mine_to(shown.height());
+    members[0].look_at(&second).await;
+    assert_eq!(members[0].backing(paid).await, Backing::SecondDiffers);
+}
+
+#[tokio::test]
+async fn a_second_server_is_asked_a_few_things_at_a_time() {
+    let (members, shown, _) = members_seeing(1233, &[30 * ZEC]).await;
+    let second = chain_like(&shown);
+    let mut wanted = ForASecondServer {
+        first: "https://zec.rocks:443".into(),
+        now_secs: NOW,
+        surely_reached: shown.height(),
+        to_send: Vec::new(),
+        to_ask: (1..=20)
+            .map(|number| Fact {
+                mined: TxId::from_bytes([number; 32]),
+                instead_of: Some(TxId::from_bytes([100 + number; 32])),
+            })
+            .collect(),
+    };
+    let mut questions = Vec::new();
+    for secs_later in [0, 0, 24, 24 + 25] {
+        wanted.now_secs = NOW + secs_later;
+        let before = second.0.lock().unwrap().asked;
+        ask_a_second_server(&mut second.clone(), &members[0].files, &wanted)
+            .await
+            .unwrap();
+        questions.push(second.0.lock().unwrap().asked - before);
+    }
+    assert_eq!(questions, [32, 8, 0, 32]);
 }

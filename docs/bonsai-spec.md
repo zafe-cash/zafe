@@ -227,7 +227,8 @@ out. So a transaction that spends such a coin can never be mined beside it: the 
 - **Member changes**: payments of the earlier vault count the same way for those who were there. A new member doesn't
   have the earlier log: they can propose without the coin, and the others refuse it.
 - **A cancel at the earlier address** pays that address back. A payment from the new one can't spend that coin: move
-  the money over first (the late-money card), then its descendant counts.
+  the money over (the late-money card), then its descendant counts. That needs enough holders of the old keys; without
+  them it's the date or the second server, as for any other.
 - **A called-off change**: the app can't make a withheld move impossible. If it is mined later, the money is at the
   new address, which every member who stays controls, and the payments made since are void: they spend coins the
   call-off returned. Every phone follows the move then.
@@ -247,7 +248,7 @@ doesn't show a cancel, it asks for the cancelled payment too.
 - What it learns: the IDs, so the vault's address and that these payments belong together, and the IP address unless Tor
   is on. It is reached through the same Tor route, and not at all when Tor can't connect.
 - It never holds anything up: it is asked after the screen has its data, for a minute at most, 8 cancels and 16
-  questions at a time (each at most one more), each at most once per 75 seconds. Down or behind means "one server confirmed it".
+  questions at a time (each at most one more), the same one at most once per 25 seconds (a block). Down or behind means "one server confirmed it".
 - Only with a server from the app's list. Someone with their own server isn't sent to another operator without being
   asked. The test network has one operator, regtest none. There, layer 1 stands alone.
 - If the second shows the cancelled payment as sent, or doesn't show a payment that is 30 blocks deep on the first,

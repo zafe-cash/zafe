@@ -318,7 +318,9 @@ void main() {
       } else if (result.contains('unavailable')) {
         await settleUntil(tester, find.text(kDidYouSave));
       } else {
-        await settle(tester);
+        for (var i = 0; i < 4; i++) {
+          await settle(tester);
+        }
       }
       expect(await isMarked(tester), marked);
       expect(
