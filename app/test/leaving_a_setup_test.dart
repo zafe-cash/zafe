@@ -14,6 +14,7 @@ import 'package:zafe/src/core/storage/join_invite.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/storage/vault_summaries.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/widgets/action_button.dart';
 import 'package:zafe/src/core/widgets/app_confirm.dart';
 import 'package:zafe/src/features/onboarding/setup_of_open_vault.dart';
 import 'package:zafe/src/core/security/desktop_secrets.dart'
@@ -506,6 +507,88 @@ void main() {
       lessThanOrEqualTo(view.bottom),
     );
   });
+
+  for (final (where, size, warnings) in [
+    (
+      'phone',
+      const Size(360, 640),
+      {
+        'delete': deletingCosts(threshold: 3, signers: 3),
+        'remove':
+            'This deletes your key from this phone. If fewer than 3 signers keep '
+            'theirs, the funds are lost for good. It also unlinks the 2 linked '
+            'computers.',
+      },
+    ),
+    (
+      'computer',
+      const Size(940, 640),
+      {'delete': deletingCosts(threshold: 3, signers: 3)},
+    ),
+  ]) {
+    for (final MapEntry(key: what, value: body) in warnings.entries) {
+      testWidgets('$where: $what only counts once its end was in view', (
+        tester,
+      ) async {
+        if (where == 'computer') onLinux();
+        await tester.runAsync(loadFonts);
+        final answers = <bool>[];
+        await pumpRoute(
+          tester,
+          location: '/',
+          size: size,
+          textScale: 2,
+          routes: {
+            '/': (_) => Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => answers.add(
+                  await showAppConfirm(
+                    context,
+                    title: 'Delete your key to "Family savings"?',
+                    body: body,
+                    confirmLabel: 'Delete my key',
+                    cancelLabel: 'Keep it',
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          },
+          overrides: vaultOverrides(items: const [], calls: []),
+        );
+        await tester.tap(find.text('Open'));
+        await settleTaps(tester);
+        final shown = find.text(body);
+        bool endShows() =>
+            tester.getRect(shown).bottom <=
+            tester
+                    .getRect(
+                      find
+                          .ancestor(
+                            of: shown,
+                            matching: find.byType(SingleChildScrollView),
+                          )
+                          .first,
+                    )
+                    .bottom +
+                1;
+        expect(endShows(), isFalse, reason: 'this size must need scrolling');
+        for (var i = 0; i < 12; i++) {
+          final rest = find.text(ActionButton.seeRest);
+          if (rest.evaluate().isEmpty) break;
+          expect(find.text('Delete my key'), findsNothing);
+          await tester.tap(rest);
+          await settleTaps(tester);
+          expect(answers, isEmpty);
+        }
+        expect(endShows(), isTrue);
+        await tester.tap(find.text('Delete my key'));
+        await settleTaps(tester);
+        expect(answers, [true]);
+        if (where == 'computer') offLinux();
+      });
+    }
+  }
 
   testWidgets('a vault finished behind the dialog opens instead', (
     tester,
