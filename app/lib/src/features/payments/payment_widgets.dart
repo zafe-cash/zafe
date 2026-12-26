@@ -483,57 +483,70 @@ class PaymentHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              AppIcon(
-                AppIcons.zcashCurrency,
-                size: 18,
-                color: card.textSecondary,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Flexible(
-                child: Text(
-                  label,
-                  style: AppTypography.labelMedium.copyWith(
-                    color: card.textSecondary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s),
-          MustSee(
-            what: amountText,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text.rich(
-                TextSpan(
+          Semantics(
+            container: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    TextSpan(
-                      text: amountText,
-                      style: AppTypography.hero.copyWith(
-                        color: card.text.withValues(alpha: alpha),
-                        decoration: struck
-                            ? TextDecoration.lineThrough
-                            : TextDecoration.none,
-                        decorationColor: card.text.withValues(alpha: 0.55),
-                      ),
+                    AppIcon(
+                      AppIcons.zcashCurrency,
+                      size: 18,
+                      color: card.textSecondary,
                     ),
-                    TextSpan(
-                      text: ' $kZcashDefaultCurrencyTicker',
-                      style: AppTypography.heroTicker.copyWith(
-                        color: card.ticker.withValues(alpha: alpha),
+                    const SizedBox(width: AppSpacing.xs),
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: AppTypography.labelMedium.copyWith(
+                          color: card.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                maxLines: 1,
-              ),
+                const SizedBox(height: AppSpacing.s),
+                MustSee(
+                  what: amountText,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: amountText,
+                            style: AppTypography.hero.copyWith(
+                              color: card.text.withValues(alpha: alpha),
+                              decoration: struck
+                                  ? TextDecoration.lineThrough
+                                  : TextDecoration.none,
+                              decorationColor: card.text.withValues(
+                                alpha: 0.55,
+                              ),
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' $kZcashDefaultCurrencyTicker',
+                            style: AppTypography.heroTicker.copyWith(
+                              color: card.ticker.withValues(alpha: alpha),
+                            ),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          if (next != null) ...[const SizedBox(height: AppSpacing.sm), next!],
+          if (next != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Semantics(container: true, child: next),
+          ],
           if (chip != null) ...[const SizedBox(height: AppSpacing.sm), chip!],
         ],
       ),

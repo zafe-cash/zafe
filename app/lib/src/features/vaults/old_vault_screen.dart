@@ -286,7 +286,7 @@ class _Step extends StatelessWidget {
                     icon: AppIcon(
                       AppIcons.checkCircle,
                       size: 20,
-                      color: colors.icon.value,
+                      color: colors.icon.brand,
                     ),
                   ),
                 )

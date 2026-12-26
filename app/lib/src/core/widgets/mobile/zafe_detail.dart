@@ -409,7 +409,7 @@ class _TxIdRowState extends State<TxIdRow> {
                     AppIcons.check,
                     key: const ValueKey('copied'),
                     size: 16,
-                    color: context.colors.icon.value,
+                    color: context.colors.icon.brand,
                   )
                 : AppIcon(
                     AppIcons.copy,
