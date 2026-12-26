@@ -11,6 +11,7 @@ import 'desk_activity_parts.dart' show deskWhen;
 import 'desktop_frame.dart';
 import 'desk_select.dart';
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 import 'desktop_page.dart';
 
 class DeskReceived extends ConsumerWidget {
@@ -69,8 +70,8 @@ class DeskReceived extends ConsumerWidget {
                   children: [
                     Container(
                       padding: const EdgeInsets.fromLTRB(32, 28, 32, 24),
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
+                      decoration: GradientFill(
+                        RadialGradient(
                           center: Alignment.topRight,
                           radius: 1.4,
                           colors: [

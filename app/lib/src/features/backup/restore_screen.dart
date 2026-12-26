@@ -65,7 +65,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       if (picked == null) return;
       bytes = await picked.readAsBytes();
     } catch (_) {
-      if (isDesktopPlatform && mounted) {
+      if (mounted) {
         setState(
           () => _pasteProblem =
               'Couldn\'t open the file. Try again, or paste the backup text.',
@@ -223,20 +223,20 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
               ),
             ),
           ),
-          if (_pasteProblem != null)
-            Padding(
-              padding: const EdgeInsets.only(
-                top: AppSpacing.xs,
-                left: AppSpacing.xxs,
-              ),
-              child: Text(
-                _pasteProblem!,
-                style: AppTypography.labelLarge.copyWith(
-                  color: colors.text.destructive,
-                ),
+        ],
+        if (_pasteProblem != null)
+          Padding(
+            padding: const EdgeInsets.only(
+              top: AppSpacing.xs,
+              left: AppSpacing.xxs,
+            ),
+            child: Text(
+              _pasteProblem!,
+              style: AppTypography.labelLarge.copyWith(
+                color: colors.text.destructive,
               ),
             ),
-        ],
+          ),
         if (old) ...[
           const SizedBox(height: AppSpacing.s),
           Text(

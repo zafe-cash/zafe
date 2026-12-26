@@ -142,7 +142,7 @@ String cancelLabel(rust.ProposalInfo p) =>
 
 const kReplacesNote = 'Proposing again replaces this one.';
 const kAgainAfterCancel =
-    'You can propose it again once the cancel confirms, usually within a minute or two.';
+    'You can propose it again once the cancel confirms. That $kCancelUsually.';
 const kPaysFromOldAddress = 'It pays from the old address.';
 
 bool paymentWaits(rust.ProposalInfo p) => p.sendsAtHeight != null;
@@ -232,7 +232,8 @@ class PaymentPageInput {
 
 const kWontSend = 'Zafe won\'t send it.';
 const kAnyCanCancel = 'Any signer can cancel.';
-const kCancelTakes = 'It takes a few minutes and a connection.';
+const kCancelUsually = 'usually takes a minute or two';
+const kCancelTakes = 'It $kCancelUsually, and needs a connection.';
 const kFromBeforeCanCancel = 'Any signer from before the change can cancel.';
 
 String? _approvalsWorkUntil(PaymentPageInput input) {
@@ -259,7 +260,7 @@ String cancelWarning(rust.ProposalInfo p, String? me) {
   }
   final missing = p.threshold - {...p.approvals, ?me}.length;
   return missing <= 0
-      ? 'It can still go out until the cancel confirms. That takes a few minutes and a connection.'
+      ? 'It can still go out until the cancel confirms. That $kCancelUsually, and needs a connection.'
       : '$kWontSend The cancel isn\'t final until ${missing == 1 ? 'another signer\'s device signs it' : '$missing more signers\' devices sign it'}.';
 }
 

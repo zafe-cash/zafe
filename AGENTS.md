@@ -345,8 +345,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   2026-12-26, no start height any more (`birthday_height` left `Terms` and `VaultDescriptor`): `INVITE` 5,
   `DESCRIPTOR` 5, `VAULT_EVENT` 18, `VAULT_MATERIAL` 6, `VIEW_MATERIAL` 5, `CHANGE_MESSAGE` 3, no older reader;
   `CHAIN_COPY` 5 has the same layout, but an older copy or check may have started too late, so it is read again.
-  `VAULT_EVENT` 18 changed in place the same day, unreleased, so no gate: names signers gave themselves carry
-  over a change of signers, and one cleared before the next change is dropped.
+  `VAULT_EVENT` 18, changed in place the same day: a change of signers carries the names members gave themselves
+  into the new descriptor; a name cleared since is dropped, not brought back. No gate: no Bonsai build had testers.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.
@@ -601,6 +601,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `pageTransitionsTheme` and always slides. Large desktop art draws with
   `RenderingStrategy.raster` under `RasterScale` (`DeskRasterArt`, `WelcomeArt(raster:)`):
   Impeller has no picture cache, so vector art redrawn per frame made transitions lag.
+  Desktop gradients go through `GradientFill` / `paintGradient` (`gradient_fill.dart`, pinned by
+  a test), never `BoxDecoration(gradient:)`: Impeller's desktop shader multiplies pixels at 16
+  bits on some drivers (llvmpipe: VMs, no GPU), so a wide gradient turned solid after ~60 px.
   Test desktop builds locally before pushing (Linux under WSLg: `docs/app-notes.md`).
 - **Payment drafts** (`features/send/payment_drafts.dart`): one per stored vault, in memory only, never
   written to disk; the composer writes every change through (`_deskKeep`), since a sidebar click calls

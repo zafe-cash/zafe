@@ -57,7 +57,6 @@ import '../providers/vault_provider.dart';
 import '../providers/zec_price_provider.dart';
 import '../rust/api/members.dart' as rust_members;
 import '../rust/api/vault_ops.dart' as rust;
-import 'desk_activity_parts.dart' show oneRowPerMove;
 import 'desk_dial.dart';
 import 'desk_rows.dart';
 import 'desk_scene.dart';

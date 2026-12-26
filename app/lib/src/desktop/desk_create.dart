@@ -12,6 +12,26 @@ extension _DeskCreate on _CreateVaultScreenState {
     return DeskSplit(
       art: 'create_stones',
       artAlignment: const Alignment(-0.3, 0),
+      foot: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          DeskActionButton(
+            alignStart: true,
+            label: 'Create vault',
+            large: true,
+            enabled: valid,
+            errorFallback: 'Couldn\'t create the vault. Try again.',
+            onPressed: _create,
+          ),
+          if (!_more)
+            DeskLink(
+              'More options',
+              onTap: () => _deskOpen(_windowKey, () => _more = true),
+            ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -66,7 +86,7 @@ extension _DeskCreate on _CreateVaultScreenState {
           const DeskNote(kPublicVaultNote),
           ..._deskLimit(d),
           if (_more) ...[
-            const DeskLabel('Approval window'),
+            DeskLabel('Approval window', key: _windowKey),
             DeskSegmented<int>(
               value: _expiryDays,
               options: [
@@ -112,28 +132,27 @@ extension _DeskCreate on _CreateVaultScreenState {
               ),
             ),
           ],
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              DeskActionButton(
-                alignStart: true,
-                label: 'Create vault',
-                large: true,
-                enabled: valid,
-                errorFallback: 'Couldn\'t create the vault. Try again.',
-                onPressed: _create,
-              ),
-              const SizedBox(width: 10),
-              if (!_more)
-                DeskLink(
-                  'More options',
-                  onTap: () => _deskSet(() => _more = true),
-                ),
-            ],
-          ),
         ],
       ),
     );
+  }
+
+  void _deskOpen(GlobalKey opened, VoidCallback open) {
+    _deskSet(open);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final shown = opened.currentContext;
+      if (shown == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          shown,
+          alignment: 0.3,
+          duration: MediaQuery.disableAnimationsOf(shown)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        ),
+      );
+    });
   }
 
   List<Widget> _deskLimit(AppDesktopColors d) => [
@@ -150,13 +169,13 @@ extension _DeskCreate on _CreateVaultScreenState {
           DeskSwitch(
             value: _policyOn,
             label: kLimitTitle,
-            onChanged: (on) => _deskSet(() => _policyOn = on),
+            onChanged: (on) => _deskOpen(_limitKey, () => _policyOn = on),
           ),
         ],
       ),
     ),
     if (_policyOn) ...[
-      const DeskLabel('Limit'),
+      DeskLabel('Limit', key: _limitKey),
       DeskInput(
         controller: _limit,
         focusNode: _limitFocus,

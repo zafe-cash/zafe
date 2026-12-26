@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -10,6 +11,7 @@ import '../features/onboarding/welcome_art.dart' show WelcomeArt;
 import '../features/onboarding/setup_words.dart';
 import 'desktop_dialog.dart';
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 import 'keeper.dart';
 
 final _doorClicks = ValueNotifier<int>(0);
@@ -29,13 +31,19 @@ class DeskWelcomeScene extends StatelessWidget {
         builder: (context, box) {
           final h = box.maxHeight;
           final narrow = box.maxWidth < 1100;
+          final artLeft = narrow ? -300.0 : -170.0;
+          final artWidth = 1.32 * h * 1080 / 1240;
+          final gone = math.min(
+            narrow ? 0.45 : 0.58,
+            (artLeft + artWidth) / box.maxWidth,
+          );
           return Stack(
             children: [
               Positioned(
-                left: narrow ? -300 : -170,
+                left: artLeft,
                 top: -0.147 * h,
                 height: 1.32 * h,
-                width: 1.32 * h * 1080 / 1240,
+                width: artWidth,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -63,11 +71,13 @@ class DeskWelcomeScene extends StatelessWidget {
               ),
               Positioned.fill(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      stops: narrow
-                          ? const [0.2, 0.38, 0.45]
-                          : const [0.36, 0.51, 0.58],
+                  decoration: GradientFill(
+                    LinearGradient(
+                      stops: [
+                        gone * (narrow ? 0.44 : 0.62),
+                        gone * (narrow ? 0.84 : 0.88),
+                        gone,
+                      ],
                       colors: [
                         d.window.withValues(alpha: 0),
                         d.window.withValues(alpha: 0.9),
@@ -129,6 +139,8 @@ class DeskWelcomeTitle extends StatelessWidget {
     );
   }
 }
+
+const kLinkToPhone = 'Link to my phone';
 
 class DeskWelcome extends StatelessWidget {
   const DeskWelcome({super.key, required this.adding, required this.onCancel});
@@ -216,10 +228,20 @@ class DeskWelcome extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          DeskButton(
-            label: kGetBackIn,
-            kind: DeskButtonKind.ghost,
-            onPressed: () => deskAlreadyInAVault(context),
+          Wrap(
+            spacing: 10,
+            children: [
+              DeskButton(
+                label: kGetBackIn,
+                kind: DeskButtonKind.ghost,
+                onPressed: () => deskAlreadyInAVault(context),
+              ),
+              DeskButton(
+                label: kLinkToPhone,
+                kind: DeskButtonKind.ghost,
+                onPressed: () => context.push('/link'),
+              ),
+            ],
           ),
         ],
       ),
@@ -292,7 +314,7 @@ Future<void> deskAlreadyInAVault(BuildContext context) async {
         onEnter: () => go('/restore'),
         actions: [
           DeskButton(
-            label: 'Link to my phone',
+            label: kLinkToPhone,
             kind: DeskButtonKind.ghost,
             onPressed: () => go('/link'),
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/features/payments/cancel_words.dart';
+import 'package:zafe/src/features/payments/payment_page.dart' show paymentFacts;
 import 'package:zafe/src/features/payments/payment_page_model.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -38,6 +39,24 @@ void main() {
       stillSendsLine(pay('a', approvals: [maya, ravi]), 'Friday'),
       'Other software can still send it until Friday.',
     );
+  });
+
+  test('a public address is said once, by the address', () {
+    final facts = paymentFacts(
+      inputOf(pay('a')),
+      checked: rust.ReviewInfo(
+        verified: true,
+        problem: '',
+        feeZat: BigInt.from(10000),
+        changeZat: BigInt.zero,
+        isPublic: true,
+        waits: false,
+      ),
+      past: null,
+      mined: null,
+      hide: false,
+    );
+    expect(facts.map((f) => f.$1), isNot(contains('Public address')));
   });
 
   test('a cancel says what it still needs', () {

@@ -8,6 +8,7 @@ import 'package:zafe/src/features/onboarding/welcome_screen.dart';
 import 'package:zafe/src/providers/endpoints_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 
+import 'support/desktop.dart';
 import 'support/fonts.dart';
 
 class _Endpoints extends EndpointsNotifier {
@@ -132,5 +133,41 @@ void main() {
     await tester.tap(find.text('Get back into a vault'));
     await tester.pumpAndSettle();
     expect(find.text('restore page'), findsOneWidget);
+  });
+
+  testWidgets('the computer\'s first page links to a phone in one click', (
+    tester,
+  ) async {
+    onLinux();
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in [const Size(1200, 780), smallDesk]) {
+      tester.view.physicalSize = size;
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const WelcomeScreen()),
+          GoRoute(path: '/link', builder: (_, _) => const Text('link page')),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [vaultProvider.overrideWith(_Vault.new)],
+          child: MaterialApp.router(
+            routerConfig: router,
+            builder: (context, child) =>
+                AppTheme(data: AppThemeData.light, child: child!),
+          ),
+        ),
+      );
+      await settleDesk(tester);
+      expect(find.text('Get back into a vault').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Link to my phone'));
+      await settleDesk(tester);
+      expect(find.text('link page'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    }
+    offLinux();
   });
 }

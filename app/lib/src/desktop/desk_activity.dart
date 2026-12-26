@@ -226,7 +226,7 @@ class _DeskActivityState extends ConsumerState<DeskActivity> {
     final hide = ref.watch(privacyModeProvider);
     final vault = ref.watch(vaultProvider);
     final filter = ref.watch(deskFilterProvider);
-    final history = oneRowPerMove(activityHistory(ref));
+    final history = activityHistory(ref);
     final every = deskWaiting(ref);
     final waiting = [
       for (final w in every)
@@ -427,8 +427,8 @@ class DeskSegmented<T> extends StatelessWidget {
         color: d.surfaceSunk,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Wrap(
+        runSpacing: 2,
         children: [
           for (final (v, label) in options)
             Semantics(

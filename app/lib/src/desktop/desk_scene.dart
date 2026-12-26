@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/theme/app_theme.dart';
 import 'desk_onboarding.dart' show DeskMutedArt, DeskRasterArt;
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 import 'desktop_page.dart' show DeskPageNote;
 
 const kDeskColumn = 580.0;
@@ -30,9 +31,9 @@ class DeskVaultScene extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
         child: Container(
-          decoration: BoxDecoration(
+          decoration: GradientFill(
             borderRadius: BorderRadius.circular(16),
-            gradient: LinearGradient(
+            LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               stops: const [0, 0.55, 1],
@@ -45,8 +46,8 @@ class DeskVaultScene extends StatelessWidget {
               const Positioned.fill(child: _VaultDoor()),
               Positioned.fill(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                  decoration: GradientFill(
+                    LinearGradient(
                       stops: const [0.42, 0.66, 0.92],
                       colors: [
                         h.start,
@@ -228,8 +229,8 @@ class DeskArtScene extends StatelessWidget {
                   height: 96,
                   child: IgnorePointer(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
+                      decoration: GradientFill(
+                        RadialGradient(
                           center: const Alignment(-0.6, -0.6),
                           radius: 1.5,
                           stops: const [0, 0.45, 1],

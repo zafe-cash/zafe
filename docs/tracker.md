@@ -201,8 +201,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       `Result<T, ZafeError>` signatures and `check_bridge_errors.py`.
 - [x] Linked computers on the new vaults (`bonsai-link`, 2026-12-25): core, `zafe link`, bridge, follow after a member
       change ([desktop/linking-bonsai.md](desktop/linking-bonsai.md)). Security review of 2026-12-25 fixed, and the
-      rules of review round 5 hold for a computer too (its height line, notes, whole rereads). Left: a run of the
-      desktop app with a phone, screens for a member change, and the
+      rules of review round 5 hold for a computer too (its height line, notes, whole rereads). Run on Linux with a CLI phone
+      2026-12-26. Left: a run with a real phone, screens for a member change, and the
       user docs page `/docs/phone-and-computer`
       (off the site until the desktop release, [site.md](site.md)), with what happens when signers change.
 - [x] A computer the phone couldn't tell of a change stays in its list ("not told yet that the vault changed"), with
@@ -224,6 +224,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Fifth review of the phone screens and the shared half of the second computer review (2026-12-26, branch
       `bonsai-phone4`): why a cancel didn't get out is sorted in Rust (`NotSentBecause`), no copyable address
       where money isn't safe, Home says what is tied up, the last day of an approved payment nobody sent.
+- [x] The Linux app run for real (2026-12-26, `bonsai-desk4`): a real window, local regtest and relay, CLI
+      signers. Create, pay, limit, cancel, change of signers, closing the app midway, servers down, a linked
+      computer. What it found is fixed: names lost after a change of signers, one line per vault move, the
+      amount at the new address, wide gradients without a GPU driver ([app-notes.md](app-notes.md)), Create
+      vault always in view, one time for a cancel. Left: the same run on Windows and macOS, and a release build.
+- [ ] Report the 16-bit gradient overflow to Flutter (`IPComputeLinearGradientT`, Impeller with SDFs): the
+      cause and a small reproduction are known; `GradientFill` goes away once the engine is fixed.
 - [ ] The site's docs, home page words and privacy policy describe the new vaults on branch `bonsai-docs`
       (2026-12-24). They reach `main` when the new vault ships, not before: the live site follows `main`.
       Then: set the release and the policy's date, and run `infra/site/stills.sh` for the share image,

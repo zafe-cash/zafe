@@ -124,6 +124,9 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
   String? _relayUrl;
   String? _createToken;
 
+  final _windowKey = GlobalKey();
+  final _limitKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();

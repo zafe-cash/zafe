@@ -29,6 +29,7 @@ import 'desk_scene.dart' show deskIsShort;
 import 'desk_unlinked.dart';
 import 'desk_update_line.dart';
 import 'desktop_kit.dart';
+import 'gradient_fill.dart';
 import 'desktop_popover.dart';
 import 'desktop_status.dart';
 import 'vault_menu.dart';
@@ -215,8 +216,8 @@ class _DesktopFrameState extends ConsumerState<DesktopFrame> {
                               height: 40,
                               child: IgnorePointer(
                                 child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
+                                  decoration: GradientFill(
+                                    LinearGradient(
                                       begin: Alignment.topCenter,
                                       end: Alignment.bottomCenter,
                                       colors: [

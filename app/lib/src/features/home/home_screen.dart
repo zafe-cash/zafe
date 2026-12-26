@@ -379,7 +379,9 @@ class HomeView extends ConsumerWidget {
                                     movedZat ?? vault.balance!.totalZat,
                                     ref.watch(zecPriceProvider),
                                   ),
-                            heldText: heldLine(vault.balance, proposals.items),
+                            heldText: held == null
+                                ? heldLine(vault.balance, proposals.items)
+                                : null,
                             hidden: ref.watch(privacyModeProvider),
                             threshold: summary.threshold,
                             members: summary.members.length,
@@ -701,20 +703,22 @@ class _Payments extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final items = withChanges(
-      past: past,
-      withLapsed(
-        mergeActivity(
-          [
-            for (final p in proposals.items)
-              if (inRecent(p, clock)) p,
-          ],
-          received.items,
-          before: activityBefore(before, proposals.items, clock: clock),
+    final items = oneRowPerMove(
+      withChanges(
+        past: past,
+        withLapsed(
+          mergeActivity(
+            [
+              for (final p in proposals.items)
+                if (inRecent(p, clock)) p,
+            ],
+            received.items,
+            before: activityBefore(before, proposals.items, clock: clock),
+          ),
+          policy,
         ),
-        policy,
+        changes,
       ),
-      changes,
     ).take(kRecentActivityLimit).toList();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
