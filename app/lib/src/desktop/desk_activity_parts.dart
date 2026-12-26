@@ -13,6 +13,7 @@ import '../features/proposals/past_words.dart';
 import '../features/proposals/proposal_status.dart';
 import '../core/config/network_config.dart';
 import '../features/home/home_model.dart' show ProgressItem;
+import '../features/payments/payment_page_model.dart' show cantTellYet;
 import '../providers/chain_clock_provider.dart';
 import '../providers/member_names_provider.dart';
 import '../providers/vault_provider.dart';
@@ -199,10 +200,14 @@ class DeskActivityRow extends ConsumerWidget {
     final pending = item is ReceivedActivity && item.pending;
     final (String icon, String line, BigInt? zat, bool faded) = switch (item) {
       ProposalActivity(:final proposal) => (
-        proposalSent(proposal) ? DeskIcons.sent : DeskIcons.cross,
+        proposalSent(proposal)
+            ? DeskIcons.sent
+            : cantTellYet(proposal, clock)
+            ? DeskIcons.clock
+            : DeskIcons.cross,
         proposalLine(proposal),
         proposal.payments.isEmpty ? null : proposal.totalZat,
-        !proposalSent(proposal),
+        !proposalSent(proposal) && !cantTellYet(proposal, clock),
       ),
       PastPaymentActivity(:final past) => (
         past.kind == rust.PastKind.cancelled

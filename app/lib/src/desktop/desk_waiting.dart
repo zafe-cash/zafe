@@ -1,12 +1,13 @@
 import 'package:flutter/widgets.dart';
 
-import '../features/proposals/proposal_status.dart';
+import '../features/payments/payment_page_model.dart' show pastExpiry;
+import '../core/formatting/chain_day.dart' show ChainClock;
 import '../rust/api/vault_ops.dart' as rust;
 import 'desk_dial.dart' show DeskTone;
 import 'desktop_kit.dart' show DeskIcons;
 
-bool linkedWaiting(rust.ProposalInfo p, {int? height}) =>
-    !proposalExpired(p, height) &&
+bool linkedWaiting(rust.ProposalInfo p, ChainClock? clock) =>
+    !pastExpiry(p, clock) &&
     (p.stage == rust.ProposalStage.open ||
         p.stage == rust.ProposalStage.waiting ||
         p.stage == rust.ProposalStage.approved);

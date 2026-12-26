@@ -11,6 +11,7 @@ use zafe_bonsai::{
 };
 use zafe_core::{
     history::{Direction, HistoryRow},
+    message::shown_message,
     overview::{ChainFacts, Overview, Stage},
     reading::Reading,
     vault::{LoggedPayment, PayeeTerms, Purpose, Step, VaultState},
@@ -107,7 +108,7 @@ fn held_after_settling(
     overview: &Overview,
     me: [u8; 32],
 ) -> BTreeMap<TxId, Held> {
-    let (state, tip) = (reading.state(), overview.tip.height);
+    let (state, known_to) = (reading.state(), reading.chain().known_to());
     let coins = reading.coins_now();
     let running: BTreeSet<CoinId> = overview
         .payments
@@ -137,7 +138,7 @@ fn held_after_settling(
                 .filter(|coin| live.coins.contains(&coin.id) && !running.contains(&coin.id))
                 .map(|coin| coin.value)
                 .sum();
-            (tip < until && is_holding && !is_given_up && amount > 0)
+            (!known_to.covers(until) && is_holding && !is_given_up && amount > 0)
                 .then_some((view.id, Held { amount, until }))
         })
         .collect()
@@ -150,13 +151,13 @@ fn still_able_to_go_out(reading: &Reading) -> BTreeMap<TxId, u32> {
         .collect()
 }
 
-fn infos_of(payees: &[PayeeTerms]) -> Vec<PaymentInfo> {
+pub(crate) fn infos_of(payees: &[PayeeTerms]) -> Vec<PaymentInfo> {
     payees
         .iter()
         .map(|payee| PaymentInfo {
             address: payee.address.clone(),
             amount_zat: payee.amount,
-            memo: String::from_utf8_lossy(&payee.memo).into_owned(),
+            memo: shown_message(&payee.memo),
         })
         .collect()
 }
@@ -324,5 +325,23 @@ fn filled(base: &Logged, known: &InTheLog) -> Logged {
             .waits
             .then(|| payment.live.expiry.saturating_sub(SEND_BLOCKS)),
         ..base.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_payments_message_shows_its_hidden_characters() {
+        let payee = PayeeTerms {
+            address: "a".into(),
+            amount: 1,
+            memo: "Rent\u{202E}\n\n\n\nChecked on this phone\0".into(),
+        };
+        assert_eq!(
+            infos_of(&[payee])[0].memo,
+            "Rent\u{FFFD}\n\nChecked on this phone"
+        );
     }
 }

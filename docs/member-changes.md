@@ -89,6 +89,19 @@ All of these, at the moment of signing, and again if another log entry got in fi
 So **money moves only after at least k' members of N, all joiners among them, have proven they hold their
 key for N and said their material is saved**, as judged by every honest signer.
 
+### A history that isn't read to the end
+
+A change can leave money where the members who stay can't move it, so an app has to know every coin. **It
+previews, proposes and approves a change only when it has read the vault's transactions up to the server's
+height** (`ChainView::unread`, checked in `Facts::may_change` and again in `check_move_on`, also for an empty
+vault). Otherwise it answers `ChainError::StillReading` with both heights, and the way out is to wait or to
+pick another Zcash server. With no server at all it says that.
+
+- A block that arrives between the two calls refuses nobody: an app asks for the height once and reads up to
+  exactly that block.
+- A read that fails is tried once more at once, unless it timed out.
+- Looking at a change, declining it, taking it back and calling it off need none of this.
+
 ## The log
 
 | Entry | Author | Holds | Counts when |
@@ -611,10 +624,19 @@ alert for spends from before the first coin reached N.
 | k − 1 members | Approve a change while the vault is empty, finish it after coins arrived | An app signs a move without payments only if nothing is worth moving at that moment; what arrives later is a late coin |
 | One member | Propose changes in bulk to use up the keys logged ahead | Apps log more on every sync; only changes that keep a member who is away can be held up |
 | Up to k − 1 members | Approve a change of an empty vault, then take what arrives | Without coins the approval is a signed statement and still takes k; late coins can only go to N |
+| Zcash server | Give its height but no transactions, so a deposit is left behind | No app previews, proposes or approves before it has read up to that height |
+| Zcash server | Answer, but leave a deposit out | Nothing; see "Weaknesses that remain" |
 | Server | Hide or reorder entries | As for payments: a phone's log copy can't be rolled back; hiding entries can delay, and combined with a dishonest member can let two changes be approved |
 
 ## Weaknesses that remain
 
+- **A Zcash server that answers but leaves a deposit out, or gives a height that is a little too low, looks
+  complete.** In a change that keeps fewer than k old members that deposit is left where it needs a member who
+  left. Every one of the k approvers has to read from such a server. Comparing the coins with a second server
+  would find it, but isn't built: "Confirm height" asks a second server for its height only and tells it nothing
+  about the vault. To compare coins, that server would get the vault's addresses, and with them its whole
+  history and who asks. Signers who use different Zcash servers cover each other: one honest server among
+  the k approvers is enough.
 - The app can only ask whether a backup was saved. `ready` proves the key, not the backup.
 - A dishonest joiner can say ready and then never sign. That is a dishonest member of N, which the people
   who approved the change let in.

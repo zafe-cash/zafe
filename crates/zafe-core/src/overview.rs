@@ -10,9 +10,10 @@ use zafe_bonsai::{
 
 use crate::{
     address_left::address_left,
-    chain_access::{ChainServer, ChainView, Clock},
+    chain_access::{ChainServer, ChainView, Clock, Unchecked},
     changes::{Candidate, ChangeStatus, InTheWay, LateCoins, Tap},
     history::{Direction, HistoryRow},
+    message::shown_message,
     node,
     pairs::Crowd,
     payees::PayeeBook,
@@ -35,6 +36,7 @@ pub enum Stage {
     Sending,
     Sent,
     Expired,
+    CantTellYet,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +134,8 @@ pub struct Overview {
     pub tip: Tip,
     pub clock: Clock,
     pub server_height: u32,
+    pub read_to: u32,
+    pub unchecked: Option<Unchecked>,
     pub wait_from: u32,
     pub balance: Balance,
     pub policy: PolicyView,
@@ -178,6 +182,7 @@ pub fn stage(
         PaymentStatus::Mined { .. } => Stage::Sent,
         PaymentStatus::NotApprovedInTime => Stage::NotApproved,
         PaymentStatus::Expired => Stage::Expired,
+        PaymentStatus::CantTellYet => Stage::CantTellYet,
     }
 }
 
@@ -267,7 +272,9 @@ fn facts_at(chain: &ChainView, height: u32) -> ChainFacts {
     ChainFacts {
         height,
         time_secs: chain.times.get(&height).copied(),
-        confirmations: chain.tip.height.saturating_sub(height).saturating_add(1),
+        confirmations: (chain.known_to().0)
+            .saturating_sub(height)
+            .saturating_add(1),
     }
 }
 
@@ -454,7 +461,7 @@ impl Overview {
             }
             rows.extend(payees.iter().map(|payee| HistoryRow {
                 counterparty: payee.address.clone(),
-                memo: String::from_utf8_lossy(&payee.memo).into_owned(),
+                memo: shown_message(&payee.memo),
                 ..known(payee.amount)
             }));
             rows[first].fee_zat = Some(left.saturating_sub(paid));
@@ -464,6 +471,8 @@ impl Overview {
             tip,
             clock: chain.clock,
             server_height: chain.server_height,
+            read_to: chain.read_to,
+            unchecked: chain.unchecked.clone(),
             wait_from: chain.wait_from,
             balance: desk.balance()?,
             policy: policy_of(desk)?,
@@ -779,7 +788,7 @@ fn change_view(
         can_follow: i_stay
             && desk
                 .follows_at(change)
-                .is_some_and(|at| at <= desk.chain().tip.height),
+                .is_some_and(|at| desk.chain().known_to().covers(at)),
         follows_at: desk.follows_at(change),
         was_called_off: desk.was_called_off(change),
         is_put_away: desk.is_put_away(&change.id),

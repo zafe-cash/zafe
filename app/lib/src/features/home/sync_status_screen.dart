@@ -29,6 +29,8 @@ import '../../providers/vault_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../../rust/api/vault.dart' as rust_vault;
 import '../settings/relay_picker.dart';
+import '../../rust/api/error.dart' show ReadProgress;
+import 'reading_line.dart';
 import 'server_trust.dart';
 import '../../core/security/desktop_secrets.dart';
 import '../../desktop/desktop_frame.dart'
@@ -81,6 +83,8 @@ Future<String?> suggestedServer(
   return null;
 }
 
+const kNotFullyChecked = 'History not fully checked';
+
 class StatusWords {
   const StatusWords({
     required this.title,
@@ -89,6 +93,7 @@ class StatusWords {
     this.hidden,
     this.second,
     this.behind = false,
+    this.offersServer = false,
   });
 
   final String title;
@@ -97,6 +102,7 @@ class StatusWords {
   final String? hidden;
   final LightwalletdPreset? second;
   final bool behind;
+  final bool offersServer;
 }
 
 StatusWords statusWords(
@@ -144,6 +150,31 @@ StatusWords statusWords(
       title: kBehind,
       body: behindBody(momentOf(clock.tip)),
       behind: true,
+    );
+  }
+  final reading = ref.watch(stillReadingProvider);
+  if (reading != null) {
+    final words = SyncFailure(
+      kind: SyncFailureKind.stillReading,
+      reading: ReadProgress(
+        readToHeight: reading.readTo,
+        serverHeight: reading.height,
+      ),
+    );
+    return StatusWords(
+      title: words.title,
+      body: words.explanation,
+      offersServer: true,
+    );
+  }
+  final checked = ref.watch(lastFullCheckProvider);
+  if (checked != null) {
+    return StatusWords(
+      title: kNotFullyChecked,
+      body:
+          'The vault\'s history was last checked in full ${momentOf(checked)}. '
+          'If this stays, pick another Zcash server.',
+      offersServer: true,
     );
   }
   return const StatusWords(
@@ -434,6 +465,10 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
           onPressed: () => context.push('/zcash-server'),
           child: const Text('Pick another server'),
         ),
+        const SizedBox(height: AppSpacing.xs),
+      ],
+      if (said.offersServer) ...[
+        const PickZcashServer(),
         const SizedBox(height: AppSpacing.xs),
       ],
       if (hidden != null) ...[

@@ -108,6 +108,7 @@ extension _DeskPlan on _ChangePlanState {
               onChanged: _pick,
             ),
           ),
+          if (preview != null) const ReadingLine(offersServer: true),
           if (found.hasError && preview == null) ...[
             const SizedBox(height: 10),
             _DeskWithAction(
@@ -127,6 +128,13 @@ extension _DeskPlan on _ChangePlanState {
                     ref.invalidate(changePreviewProvider(_plan(k))),
               ),
             ),
+            if (isStillReading(found.error)) ...[
+              const SizedBox(height: 10),
+              const Align(
+                alignment: Alignment.centerRight,
+                child: PickZcashServer(),
+              ),
+            ],
           ],
           if (preview != null) ...[
             if (blocked) ...[

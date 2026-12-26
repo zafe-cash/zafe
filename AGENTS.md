@@ -164,6 +164,12 @@ either. The ones that lose money when broken:
   new wait counts from `wait_from`, never from the tip**; anything dated by a height needs
   `ChainView::is_sure` (a copy is never sure). Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
   Regtest is exempt (`NotChecked`).
+- **Two heights, a type each** (`Facts::height`/`Tip`, `Facts::known_to`/`KnownTo`; table in
+  docs/bonsai-spec.md "Two heights"): `height` builds transactions; whatever says what happened (deep, unspent,
+  expired, over, settled) uses `known_to`, never the server's height. A change of members also needs
+  `has_read_everything` before it is previewed, proposed or approved: an unread deposit would be stranded.
+- **Text a member wrote is shown through `message::shown_message`** (hidden characters, blank lines); what is
+  signed and compared stays the raw bytes.
 - **A history of any size only takes time** (`read_chain`, docs/log-records.md "The chain's history"): blocks
   are read in ranges that are halved when they are too large, only what the vault needs of a transaction is
   kept, and the old copy serves until a new read is complete and adds up. The whole history is checked again
@@ -800,8 +806,13 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   (warning, amount, address, each payee, the whole message, stuck money) in `MustSee`; `AlertCard`,
   `PayeeChip`, `PaymentHero`, `PaymentMessage` and `RecipientsCard` already are. Something taller than
   the screen counts once every part was shown, not only its ends. Until all of it was on screen the button reads
-  **See the rest** and only scrolls (`seen_gate.dart`). `MustSee.what` carries the value: a new
+  **See the rest** and only scrolls (`seen_gate.dart`); a second way to approve (**Approve and leave
+  … behind**) stays off the bar until then (`SeenGate.allSeenIn`, `DeskOnceSeen`), and how to object is a
+  card in the page (`SayNoStrip`), never a note in the bar. `MustSee.what` carries the value: a new
   value must be seen again. Pages there build eagerly: a lazy list hides what it hasn't built.
+- **Expired comes only from the stage** (`ProposalStage.expired`). A payment past its height by the clock alone is
+  "Can't tell yet" (`pastExpiry`), without Propose again: it may have gone out. `Balance.height` is the chain's
+  height, never how far the vault was read (`ChainClockInfo.readToHeight`, `readingWordsProvider`).
 - `pubspec.yaml` has a single `flutter:` key; font names match it exactly.
 - Android themes keep `android:defaultFocusHighlightEnabled=false`: the FlutterView is
   focusable, so after any key press (keyboard, D-pad, `adb input`) Android leaves touch mode

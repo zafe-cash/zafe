@@ -29,7 +29,7 @@ use zcash_protocol::{
 };
 
 use crate::{
-    chain::{Chain, Tip, TIP_LEAD_BLOCKS},
+    chain::{Chain, Tip, Unread, TIP_LEAD_BLOCKS},
     keys::MemberKey,
     members::NextSet,
     payment::{
@@ -37,7 +37,7 @@ use crate::{
         MAX_CHANGE_COINS, MAX_PAYMENT_BYTES, WAITING_SEQUENCE,
     },
     rules::{is_not_too_far, leaves_full_delay, RuleBook, Rules, SEND_BLOCKS},
-    spending::{period_total, possible, CoinId, Left, Live, ThisPayment},
+    spending::{period_total, possible, CoinId, KnownTo, Left, Live, ThisPayment},
     vault::{cosigner_id, Vault},
 };
 
@@ -141,6 +141,8 @@ pub enum Refusal {
     NotOnePayment,
     #[error("the move must be one payment for each coin")]
     NotOneCoinEach,
+    #[error("the vault's transactions are read up to block {} of {}", .0.read_to, .0.server_height)]
+    StillReading(Unread),
     #[error("the vault's policy check failed: {0}")]
     Policy(String),
     #[error("the payment can't be signed: {0}")]
@@ -160,6 +162,7 @@ impl Refusal {
             self,
             Self::WrongBranch
                 | Self::StaleTip
+                | Self::StillReading(_)
                 | Self::UnknownCoin(_)
                 | Self::ReusedPadding(_)
                 | Self::MustWait
@@ -192,6 +195,7 @@ impl Refusal {
             | Self::UnknownData
             | Self::NotAMember
             | Self::StaleTip
+            | Self::StillReading(_)
             | Self::UnknownCoin(_)
             | Self::CrossesUpgrade(_)
             | Self::Policy(_) => RefusalKind::CantJudge,
@@ -236,6 +240,8 @@ pub struct View<'a, P> {
     pub chain: &'a Chain<P>,
     pub tip: Tip,
     pub wait_from: u32,
+    pub known_to: KnownTo,
+    pub unread: Option<Unread>,
     pub now_secs: u64,
     pub vault: &'a Vault,
     pub current: &'a Vault,
@@ -273,7 +279,7 @@ impl<P> View<'_, P> {
     fn holding(&self) -> Vec<Live> {
         self.possible()
             .into_iter()
-            .filter(|payment| payment.holds_for(&self.me.public_key, self.tip.height))
+            .filter(|payment| payment.holds_for(&self.me.public_key, self.known_to))
             .collect()
     }
 }
@@ -461,8 +467,14 @@ pub fn check_move_on<P: Parameters + Clone>(
     replaces: &[TxId],
     terms: MoveTerms,
 ) -> Result<CheckedMove, Vec<Refusal>> {
+    if let Some(unread) = view.unread {
+        return Err(vec![Refusal::StillReading(unread)]);
+    }
     let seen_at = terms.seen_at;
     let mut refusals = Vec::new();
+    if pczts.is_empty() && !view.tip.is_fresh(view.now_secs) {
+        refusals.push(Refusal::StaleTip);
+    }
     let mut payments: Vec<Checked> = Vec::new();
     let spent = match terms.is_whole {
         true => Vec::new(),
@@ -473,6 +485,8 @@ pub fn check_move_on<P: Parameters + Clone>(
         chain: view.chain,
         tip: view.tip,
         wait_from: view.wait_from,
+        known_to: view.known_to,
+        unread: view.unread,
         now_secs: view.now_secs,
         vault: view.vault,
         current: view.current,
@@ -522,7 +536,7 @@ pub fn check_move_on<P: Parameters + Clone>(
     held_coins(view, &ids, &moved, replaces, &mut refusals);
     for payment in view.possible() {
         let wins_anyway =
-            payment.can_be_mined(view.tip.height) && payment.outruns_a_move(view.vault.required());
+            payment.can_be_mined(view.known_to) && payment.outruns_a_move(view.vault.required());
         let held = Refusal::CoinHeld(payment.id);
         let is_new = !ids.contains(&payment.id) && !refusals.contains(&held);
         if wins_anyway && is_new && payment.shares_a_coin(&moved) {
@@ -553,11 +567,10 @@ pub fn check_move_on<P: Parameters + Clone>(
             .filter(|coin| !(is_full && coin.value <= smallest_moved))
             .count(),
         true => {
-            let is_deep = |coin: &&Coin| coin.height.saturating_add(DEEP_BLOCKS) <= view.tip.height;
             let left: Vec<&Coin> = worth
                 .iter()
                 .filter(|coin| !moved.contains(&coin.id))
-                .filter(is_deep)
+                .filter(|coin| view.known_to.is_deep(coin.height))
                 .collect();
             let left_sum = left
                 .iter()
@@ -601,7 +614,7 @@ pub fn check_move_on<P: Parameters + Clone>(
 pub fn kept_from_a_move<P>(view: &View<'_, P>, these: &[TxId], replaces: &[TxId]) -> Vec<CoinId> {
     view.possible()
         .into_iter()
-        .filter(|payment| payment.can_be_mined(view.tip.height))
+        .filter(|payment| payment.can_be_mined(view.known_to))
         .filter(|payment| !these.contains(&payment.id) && !replaces.contains(&payment.id))
         .filter(|payment| payment.outruns_a_move(view.vault.required()))
         .flat_map(|payment| payment.coins)
@@ -613,7 +626,7 @@ pub fn plan_move<P>(view: &View<'_, P>) -> (Vec<Coin>, Vec<Live>) {
     let kept: Vec<Live> = view
         .possible()
         .into_iter()
-        .filter(|payment| payment.can_be_mined(view.tip.height))
+        .filter(|payment| payment.can_be_mined(view.known_to))
         .filter(|payment| payment.outruns_a_move(required))
         .collect();
     let replaced: Vec<Live> = view
@@ -813,7 +826,7 @@ fn check_goal<P: Parameters + Clone>(
             outflow,
         },
         &view.me.public_key,
-        view.tip.height,
+        (view.tip.height, view.known_to),
         view.rules_in_force()
             .map(|rules| rules.period)
             .unwrap_or_default(),

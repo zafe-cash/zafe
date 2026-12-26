@@ -2,7 +2,9 @@ library;
 
 import '../../rust/api/error.dart';
 import '../security/desktop_secrets.dart';
+import 'zafe_error_copy.dart' show readUpToBlock;
 
+const kReadingHistory = 'Reading history';
 const kServerBusyTitle = 'The server is busy';
 const kServerBusyBody =
     'What you see may be a few minutes old. Zafe keeps trying.';
@@ -20,6 +22,8 @@ enum SyncFailureKind {
   timeout,
 
   serverBehind,
+
+  stillReading,
 
   wrongNetwork,
 
@@ -52,13 +56,20 @@ enum SyncFailureKind {
 enum SyncEndpoint { relay, lightwalletd }
 
 class SyncFailure {
-  const SyncFailure({required this.kind, this.endpoint, this.detail = ''});
+  const SyncFailure({
+    required this.kind,
+    this.endpoint,
+    this.detail = '',
+    this.reading,
+  });
 
   final SyncFailureKind kind;
 
   final SyncEndpoint? endpoint;
 
   final String detail;
+
+  final ReadProgress? reading;
 
   String get statusLabel => switch (kind) {
     SyncFailureKind.offline => 'Offline',
@@ -67,6 +78,7 @@ class SyncFailure {
     SyncFailureKind.tls => 'Connection not secure',
     SyncFailureKind.timeout => 'Server not responding',
     SyncFailureKind.serverBehind => 'Server too far behind',
+    SyncFailureKind.stillReading => kReadingHistory,
     SyncFailureKind.wrongNetwork => 'Wrong network',
     SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update needed',
@@ -85,7 +97,8 @@ class SyncFailure {
 
   bool get isTransient =>
       kind == SyncFailureKind.torConnecting ||
-      kind == SyncFailureKind.serverBusy;
+      kind == SyncFailureKind.serverBusy ||
+      kind == SyncFailureKind.stillReading;
 
   String get title => switch (kind) {
     SyncFailureKind.offline => 'You seem to be offline',
@@ -94,6 +107,7 @@ class SyncFailure {
     SyncFailureKind.tls => 'Secure connection failed',
     SyncFailureKind.timeout => 'The server isn\'t responding',
     SyncFailureKind.serverBehind => 'The Zcash server is behind',
+    SyncFailureKind.stillReading => 'Reading the vault\'s history',
     SyncFailureKind.wrongNetwork => 'The Zcash server is on another network',
     SyncFailureKind.notAvailableYet => 'Not available yet',
     SyncFailureKind.updateRequired => 'Update Zafe',
@@ -128,6 +142,11 @@ class SyncFailure {
       'Your funds are safe. The server is too slow to answer, and Zafe keeps trying.',
     SyncFailureKind.serverBehind =>
       'Your funds are safe. The Zcash server is behind this wallet. Wait, or pick another server in Settings.',
+    SyncFailureKind.stillReading => [
+      if (reading case final reading?)
+        readUpToBlock(reading.readToHeight, reading.serverHeight),
+      'Zafe keeps reading. If it lasts, pick another Zcash server.',
+    ].join(' '),
     SyncFailureKind.wrongNetwork =>
       'The Zcash server serves a different network than this vault. Pick a server '
           'for the right network in Settings.',
@@ -183,6 +202,7 @@ class SyncFailure {
     SyncFailureKind.relayUnreachable ||
     SyncFailureKind.tls ||
     SyncFailureKind.serverBehind ||
+    SyncFailureKind.stillReading ||
     SyncFailureKind.wrongNetwork ||
     SyncFailureKind.relayMembership ||
     SyncFailureKind.torFailed => true,
@@ -214,6 +234,7 @@ SyncFailure classifySyncFailure(Object error, {SyncEndpoint? fallback}) {
     ZafeErrorKind.tls => SyncFailureKind.tls,
     ZafeErrorKind.networkTimeout => SyncFailureKind.timeout,
     ZafeErrorKind.serverBehind => SyncFailureKind.serverBehind,
+    ZafeErrorKind.stillReading => SyncFailureKind.stillReading,
     ZafeErrorKind.wrongNetwork => SyncFailureKind.wrongNetwork,
     ZafeErrorKind.notAvailableYet => SyncFailureKind.notAvailableYet,
     ZafeErrorKind.updateRequired => SyncFailureKind.updateRequired,
@@ -241,6 +262,7 @@ SyncFailure classifySyncFailure(Object error, {SyncEndpoint? fallback}) {
     kind: kind,
     endpoint: keepsEndpoint ? endpoint : null,
     detail: error.message,
+    reading: error.reading,
   );
 }
 

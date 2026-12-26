@@ -871,6 +871,8 @@ async fn sign_dishonestly(member: &mut Member, change: [u8; 32], to: &Vault) -> 
         chain: &chain,
         tip,
         wait_from: tip.height,
+        known_to: zafe_bonsai::spending::KnownTo(tip.height),
+        unread: None,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -1307,6 +1309,8 @@ async fn finish_dishonestly(world: &mut World, who: usize, id: TxId) -> bool {
             time_secs: NOW,
         },
         wait_from: member.chain.height(),
+        known_to: zafe_bonsai::spending::KnownTo(member.chain.height()),
+        unread: None,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -1431,6 +1435,8 @@ async fn move_of_the_smallest_coins(
         chain: &chain,
         tip,
         wait_from: tip.height,
+        known_to: zafe_bonsai::spending::KnownTo(tip.height),
+        unread: None,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -2183,6 +2189,8 @@ async fn approve_dishonestly(member: &mut Member, id: TxId) -> VaultEvent {
             time_secs: NOW,
         },
         wait_from: member.chain.height(),
+        known_to: zafe_bonsai::spending::KnownTo(member.chain.height()),
+        unread: None,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -2495,6 +2503,8 @@ async fn another_set(member: &mut Member, change: [u8; 32]) -> VaultEvent {
         chain: &chain,
         tip,
         wait_from: tip.height,
+        known_to: zafe_bonsai::spending::KnownTo(tip.height),
+        unread: None,
         now_secs: NOW,
         vault: &vault,
         current: &vault,
@@ -4146,6 +4156,8 @@ impl Bench {
             chain: &self.chain,
             tip: self.tip,
             wait_from: self.tip.height,
+            known_to: zafe_bonsai::spending::KnownTo(self.tip.height),
+            unread: None,
             now_secs: NOW,
             vault: &self.vault,
             current: &self.vault,
@@ -7056,3 +7068,259 @@ mod any_entry;
 
 #[path = "log_records/declined.rs"]
 mod declined;
+
+async fn risky_change(world: &mut World) -> [u8; 32] {
+    let leaving = [world.members[2].pk(), world.members[3].pk()];
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(world, change, &[0, 1]).await;
+    for member in &mut world.members {
+        member.sync().await;
+    }
+    change
+}
+
+fn is_still_reading<T: std::fmt::Debug>(answer: &Result<T, PayError>, from: u32, to: u32) {
+    use zafe_core::chain_access::ChainError;
+    assert!(
+        matches!(
+            answer,
+            Err(PayError::Chain(ChainError::StillReading { read_to, height }))
+                if (*read_to, *height) == (from, to)
+        ),
+        "{answer:?}"
+    );
+}
+
+async fn a_deposit_nobody_could_read(seed: u64, coins: &[u64]) {
+    let mut world = world((3, 4), seed, None, coins).await;
+    world.chain.mine(40);
+    let change = risky_change(&mut world).await;
+    let read_to = world.chain.height();
+    world.chain.fund(&world.address, &[50 * ZEC]);
+    world.chain.mine(40);
+    world.chain.set(|node| node.fails_reads = true);
+    let height = world.chain.height();
+    let leaving = [world.members[2].pk(), world.members[3].pk()];
+    for member in &mut world.members[..3] {
+        is_still_reading(&member.approve_change(change).await, read_to, height);
+        let seen = member
+            .at(async |desk| desk.approve_change_seeing(&change, 0, &mut rng()).await)
+            .await
+            .unwrap();
+        is_still_reading(&seen, read_to, height);
+    }
+    is_still_reading(
+        &world.members[0].propose(&leaving, 0, 2).await,
+        read_to,
+        height,
+    );
+    let request = ChangeRequest {
+        leaving: leaving.to_vec(),
+        joining: 0,
+        threshold: 2,
+    };
+    let previewed = world.members[0]
+        .at(async |desk| desk.preview_change(&request))
+        .await
+        .unwrap();
+    is_still_reading(&previewed, read_to, height);
+    assert_eq!(
+        view_of(&mut world.members[0], change).await.status,
+        ChangeStatus::Formed
+    );
+    world.chain.set(|node| node.fails_reads = false);
+    for member in &mut world.members[..3] {
+        member.approve_change(change).await.unwrap();
+    }
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+    assert_eq!(late(&mut world.members[0]).await, []);
+    let all: u64 = coins.iter().sum::<u64>() + 50 * ZEC;
+    assert!(world.members[0].total().await > all - ZEC);
+}
+
+#[tokio::test]
+async fn an_empty_vault_changes_signers_only_once_every_block_is_read() {
+    a_deposit_nobody_could_read(901, &[]).await;
+}
+
+#[tokio::test]
+async fn a_whole_move_waits_until_every_block_is_read() {
+    a_deposit_nobody_could_read(903, &[100 * ZEC]).await;
+}
+
+#[tokio::test]
+async fn a_block_that_arrives_during_a_read_refuses_nobody() {
+    let mut world = world((3, 4), 904, None, &[100 * ZEC]).await;
+    world.chain.mine(40);
+    let change = risky_change(&mut world).await;
+    world.chain.set(|node| node.mines_while_read = true);
+    for member in &mut world.members[..3] {
+        member.approve_change(change).await.unwrap();
+    }
+    world.chain.mine(1);
+    assert!(world.members[0].follow().await.unwrap());
+}
+
+#[tokio::test]
+async fn one_failed_read_is_tried_again() {
+    let mut world = world((3, 4), 905, None, &[100 * ZEC]).await;
+    world.chain.mine(40);
+    let change = risky_change(&mut world).await;
+    for member in &mut world.members[..3] {
+        world.chain.mine(1);
+        world.chain.set(|node| node.reads_to_fail = 1);
+        member.approve_change(change).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_change_whose_last_blocks_arent_read_isnt_called_over() {
+    let mut world = world((2, 3), 906, None, &[100 * ZEC]).await;
+    world.chain.mine(40);
+    let leaving = [world.members[2].pk()];
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    for member in &mut world.members {
+        member.sync().await;
+    }
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let state = world.members[0].state().await;
+    let expiry = state.payments.values().next().unwrap().live.expiry;
+    world.chain.mine(1);
+    world.chain.set(|node| node.fails_reads = true);
+    world.chain.mine_to(expiry + 40);
+    assert_eq!(
+        world.members[0].change(change).await,
+        ChangeStatus::Approved { sends_at: None }
+    );
+    let paid = world.members[0].pay(ZEC).await;
+    assert!(matches!(paid, Err(PayError::MembersChanging)), "{paid:?}");
+    let followed = world.members[0]
+        .at(async |desk| desk.follow().await.map(|next| next.is_some()))
+        .await
+        .unwrap();
+    assert!(matches!(followed, Ok(false)), "{followed:?}");
+    world.chain.set(|node| node.fails_reads = false);
+    assert!(matches!(
+        world.members[0].change(change).await,
+        ChangeStatus::Done { height: Some(_) }
+    ));
+    assert!(world.members[0].follow().await.unwrap());
+}
+
+#[tokio::test]
+async fn a_change_that_ran_out_is_over_once_its_blocks_are_read() {
+    let mut world = world((2, 3), 907, None, &[100 * ZEC]).await;
+    world.chain.mine(40);
+    world.chain.set(|node| node.swallows = true);
+    let leaving = [world.members[2].pk()];
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    world.members[0].approve_change(change).await.unwrap();
+    world.members[1].approve_change(change).await.unwrap();
+    let state = world.members[0].state().await;
+    let expiry = state.payments.values().next().unwrap().live.expiry;
+    world.chain.mine_to(expiry);
+    assert_eq!(world.members[0].change(change).await, ChangeStatus::Lapsed);
+}
+
+#[tokio::test]
+async fn coins_being_combined_stay_held_until_the_last_blocks_are_read() {
+    let mut world = world((2, 3), 908, None, &[ZEC, ZEC, ZEC]).await;
+    let combine = async |member: &mut Member| {
+        member
+            .at(async |desk| desk.combine_coins(&mut rng()).await)
+            .await
+            .unwrap()
+    };
+    let combined = combine(&mut world.members[0]).await.unwrap();
+    world.members[1].approve(combined[0]).await.unwrap();
+    let state = world.members[0].state().await;
+    let expiry = state.payment(&combined[0]).unwrap().live.expiry;
+    world.chain.mine(1);
+    world.chain.set(|node| node.fails_reads = true);
+    world.chain.mine_to(expiry + 40);
+    assert_eq!(
+        world.members[0].payment(combined[0]).await,
+        PaymentStatus::CantTellYet
+    );
+    assert!(combine(&mut world.members[0]).await.is_err());
+    world.chain.set(|node| node.fails_reads = false);
+    assert!(matches!(
+        world.members[0].payment(combined[0]).await,
+        PaymentStatus::Mined { .. }
+    ));
+}
+
+#[tokio::test]
+async fn late_coins_stay_with_their_move_until_the_last_blocks_are_read() {
+    let mut world = world((2, 3), 909, None, &[30 * ZEC]).await;
+    let leaving = [world.members[2].pk()];
+    let change = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, change, &[0, 1]).await;
+    for member in &mut world.members[..2] {
+        member.approve_change(change).await.unwrap();
+    }
+    world.chain.mine(1);
+    for member in &mut world.members[..2] {
+        member.sync().await;
+        assert!(member.follow().await.unwrap());
+    }
+    world.chain.fund(&world.address, &[5 * ZEC]);
+    let moved = async |member: &mut Member| {
+        let late = member.at(async |desk| desk.late_coins()).await.unwrap();
+        late.unwrap().first().map(|late| late.move_payment)
+    };
+    world.members[0]
+        .at(async |desk| desk.move_late_coins(&mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    let id = moved(&mut world.members[1]).await.unwrap().unwrap();
+    world.members[1].approve(id).await.unwrap();
+    let state = world.members[0].state().await;
+    let expiry = state.payment(&id).unwrap().live.expiry;
+    world.chain.mine(1);
+    world.chain.set(|node| node.fails_reads = true);
+    world.chain.mine_to(expiry + 40);
+    assert_eq!(moved(&mut world.members[0]).await, Some(Some(id)));
+    world.chain.set(|node| node.fails_reads = false);
+    assert_eq!(moved(&mut world.members[0]).await, None);
+}
+
+#[tokio::test]
+async fn unread_blocks_stop_nobody_from_leaving_a_change() {
+    let mut world = world((2, 3), 910, None, &[100 * ZEC]).await;
+    world.chain.mine(40);
+    let leaving = [world.members[2].pk()];
+    let first = world.members[0].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, first, &[0, 1]).await;
+    let second = world.members[1].propose(&leaving, 0, 2).await.unwrap();
+    agree(&mut world, second, &[1, 0]).await;
+    world.chain.set(|node| node.swallows = true);
+    for member in &mut world.members[..2] {
+        member.approve_change(second).await.unwrap();
+    }
+    world.chain.mine(40);
+    world.chain.set(|node| node.fails_reads = true);
+    let declined = world.members[1]
+        .at(async |desk| desk.decline_change(&first, &mut rng()).await)
+        .await
+        .unwrap();
+    assert!(
+        matches!(declined, Ok(zafe_core::changes::DeclineAnswer::Declined)),
+        "{declined:?}"
+    );
+    world.members[0]
+        .at(async |desk| desk.take_back_change(&first, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+    world.members[0]
+        .at(async |desk| desk.call_off_change(&second, &mut rng()).await)
+        .await
+        .unwrap()
+        .unwrap();
+}

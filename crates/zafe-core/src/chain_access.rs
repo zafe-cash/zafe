@@ -7,8 +7,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use zafe_bonsai::{
-    chain::{Chain, Line, Tip, PACE_BLOCKS, TIP_LEAD_BLOCKS},
+    chain::{Chain, Line, Tip, Unread, PACE_BLOCKS, TIP_LEAD_BLOCKS},
     history::{add_up, Entry, History, HistoryError, Mined},
+    spending::KnownTo,
     vault::Vault,
     TxId,
 };
@@ -92,6 +93,15 @@ impl SendError {
                 NotSentBecause::CoinsMayBeSpent
             }
             Self::Refused(_) => NotSentBecause::Refused,
+        }
+    }
+}
+
+impl From<Unread> for ChainError {
+    fn from(unread: Unread) -> Self {
+        Self::StillReading {
+            read_to: unread.read_to,
+            height: unread.server_height,
         }
     }
 }
@@ -475,6 +485,17 @@ impl ChainView {
         self.is_sure() && self.surely_reached > height
     }
 
+    pub fn known_to(&self) -> KnownTo {
+        KnownTo(self.read_to.min(self.tip.height))
+    }
+
+    pub fn unread(&self) -> Option<Unread> {
+        (self.is_a_copy || self.read_to < self.server_height).then_some(Unread {
+            read_to: self.read_to,
+            server_height: self.server_height,
+        })
+    }
+
     pub fn is_empty(&self) -> bool {
         self.server_height == 0
     }
@@ -514,7 +535,7 @@ impl Clock {
     }
 }
 
-fn unreachable(message: &str) -> ServerError {
+pub(crate) fn unreachable(message: &str) -> ServerError {
     ServerError::Remote {
         failure: NetFailure::Unreachable,
         message: message.into(),
@@ -640,6 +661,13 @@ pub async fn confirm_height<A: ChainServer, B: ChainServer>(
     Ok(here.height)
 }
 
+fn is_worth_a_retry(error: &ChainError) -> bool {
+    match error {
+        ChainError::Server(ServerError::Remote { failure, .. }) => *failure != NetFailure::Timeout,
+        _ => false,
+    }
+}
+
 struct Part {
     entries: Vec<Entry>,
     next: u32,
@@ -748,9 +776,15 @@ impl Scope<'_> {
             .height
             .saturating_sub(REREAD_BLOCKS)
             .clamp(self.first, to);
-        let part = self
+        let mut part = self
             .read_blocks(server, (from, to), to - from + 1, usize::MAX)
             .await;
+        if part.stopped_by.as_ref().is_some_and(is_worth_a_retry) {
+            let rest = (part.next, to);
+            let again = self.read_blocks(server, rest, part.span, usize::MAX).await;
+            part.entries.extend(again.entries);
+            (part.next, part.stopped_by) = (again.next, again.stopped_by);
+        }
         let height = part.next.saturating_sub(1);
         if height < copy.height.min(to) {
             return Err(part

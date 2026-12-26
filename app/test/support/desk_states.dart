@@ -490,6 +490,13 @@ final expired = pay(
   stage: rust.ProposalStage.expired,
   steps: bothApproved,
 );
+final cantTell = pay(
+  'u',
+  approvals: [maya, me],
+  waits: false,
+  stage: rust.ProposalStage.cantTellYet,
+  steps: bothApproved,
+);
 final lost = pay(
   'l',
   approvals: [maya, me],

@@ -5,7 +5,9 @@ use crate::{
     check::Refusal,
     payment::{balance, coins_for_payment, Balance, Coin, PaymentError},
     rules::{Delay, Period},
-    spending::{period_total, CoinId, Holds, Left, Live, ThisPayment, REORG_MARGIN_BLOCKS},
+    spending::{
+        period_total, CoinId, Holds, KnownTo, Left, Live, ThisPayment, REORG_MARGIN_BLOCKS,
+    },
     TxId,
 };
 
@@ -21,7 +23,7 @@ fn total_over(period: Period, left: &[Left], live: &[Live], coins: &[u8], outflo
         coins: &coins,
         outflow,
     };
-    period_total(left, live, &this, &person(11), TIP, period)
+    period_total(left, live, &this, &person(11), (TIP, KnownTo(TIP)), period)
 }
 
 #[test]
@@ -117,7 +119,11 @@ fn payments_that_waited_do_not_count() {
 }
 
 fn holds<'a>(live: &'a [Live], me: &'a [u8; 40]) -> Holds<'a> {
-    Holds { live, me, tip: TIP }
+    Holds {
+        live,
+        me,
+        known_to: KnownTo(TIP),
+    }
 }
 
 #[test]
@@ -184,8 +190,9 @@ fn the_balance_says_what_is_held_and_what_can_be_used() {
         live(2, &[2], 30, 11, &[11]),
         live(3, &[3], 30, 12, &[12]),
     ];
-    let read =
-        |me: &[u8; 40]| balance(&world.chain, &world.vault, &coins, &holds(&live, me)).unwrap();
+    let read = |me: &[u8; 40]| {
+        balance(&world.chain, &world.vault, &coins, &holds(&live, me), TIP).unwrap()
+    };
     let total = 102 * ZEC + 9;
     assert_eq!(
         read(&person(11)),
@@ -217,7 +224,7 @@ fn a_waiting_payment_leaves_as_much_as_it_can() {
         let mut payment = live(1, &[], amount, 12, &[13]);
         payment.coins = chosen.iter().map(|coin| coin.id).collect();
         let live = [payment];
-        balance(&world.chain, &world.vault, coins, &holds(&live, &me))
+        balance(&world.chain, &world.vault, coins, &holds(&live, &me), TIP)
             .unwrap()
             .available
     };

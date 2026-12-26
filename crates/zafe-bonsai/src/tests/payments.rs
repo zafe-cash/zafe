@@ -10,7 +10,7 @@ use crate::{
         propose_transfer, split_change, worth_moving, Coin, Payee, PaymentError, Proposal,
     },
     rules::Delay,
-    spending::Holds,
+    spending::{Holds, KnownTo},
 };
 
 fn propose(world: &World, coins: &[Coin], payees: &[Payee]) -> Result<Proposal, PaymentError> {
@@ -187,7 +187,7 @@ fn coins_are_chosen_largest_first_unless_the_payment_waits() {
             &Holds {
                 live: &[],
                 me: &world.me.public_key,
-                tip: TIP,
+                known_to: KnownTo(TIP),
             },
             &[],
             &[],
@@ -220,7 +220,7 @@ fn a_flood_of_dust_never_enters_a_payment_or_raises_what_it_needs() {
     let holds = Holds {
         live: &[],
         me: &world.me.public_key,
-        tip: TIP,
+        known_to: KnownTo(TIP),
     };
     for delay in [None, Some(Delay::OneDay)] {
         let choose = |coins: &[Coin], amount| {
@@ -254,7 +254,7 @@ fn a_flood_of_coins_just_worth_moving_keeps_choosing_quick() {
     let holds = Holds {
         live: &[],
         me: &world.me.public_key,
-        tip: TIP,
+        known_to: KnownTo(TIP),
     };
     for delay in [None, Some(Delay::OneDay)] {
         for (amount, inputs) in [(ZEC, Some(1)), (7 * ZEC, Some(2)), (9 * ZEC, None)] {

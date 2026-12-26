@@ -40,6 +40,7 @@ void main() {
         ZafeErrorKind.tls: SyncFailureKind.tls,
         ZafeErrorKind.networkTimeout: SyncFailureKind.timeout,
         ZafeErrorKind.serverBehind: SyncFailureKind.serverBehind,
+        ZafeErrorKind.stillReading: SyncFailureKind.stillReading,
         ZafeErrorKind.wrongNetwork: SyncFailureKind.wrongNetwork,
         ZafeErrorKind.relayOutdated: SyncFailureKind.relayOutdated,
         ZafeErrorKind.relayRolledBack: SyncFailureKind.relayRolledBack,

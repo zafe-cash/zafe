@@ -280,7 +280,7 @@ impl Facts {
                 false => Fate::Gone(at),
             };
         }
-        match self.is_live(live) && self.tip() < live.expiry {
+        match self.is_live(live) && !self.known_to().covers(live.expiry) {
             true => Fate::Alive,
             false => Fate::Over,
         }
@@ -347,7 +347,7 @@ impl Facts {
         }
         let sends_at = payments.first().and_then(|payment| date(payment));
         let is_settled = taken.iter().all(|at| self.is_deep(*at))
-            && sends_at.is_none_or(|at| self.tip() >= at)
+            && sends_at.is_none_or(|at| self.known_to().covers(at))
             && self.view.is_sure();
         match is_settled {
             true => Standing::Done(None),
@@ -483,11 +483,11 @@ impl Facts {
             .and_then(|pczt| state.payments.get(&move_record(&moving.change, pczt)))
             .map(|payment| &payment.live);
         let Some(live) = first else {
-            return self.tip();
+            return self.height();
         };
         let delay = self
             .policy(state)
-            .in_force(self.tip())
+            .in_force(self.height())
             .map_or(0, |rules| rules.delay.blocks());
         match live.waits {
             true => live
@@ -507,7 +507,7 @@ impl Facts {
     ) -> MoveTerms {
         let seen_at = match moving.logged_at {
             Some(_) if !moving.pczts.is_empty() => moving.seen_at.min(self.built_at(state, moving)),
-            _ => self.tip(),
+            _ => self.height(),
         };
         let is_whole = Self::is_risky(state, &change.terms.leaving);
         MoveTerms {
@@ -540,7 +540,7 @@ impl Facts {
             .or_else(|| history.spent_elsewhere(&live.id, &live.coins))
         {
             Some(at) => !self.is_deep(at),
-            None => is_wanted && self.is_possible(live) && live.can_be_mined(self.tip()),
+            None => is_wanted && self.is_possible(live) && live.can_be_mined(self.known_to()),
         }
     }
 
@@ -639,12 +639,12 @@ impl Facts {
 
     pub(crate) fn wait_blocks(&self, state: &VaultState) -> u32 {
         self.policy(state)
-            .in_force(self.tip())
+            .in_force(self.height())
             .map_or(0, |rules| APPROVAL_BLOCKS + rules.delay.blocks())
     }
 
     fn deep_money(&self, vault: usize) -> Result<Vec<Coin>, PayError> {
-        let height = self.tip().saturating_add(1);
+        let height = self.height().saturating_add(1);
         let coins = self.view.history.coins_of(vault);
         let worth = payment::worth_moving(&self.view.chain, &self.vaults[vault], &coins, height)?;
         Ok(worth
@@ -699,7 +699,7 @@ impl Facts {
                 .count()
         };
         let everyone: Vec<&MemberInfo> = state.descriptor.members.iter().collect();
-        let height = self.tip().saturating_add(1);
+        let height = self.height().saturating_add(1);
         let mut stuck = Vec::new();
         for (position, old) in self.vaults[..self.current].iter().enumerate() {
             let needed = usize::from(old.required());
@@ -781,6 +781,7 @@ impl Facts {
         if self.view.clock == Clock::Ahead {
             return Err(PayError::OffTheClock);
         }
+        self.has_read_everything()?;
         let change = state.change(id).ok_or(PayError::UnknownChange)?;
         if change.taken_back {
             return Err(PayError::ChangeTakenBack);
@@ -797,7 +798,7 @@ impl Facts {
             _ => {}
         }
         self.nothing_in_the_way(state, &change.terms.leaving)?;
-        let (book, tip) = (self.policy(state), self.tip());
+        let (book, tip) = (self.policy(state), self.height());
         let in_force = book.in_force(tip).map(PolicyTerms::from);
         if book.next_start(tip).is_some() {
             return Err(PayError::PolicyChangePending);
@@ -1288,6 +1289,7 @@ impl<S: ChainServer> Desk<'_, S> {
         rng: &mut R,
     ) -> Result<[u8; 32], PayError> {
         self.facts.may_change_policy(&self.state)?;
+        self.facts.has_read_everything()?;
         self.nothing_in_the_way(&request.leaving)?;
         let proposed = self
             .state
@@ -1299,7 +1301,7 @@ impl<S: ChainServer> Desk<'_, S> {
             return Err(PayError::TooManyProposals);
         }
         Box::pin(self.catch_up_sets(rng)).await?;
-        let (book, tip) = (self.rule_book(), self.facts.tip());
+        let (book, tip) = (self.rule_book(), self.facts.height());
         if book.next_start(tip).is_some() {
             return Err(PayError::PolicyChangePending);
         }
@@ -1868,7 +1870,7 @@ impl<S: ChainServer> Desk<'_, S> {
             .moves_seen
             .get(moves)
             .copied()
-            .unwrap_or(self.facts.tip())
+            .unwrap_or(self.facts.height())
     }
 
     fn sign_moves(&self, change: &LoggedChange, moving: &Moving) -> Result<ChangeSigned, PayError> {
@@ -1966,7 +1968,7 @@ impl<S: ChainServer> Desk<'_, S> {
             change: change.id,
             pczts,
             replaces,
-            seen_at: self.facts.tip(),
+            seen_at: self.facts.height(),
             logged_at: None,
         };
         let checked = self.facts.checked_moves(&self.state, &self.seed, &moving)?;
@@ -2055,7 +2057,7 @@ impl<S: ChainServer> Desk<'_, S> {
             tip: Tip {
                 height: match delay {
                     Some(_) => self.facts.wait_from(),
-                    None => self.facts.tip(),
+                    None => self.facts.height(),
                 },
                 ..self.facts.view.tip
             },
@@ -2115,6 +2117,7 @@ impl Reading {
 
 impl<S: ChainServer> Desk<'_, S> {
     pub fn preview_change(&self, request: &ChangeRequest) -> Result<ChangePreview, PayError> {
+        self.facts.has_read_everything()?;
         let old = &self.state.descriptor;
         let staying = Facts::staying(&self.state, &request.leaving).len();
         let size = staying + usize::from(request.joining);
@@ -2220,9 +2223,11 @@ impl Reading {
 
     pub fn follows_at(&self, change: &LoggedChange) -> Option<u32> {
         match self.change_status(change) {
-            ChangeStatus::Done { height } => Some(height.map_or(self.facts.tip(), |height| {
-                height.saturating_add(DEEP_BLOCKS)
-            })),
+            ChangeStatus::Done { height } => {
+                Some(height.map_or(self.facts.known_to().0, |height| {
+                    height.saturating_add(DEEP_BLOCKS)
+                }))
+            }
             _ => None,
         }
     }
@@ -2265,9 +2270,9 @@ impl<S: ChainServer> Desk<'_, S> {
         let holds = Holds {
             live: &live,
             me: &self.my_id()?,
-            tip: self.facts.tip(),
+            known_to: self.facts.known_to(),
         };
-        let height = self.facts.tip().saturating_add(1);
+        let height = self.facts.height().saturating_add(1);
         let (chain, vault) = (&self.facts.view.chain, self.facts.vault().clone());
         let free = holds.free(&self.facts.coins(), &[]);
         let mut worth = payment::worth_moving(chain, &vault, &free, height)?;
@@ -2301,7 +2306,7 @@ impl Reading {
                 .view_at(&self.state, &self.viewer, self.facts.current, |view| {
                     Ok(plan_move(view))
                 })?;
-        let height = self.facts.tip().saturating_add(1);
+        let height = self.facts.height().saturating_add(1);
         let chain = &self.facts.view.chain;
         let mut worth = payment::worth_moving(chain, self.facts.vault(), &coins, height)?;
         worth.sort_by_key(|coin| std::cmp::Reverse(coin.value));
@@ -2317,6 +2322,7 @@ impl<S: ChainServer> Desk<'_, S> {
         stuck_at_earlier: u64,
         rng: &mut R,
     ) -> Result<Vec<Tried>, PayError> {
+        self.facts.has_read_everything()?;
         let leaving = self.found(id)?.terms.leaving.clone();
         let now: u64 = self
             .stuck_at_earlier(&leaving)?
@@ -2518,7 +2524,7 @@ impl Reading {
     }
 
     pub fn late_coins(&self) -> Result<Vec<LateCoins>, PayError> {
-        let height = self.facts.tip().saturating_add(1);
+        let height = self.facts.height().saturating_add(1);
         let mut out = Vec::new();
         let history = &self.facts.view.history;
         if self.lacks_earlier_logs() && history.first_received_by(self.facts.current).is_none() {
@@ -2541,7 +2547,7 @@ impl Reading {
                         .filter(|payment| payment.purpose == Purpose::FromOld { set: old.set() })
                         .find(|payment| {
                             self.facts.is_live(&payment.live)
-                                && self.facts.tip() < payment.live.expiry
+                                && !self.facts.known_to().covers(payment.live.expiry)
                         })
                         .map(|payment| payment.live.id),
                 });
@@ -2583,7 +2589,7 @@ impl<S: ChainServer> Desk<'_, S> {
             let holds = Holds {
                 live: &live,
                 me: own.as_ref().unwrap_or(&me),
-                tip: self.facts.tip(),
+                known_to: self.facts.known_to(),
             };
             let coins = holds.free(&self.facts.view.history.coins_of(position), &[]);
             let proposals = match payment::propose_in_batches(

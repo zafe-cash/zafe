@@ -52,6 +52,8 @@ SetupState _setup({
 List<Override> Function() _trust({
   rust.HeightCheck check = rust.HeightCheck.fits,
   bool hides = false,
+  bool reads = false,
+  DateTime? lastFullCheck,
   VaultState? vault,
 }) =>
     () => deskWith(
@@ -59,7 +61,13 @@ List<Override> Function() _trust({
       changes: [changeApprove],
       vault: vault,
       policy: policyNow(changes: [limitChange('p1', policy: policyOf(200))]),
-      serverClock: serverClock(check),
+      serverClock: reads || lastFullCheck != null
+          ? readUntil(
+              reads ? 3543000 : 3543405,
+              3543405,
+              lastFullCheck: lastFullCheck,
+            )
+          : serverClock(check),
       clockNow: check == rust.HeightCheck.wrongTime
           ? now.add(const Duration(hours: 3))
           : null,
@@ -194,6 +202,8 @@ void main() {
         ('clock', _trust(check: rust.HeightCheck.wrongTime)),
         ('ahead', _trust(check: rust.HeightCheck.ahead)),
         ('hidden', _trust(hides: true)),
+        ('reading', _trust(reads: true)),
+        ('unchecked', _trust(lastFullCheck: DateTime(2026, 12, 18, 9, 5))),
       ])
         for (final (page, path) in [
           ('home', '/home'),

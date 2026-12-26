@@ -441,7 +441,7 @@ void main() {
           who: who,
         ),
       ).sayNo;
-      return words == null ? null : [words.title, ?words.body].join(' ');
+      return words == null ? null : [words.title, ?words.body].join('. ');
     }
 
     test('counts what is missing and never sends you to who approved', () {
@@ -458,11 +458,11 @@ void main() {
     test('says all only when all of it moves', () {
       expect(
         note([maya], left: 2),
-        startsWith('One more approval moves the money.'),
+        startsWith('One more approval moves the money'),
       );
       expect(
         note([maya], moving: 0),
-        startsWith('One more approval changes the signers.'),
+        startsWith('One more approval changes the signers'),
       );
     });
 
@@ -544,7 +544,7 @@ void main() {
           ),
         );
     expect(page().sayNo, (
-      title: 'Two more approvals move all the money.',
+      title: 'Two more approvals move all the money',
       body:
           'If this looks wrong, call Ravi before Maya. Declining only tells the others.',
     ));

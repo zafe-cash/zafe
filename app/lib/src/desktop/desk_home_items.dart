@@ -381,7 +381,7 @@ extension _DeskItems on _DeskHomeState {
     final names = ref.watch(signerNamesProvider);
     return [
       for (final p in ref.watch(proposalsProvider).items)
-        if (linkedWaiting(p, height: vault.balance?.height))
+        if (linkedWaiting(p, clock))
           () {
             final waits = p.stage == rust.ProposalStage.waiting;
             final due = waits

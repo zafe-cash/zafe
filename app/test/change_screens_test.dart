@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/features/home/reading_line.dart';
 import 'package:zafe/src/features/signers/safety_words.dart';
 import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/errors/zafe_error_copy.dart';
@@ -600,6 +601,32 @@ void main() {
     await settleTaps(tester);
     expect(calls.last, 'approve change seeing ${zat(3)}');
     expect(shownText(tester), isNot(contains('The amount changed')));
+  });
+
+  testWidgets('a change refused while the history is read says how far', (
+    tester,
+  ) async {
+    const said = 'Read up to block 3543000 of 3543405.';
+    await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [
+        change('c1', proposer: maya, action: rust.MemberChangeAction.approve),
+      ],
+      failWith: stillReading,
+    );
+    await tester.tap(find.text('Approve the change').last);
+    await settleTaps(tester);
+    expect(shownText(tester), contains('Zafe is still reading'));
+    expect(shownText(tester), contains(said));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _open(
+      tester,
+      '/signers/change?leave=$ravi&join=1',
+      previewOf: (_, _, _) => throw stillReading,
+    );
+    expect(shownText(tester), contains(said));
+    expect(find.text(kPickZcashServer), findsOneWidget);
   });
 
   testWidgets('money that can still move is offered before approving', (

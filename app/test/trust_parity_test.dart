@@ -6,8 +6,12 @@ import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/desktop/desktop_kit.dart';
 import 'package:zafe/src/features/home/home_model.dart'
     show backUpBody, kReceiveFirst;
+import 'package:zafe/src/core/formatting/chain_day.dart' show momentOf;
+import 'package:zafe/src/core/errors/sync_failure.dart' show kReadingHistory;
 import 'package:zafe/src/features/home/reading_line.dart';
 import 'package:zafe/src/features/home/server_trust.dart';
+import 'package:zafe/src/features/home/sync_status_screen.dart'
+    show kNotFullyChecked;
 import 'package:zafe/src/features/payments/payment_widgets.dart'
     show LookalikeEnds;
 import 'package:zafe/src/rust/api/error.dart';
@@ -286,15 +290,20 @@ void main() {
       tester,
     ) async {
       for (final reading in [null, (readTo: 3543000, height: 3543405)]) {
-        for (final path in ['/home', ..._asks.take(2)]) {
+        for (final path in ['/home', '/status', ..._asks.take(2)]) {
           if (onComputer) onLinux();
           await pumpDesk(
             tester,
             path: path,
             size: const Size(1200, 2600),
             overrides: [
-              ...deskWith(items: [asked], changes: [changeApprove]),
-              stillReadingProvider.overrideWithValue(reading),
+              ...deskWith(
+                items: [asked],
+                changes: [changeApprove],
+                serverClock: reading == null
+                    ? null
+                    : readUntil(reading.readTo, reading.height),
+              ),
             ],
           );
           final isOn = reading != null;
@@ -303,9 +312,13 @@ void main() {
             isOn,
             reason: path,
           );
+          if (path == '/home') {
+            expect(_says(kReadingHistory), isOn);
+            expect(_says('Synced'), !isOn);
+          }
           expect(
             _says(kPickZcashServer),
-            isOn && path == '/signers/change/c1',
+            isOn && const ['/status', '/signers/change/c1'].contains(path),
             reason: path,
           );
           await tester.pumpWidget(const SizedBox.shrink());
@@ -313,6 +326,43 @@ void main() {
         }
       }
     });
+  }
+
+  for (final onComputer in [false, true]) {
+    testWidgets(
+      '${onComputer ? 'computer' : 'phone'}: a full check that does not end is said',
+      (tester) async {
+        for (final path in ['/home', '/status', _asks.first]) {
+          if (onComputer) onLinux();
+          await pumpDesk(
+            tester,
+            path: path,
+            size: const Size(1200, 2600),
+            overrides: deskWith(
+              items: [asked],
+              changes: [changeApprove],
+              serverClock: readUntil(
+                3543405,
+                3543405,
+                lastFullCheck: DateTime(2026, 12, 18, 9, 5),
+              ),
+            ),
+          );
+          final isStatus = path == '/status';
+          expect(
+            _says(
+              'last checked in full ${momentOf(DateTime(2026, 12, 18, 9, 5))}',
+            ),
+            isTrue,
+          );
+          expect(_says(kNotFullyChecked), isStatus, reason: path);
+          expect(_says(kReadingHistory), isFalse, reason: path);
+          if (isStatus) expect(_says(kPickZcashServer), isTrue);
+          await tester.pumpWidget(const SizedBox.shrink());
+          offLinux();
+        }
+      },
+    );
   }
 
   testWidgets('a linked computer warns too', (tester) async {

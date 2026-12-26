@@ -1,4 +1,5 @@
 import '../../core/config/network_config.dart';
+import '../../core/errors/zafe_error_copy.dart' show kCantTellYet;
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/joined.dart';
 import '../../core/formatting/member_label.dart';
@@ -414,6 +415,21 @@ bool pastExpiry(rust.ProposalInfo p, ChainClock? clock) =>
     clock != null &&
     clock.height >= p.expiryHeight;
 
+bool cantTellYet(rust.ProposalInfo p, ChainClock? clock) =>
+    p.stage == rust.ProposalStage.cantTellYet || pastExpiry(p, clock);
+
+PaymentPageModel _cantTellYet(rust.ProposalInfo p) => PaymentPageModel(
+  title: kCantTellTitle,
+  nextTitle: p.approvals.length >= p.threshold
+      ? 'It may have gone out'
+      : 'Its time is over',
+  nextBody: kCantTellYet,
+  icon: AppIcons.time,
+  buttons: const [PageButton(PageAct.pickServer, PageButtonStyle.quiet)],
+);
+
+const kCantTellTitle = 'Can\'t tell yet';
+
 PageAlert cancelAlert(PaymentPageInput input, CancelFailure failed) {
   final p = input.proposal;
   return PageAlert(
@@ -490,7 +506,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
   final me = input.me;
   final waits = paymentWaits(p);
   final onlyMine = p.approvals.length == 1 && p.approvals.single == me;
-  if (pastExpiry(p, input.clock)) return _expired(input);
+  if (pastExpiry(p, input.clock)) return _cantTellYet(p);
   switch (p.stage) {
     case rust.ProposalStage.open:
       final undecided = [
@@ -700,6 +716,8 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
       );
     case rust.ProposalStage.expired:
       return _expired(input);
+    case rust.ProposalStage.cantTellYet:
+      return _cantTellYet(p);
     case rust.ProposalStage.lost:
       final spender = p.spender;
       final at = p.settledTimeSecs;

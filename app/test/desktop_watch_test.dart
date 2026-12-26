@@ -123,6 +123,23 @@ void main() {
     }
   }
 
+  Future<void> untilTold(
+    WidgetTester tester,
+    String vaultId,
+    bool Function(Told told) isIt,
+  ) async {
+    final dir = Directory((await ZafePaths.get()).vaultDir(vaultId));
+    bool isThere = false;
+    for (var i = 0; i < 1000 && !isThere; i++) {
+      final told = await tester.runAsync(ToldStore(dir).read);
+      isThere = told != null && isIt(told);
+      if (!isThere) await settle(tester);
+    }
+    expect(isThere, isTrue, reason: 'recorded as seen');
+  }
+
+  bool hasP1(Told told) => told.items.keys.any((item) => item.contains('p1'));
+
   Future<void> see(
     WidgetTester tester,
     Iterable<AppLifecycleState> states, {
@@ -178,6 +195,11 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const ZafeApp()),
     );
+    await untilTold(
+      tester,
+      isLinked ? linkedVaultId : newVaultId,
+      (told) => told.kinds.isNotEmpty,
+    );
     await settle(tester);
     return container;
   }
@@ -227,7 +249,7 @@ void main() {
     computer.api.proposals = [proposal('p1')];
     expect(await check(tester), isEmpty);
     await _finish(tester, container.read(proposalsProvider.notifier).refresh);
-    await settle(tester);
+    await untilTold(tester, newVaultId, hasP1);
     await leave(tester, 'minimised');
     expect(await check(tester), isEmpty, reason: 'it was on screen');
     await close(tester, container);
@@ -263,7 +285,7 @@ void main() {
     computer.api.proposals = [proposal('p1')];
     await _finish(tester, container.read(proposalsProvider.notifier).refresh);
     await comeBack(tester, 'behind another window');
-    await settle(tester);
+    await untilTold(tester, newVaultId, hasP1);
     await leave(tester, 'behind another window');
     expect(await check(tester), isEmpty);
     await close(tester, container);
@@ -353,7 +375,9 @@ void main() {
     await tester.runAsync(DesktopWindow.instance.start);
     windowCalls.clear();
     notificationTaps.value = notificationPayload(newVaultId, 'p1');
-    await settle(tester);
+    for (var i = 0; i < 1000 && !windowCalls.contains('focus'); i++) {
+      await settle(tester);
+    }
     expect(windowCalls, containsAllInOrder(['show', 'focus']));
     notificationTaps.value = null;
   });

@@ -863,9 +863,10 @@ pub fn balance<P: Parameters + Clone>(
     vault: &Vault,
     coins: &[Coin],
     holds: &Holds<'_>,
+    height: u32,
 ) -> Result<Balance, PaymentError> {
     let free = holds.free(coins, &[]);
-    let usable = worth_moving(chain, vault, &free, holds.tip.saturating_add(1))?;
+    let usable = worth_moving(chain, vault, &free, height.saturating_add(1))?;
     Ok(Balance {
         total: sum(coins.iter().map(|coin| coin.value))?,
         held: holds.held_by_the_vault(coins),
@@ -896,7 +897,7 @@ pub fn coins_for_payment<P: Parameters + Clone>(
         .filter(|coin| {
             !holds.live.iter().any(|payment| {
                 !replaced.contains(&payment.id)
-                    && payment.can_be_mined(holds.tip)
+                    && payment.can_be_mined(holds.known_to)
                     && payment.coins.contains(&coin.id)
             })
         })

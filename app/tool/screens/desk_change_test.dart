@@ -180,6 +180,11 @@ void main() {
         path: '/signers/change?join=1',
       ),
       DeskShot(
+        '01b-still-reading',
+        () => signersWith(previewFails: stillReading),
+        path: '/signers/change?join=1',
+      ),
+      DeskShot(
         '02-replace',
         () => signersWith(preview: previewWith(waitSecs: twoDays)),
         path: '/signers/change?leave=$ravi&join=1',

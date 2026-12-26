@@ -281,6 +281,8 @@ class HomeView extends ConsumerWidget {
       syncLabel = vault.firstSync ? 'First sync...' : 'Syncing...';
     } else if (clock != null && clock.behind) {
       syncLabel = kBehind;
+    } else if (ref.watch(stillReadingProvider) != null) {
+      syncLabel = kReadingHistory;
     } else if (vault.balance != null) {
       syncLabel = notYet ? 'Connected' : 'Synced';
     } else {

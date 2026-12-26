@@ -222,6 +222,7 @@ class _Api extends FakeApi {
       serverHeight: tipHeight + n,
       height: tipHeight,
       waitsFromHeight: tipHeight,
+      readToHeight: tipHeight + n,
     ),
   );
 
@@ -886,7 +887,11 @@ void main() {
 
     api.held.clear();
     gate.complete();
-    for (var i = 0; i < 20 && following > 0; i++) {
+    for (
+      var i = 0;
+      i < 1000 && (following > 0 || propose().onPressed == null);
+      i++
+    ) {
       await settle(tester);
     }
     await settle(tester);
@@ -921,7 +926,7 @@ void main() {
       });
       for (
         var i = 0;
-        i < 100 &&
+        i < 1000 &&
             (following > 0 ||
                 before(c).isEmpty ||
                 c.read(chainClockProvider) == null);
@@ -983,7 +988,7 @@ void main() {
       unawaited(follow(c));
       return pumpEventQueue(times: 100);
     });
-    for (var i = 0; i < 20 && following > 0; i++) {
+    for (var i = 0; i < 1000 && (following > 0 || api.watched.last != 2); i++) {
       await settle(tester);
     }
     expect(api.watched.last, 2);

@@ -54,8 +54,9 @@ class SayNoButtons extends StatelessWidget {
 }
 
 class SayNoStrip extends StatelessWidget {
-  const SayNoStrip(this.words, {super.key});
+  const SayNoStrip(this.words, {super.key, this.lifted = true});
   final SayNoWords? words;
+  final bool lifted;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +68,12 @@ class SayNoStrip extends StatelessWidget {
       child: MustSee(
         what: words,
         child: isDesktopPlatform
-            ? DeskNext(title, body: body, icon: DeskIcons.signers, lifted: true)
+            ? DeskNext(
+                title,
+                body: body,
+                icon: DeskIcons.signers,
+                lifted: lifted,
+              )
             : InfoStrip(title, body: body, icon: AppIcons.users),
       ),
     );

@@ -8,7 +8,7 @@ import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'vault_ops.dart';
 
-// These functions are ignored because they are not marked as `pub`: `hidden_char`, `memo_bytes`, `memo_text`, `request_of`, `requested`, `visible_text`
+// These functions are ignored because they are not marked as `pub`: `memo_bytes`, `memo_text`, `request_of`, `requested`
 
 AddressCheck checkAddress({
   required String networkName,

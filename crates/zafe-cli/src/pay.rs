@@ -417,6 +417,7 @@ fn describe(status: PaymentStatus) -> String {
         PaymentStatus::Declined => "declined".into(),
         PaymentStatus::NotApprovedInTime => "not approved in time".into(),
         PaymentStatus::Expired => "expired".into(),
+        PaymentStatus::CantTellYet => "can't tell yet: its last blocks aren't read".into(),
     }
 }
 

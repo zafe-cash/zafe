@@ -387,12 +387,16 @@ class ChainClockInfo {
   final int serverHeight;
   final int height;
   final int waitsFromHeight;
+  final int readToHeight;
+  final UncheckedInfo? unchecked;
 
   const ChainClockInfo({
     required this.check,
     required this.serverHeight,
     required this.height,
     required this.waitsFromHeight,
+    required this.readToHeight,
+    this.unchecked,
   });
 
   @override
@@ -400,7 +404,9 @@ class ChainClockInfo {
       check.hashCode ^
       serverHeight.hashCode ^
       height.hashCode ^
-      waitsFromHeight.hashCode;
+      waitsFromHeight.hashCode ^
+      readToHeight.hashCode ^
+      unchecked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -410,7 +416,9 @@ class ChainClockInfo {
           check == other.check &&
           serverHeight == other.serverHeight &&
           height == other.height &&
-          waitsFromHeight == other.waitsFromHeight;
+          waitsFromHeight == other.waitsFromHeight &&
+          readToHeight == other.readToHeight &&
+          unchecked == other.unchecked;
 }
 
 class ChangeDeclineInfo {
@@ -1007,6 +1015,7 @@ enum ProposalStage {
   cancelled,
   lost,
   expired,
+  cantTellYet,
   sending,
   sent,
 }
@@ -1327,6 +1336,24 @@ class UnapprovedSpendInfo {
           runtimeType == other.runtimeType &&
           txid == other.txid &&
           minedHeight == other.minedHeight;
+}
+
+class UncheckedInfo {
+  final BigInt sinceSecs;
+  final String? stoppedBy;
+
+  const UncheckedInfo({required this.sinceSecs, this.stoppedBy});
+
+  @override
+  int get hashCode => sinceSecs.hashCode ^ stoppedBy.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UncheckedInfo &&
+          runtimeType == other.runtimeType &&
+          sinceSecs == other.sinceSecs &&
+          stoppedBy == other.stoppedBy;
 }
 
 class UnloggedSpend {

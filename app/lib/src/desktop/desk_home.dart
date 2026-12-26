@@ -336,8 +336,7 @@ class _Balance extends ConsumerWidget {
     final held = hide
         ? null
         : heldLine(balance, ref.watch(proposalsProvider).items);
-    final reading = ref.watch(stillReadingProvider);
-    final lines = [?held, ?fiat, if (reading != null) readUpTo(reading)];
+    final lines = [?held, ?fiat, ?ref.watch(readingWordsProvider)];
     final short = deskIsShort(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,16 +515,13 @@ class _Recent extends ConsumerWidget {
     final names = ref.watch(signerNamesProvider);
     final hide = ref.watch(privacyModeProvider);
     final me = vault.myKeyHex;
-    final height = vault.balance?.height;
     final items = withChanges(
       past: ref.watch(pastChangesProvider).value ?? const [],
       withLapsed(
         mergeActivity(
           [
             for (final p in proposals.items)
-              if (vault.canSign
-                  ? inRecent(p, clock)
-                  : !linkedWaiting(p, height: height))
+              if (vault.canSign ? inRecent(p, clock) : !linkedWaiting(p, clock))
                 p,
           ],
           ref.watch(receivedProvider).items,

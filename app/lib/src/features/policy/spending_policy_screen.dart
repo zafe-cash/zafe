@@ -1243,9 +1243,9 @@ class PolicyChangeScreen extends ConsumerWidget {
         ],
         const SizedBox(height: AppSpacing.md),
         MustSee(what: (view.kind, change.startsAtHeight), child: strip),
+        if (view.canApprove) SayNoStrip(view.sayNo),
         const SizedBox(height: AppSpacing.md),
         ProposalTimeline(steps: _changeSteps(change, view.me, view.names)),
-        if (view.canApprove) SayNoStrip(view.sayNo),
         const SizedBox(height: AppSpacing.md),
       ],
     );

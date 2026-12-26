@@ -7,7 +7,25 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `at`, `invalid`, `net_kind`, `new`, `payment_kind`, `version_kind`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+
+class ReadProgress {
+  final int readToHeight;
+  final int serverHeight;
+
+  const ReadProgress({required this.readToHeight, required this.serverHeight});
+
+  @override
+  int get hashCode => readToHeight.hashCode ^ serverHeight.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadProgress &&
+          runtimeType == other.runtimeType &&
+          readToHeight == other.readToHeight &&
+          serverHeight == other.serverHeight;
+}
 
 enum ZafeEndpoint { none, relay, lightwalletd }
 
@@ -16,12 +34,14 @@ class ZafeError implements FrbException {
   final String message;
   final ZafeEndpoint endpoint;
   final String? blockingPayment;
+  final ReadProgress? reading;
 
   const ZafeError({
     required this.kind,
     required this.message,
     required this.endpoint,
     this.blockingPayment,
+    this.reading,
   });
 
   @override
@@ -29,7 +49,8 @@ class ZafeError implements FrbException {
       kind.hashCode ^
       message.hashCode ^
       endpoint.hashCode ^
-      blockingPayment.hashCode;
+      blockingPayment.hashCode ^
+      reading.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -39,7 +60,8 @@ class ZafeError implements FrbException {
           kind == other.kind &&
           message == other.message &&
           endpoint == other.endpoint &&
-          blockingPayment == other.blockingPayment;
+          blockingPayment == other.blockingPayment &&
+          reading == other.reading;
 }
 
 enum ZafeErrorKind {
@@ -122,4 +144,5 @@ enum ZafeErrorKind {
   linkedVaultPhoneFirst,
   coinsMayBeSpent,
   sendRefused,
+  stillReading,
 }
