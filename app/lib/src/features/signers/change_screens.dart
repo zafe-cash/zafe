@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide StepState;
-import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../link/on_the_phone.dart';
@@ -25,7 +24,7 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_loading_icon.dart';
 import '../../core/widgets/app_tappable.dart';
 import '../../core/widgets/copy_button.dart';
-import '../../core/widgets/dot_qr_shape.dart';
+import '../../core/widgets/scan_qr.dart';
 import '../../core/widgets/mobile/mobile_address_verify_sheet.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile/zafe_detail.dart';
@@ -1127,20 +1126,10 @@ class ChangeInviteScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  Container(
-                    width: 220,
-                    height: 220,
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: colors.surface.qrCode,
-                      borderRadius: BorderRadius.circular(AppRadii.large),
-                    ),
-                    child: PrettyQrView.data(
-                      data: invite,
-                      decoration: const PrettyQrDecoration(
-                        shape: DotQrShape(color: Color(0xFF0C0C0C)),
-                      ),
-                    ),
+                  ScanQr(
+                    data: invite,
+                    size: 240,
+                    semanticsLabel: 'QR code of the invite',
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   AppButton(

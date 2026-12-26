@@ -79,7 +79,7 @@ class _CopyButtonState extends State<CopyButton> {
                 AppIcons.check,
                 key: const ValueKey('done'),
                 size: 20,
-                color: colors.icon.value,
+                color: colors.icon.brand,
               )
             : const AppIcon(AppIcons.copy, key: ValueKey('copy'), size: 20),
       ),

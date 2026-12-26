@@ -89,6 +89,7 @@ class VaultFacts {
     this.proposals,
     this.policy,
     this.changes,
+    this.savedBackups = const {},
     this.late,
     this.received,
     this.unapproved,
@@ -105,6 +106,7 @@ class VaultFacts {
   final List<rust.ProposalInfo>? proposals;
   final rust.PolicyInfo? policy;
   final List<rust_members.MemberChangeInfo>? changes;
+  final Set<String> savedBackups;
   final List<rust_members.LateCoinsInfo>? late;
   final List<rust.ReceivedInfo>? received;
   final List<rust.UnapprovedSpendDetail>? unapproved;
@@ -759,6 +761,13 @@ String _headline(VaultFacts f, rust_members.MemberChangeInfo c) =>
       ),
     );
 
+Iterable<String> waitingForBackup(
+  List<rust_members.MemberChangeInfo> changes,
+) => [
+  for (final c in changes)
+    if (c.action == rust_members.MemberChangeAction.saveAndBackUp) c.id,
+];
+
 ItemNow _signersNow(VaultFacts f, rust_members.MemberChangeInfo c) {
   final item = signersItem(c.id);
   if (c.isPutAway) return ItemNow(item, const ['away']);
@@ -844,6 +853,13 @@ ItemNow _signersNow(VaultFacts f, rust_members.MemberChangeInfo c) {
         locked: 'Compare safety words with a new signer',
         title: 'compare safety words',
         body: 'Someone joined with the invite.',
+      );
+    case rust_members.MemberChangeAction.saveAndBackUp
+        when f.savedBackups.contains(c.id):
+      return step(
+        const ['finish'],
+        locked: 'A signer change needs you to finish',
+        title: 'finish your new backup',
       );
     case rust_members.MemberChangeAction.saveAndBackUp:
       return step(

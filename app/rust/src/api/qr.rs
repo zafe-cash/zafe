@@ -153,6 +153,9 @@ mod tests {
 
     const DOTTED: &str = "https://zafe.cash/join#zafe-invite-v3:1d0a93015c486a3b718935d46114733a0b07f030b77deab4a77f61db97e55c0f0116687474703a2f2f3132372e302e302e313a3338383030";
 
+    const ADDRESS: &str =
+        "turegtest1r9mkaft588f84h32nk44szqaa7vvsl4m3ywnn6hw8fnylca6j738560q88l4s5ucwzus2rd65vk2nwqm85qkjy2e";
+
     #[test]
     fn junk_is_not_a_code() {
         assert_eq!(decode_qr_image(vec![1, 2, 3]), None);
@@ -167,5 +170,11 @@ mod tests {
     fn reads_the_phone_dotted_style() {
         let png = include_bytes!("qr_dotted.png").to_vec();
         assert_eq!(decode_qr_image(png).as_deref(), Some(DOTTED));
+    }
+
+    #[test]
+    fn reads_the_vault_address_from_the_receive_page() {
+        let png = include_bytes!("qr_receive.png").to_vec();
+        assert_eq!(decode_qr_image(png).as_deref(), Some(ADDRESS));
     }
 }

@@ -17,6 +17,7 @@ import '../core/config/network_config.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/decimal_amount_input_formatter.dart';
+import '../core/widgets/scan_qr.dart' show kQrQuietZone;
 import '../features/home/unapproved_spend.dart' show moneyAtRisk, receiveRisk;
 import '../features/payments/unapproved_words.dart';
 import '../features/receive/address_left_alert.dart';
@@ -299,7 +300,6 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                     child: Container(
                       width: size,
                       height: size,
-                      padding: EdgeInsets.all(short ? 16 : 22),
                       decoration: BoxDecoration(
                         color: d.paper,
                         borderRadius: BorderRadius.circular(26),
@@ -314,10 +314,11 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
                               data: address,
                               errorCorrectLevel: QrErrorCorrectLevel.H,
                               decoration: PrettyQrDecoration(
-                                shape: PrettyQrSquaresSymbol(
+                                shape: PrettyQrSmoothSymbol(
                                   color: d.paperInk,
-                                  rounding: 0.3,
+                                  roundFactor: 0.3,
                                 ),
+                                quietZone: kQrQuietZone,
                               ),
                             ),
                           ),
@@ -575,7 +576,6 @@ class _DeskRequestState extends ConsumerState<DeskRequest> {
                 child: Container(
                   width: 220,
                   height: 220,
-                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: d.paper,
                     borderRadius: BorderRadius.circular(20),
@@ -585,10 +585,11 @@ class _DeskRequestState extends ConsumerState<DeskRequest> {
                     data: link,
                     errorCorrectLevel: QrErrorCorrectLevel.M,
                     decoration: PrettyQrDecoration(
-                      shape: PrettyQrSquaresSymbol(
+                      shape: PrettyQrSmoothSymbol(
                         color: d.paperInk,
-                        rounding: 0.3,
+                        roundFactor: 0.3,
                       ),
+                      quietZone: kQrQuietZone,
                     ),
                   ),
                 ),

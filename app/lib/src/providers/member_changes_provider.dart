@@ -6,10 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/sync_failure.dart' show isServerBusy, kServerBusyTitle;
 import '../core/errors/zafe_error_copy.dart';
+import '../core/storage/next_backup.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../core/formatting/chain_day.dart';
-import '../notifications/notices.dart' show VaultFacts;
+import '../notifications/notices.dart' show VaultFacts, waitingForBackup;
 import '../notifications/seen.dart';
 import '../notifications/vault_watch.dart' show reregisterPush;
 import '../rust/api/members.dart' as rust;
@@ -59,16 +60,23 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
     return const MemberChangesState();
   }
 
-  void recordInView() {
+  Future<void> recordInView() async {
     final vault = ref.read(vaultProvider);
     final id = vault.activeId;
     if (id == null || !state.loaded) return;
+    final seen = state;
+    final saved = await NextBackup.savedAmong(
+      id,
+      waitingForBackup(seen.changes),
+    );
+    if (!ref.mounted) return;
     markSeen(
       ref,
       id,
       VaultFacts(
-        changes: state.changes,
-        late: state.late,
+        changes: seen.changes,
+        savedBackups: saved,
+        late: seen.late,
         clock: ChainClock.of(vault.balance),
         me: vault.myKeyHex,
         isLinked: vault.isLinked,
@@ -135,7 +143,7 @@ class MemberChangesNotifier extends Notifier<MemberChangesState> {
           loaded: true,
           joinerNames: named,
         );
-        recordInView();
+        unawaited(recordInView());
       }
     } catch (e) {
       debugPrint('member changes failed: ${describeError(e)}');
@@ -221,8 +229,6 @@ final pastChangesProvider = FutureProvider.autoDispose<List<PastChange>>((
   if (id == null) return const [];
   return ref.read(pastChangeStoreProvider).read(id);
 });
-
-String _backupKey(String changeId) => 'zafe_change_${changeId}_backup';
 
 String _inviteKey(String changeId) => 'zafe_change_${changeId}_invite';
 
@@ -490,15 +496,13 @@ class MemberChangeActions {
   Future<bool> backedUp(String changeId) async {
     final id = _ref.read(vaultProvider).activeId;
     if (id == null || !(await VaultSummaries.read(id)).backedUp) return false;
-    await ZafeSecureStore.instance.writeNote(_backupKey(changeId), '1');
+    await NextBackup.markSaved(changeId);
     return true;
   }
 
   Future<bool> hasNextBackup(String changeId) async {
     final id = _ref.read(vaultProvider).activeId;
-    return id != null &&
-        (await VaultSummaries.read(id)).backedUp &&
-        await ZafeSecureStore.instance.readNote(_backupKey(changeId)) != null;
+    return id != null && await NextBackup.isSaved(id, changeId);
   }
 
   Future<List<String>> moveLate() async {

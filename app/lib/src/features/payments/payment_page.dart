@@ -612,8 +612,8 @@ class _Checked extends StatelessWidget {
               AppIcon(
                 AppIcons.checkCircle,
                 size: 18,
-                color: colors.icon.value,
-                patina: colors.icon.value,
+                color: colors.icon.brand,
+                patina: colors.icon.brand,
               ),
               const SizedBox(width: AppSpacing.xs),
               Flexible(

@@ -245,7 +245,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen(appLockedProvider, (_, locked) {
     if (!locked) {
       ref.read(proposalsProvider.notifier).recordInView();
-      ref.read(memberChangesProvider.notifier).recordInView();
+      unawaited(ref.read(memberChangesProvider.notifier).recordInView());
       ref.read(receivedProvider.notifier).recordInView();
       ref.read(unapprovedSpendsProvider.notifier).recordInView();
       ref.read(linkedComputersProvider.notifier).recordInView();

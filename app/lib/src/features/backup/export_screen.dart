@@ -331,7 +331,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         children: [
           _Note(
             icon: AppIcons.checkCircle,
-            iconColor: colors.icon.value,
+            iconColor: colors.icon.brand,
             text: _opened.old == null
                 ? kKeepApart
                 : '$kKeepApart Keep both away from this phone. '

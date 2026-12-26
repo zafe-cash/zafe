@@ -28,6 +28,7 @@ VaultFacts _facts({
   List<ProposalInfo>? proposals,
   List<PolicyChangeInfo>? policy,
   List<MemberChangeInfo>? changes,
+  Set<String> savedBackups = const {},
   List<LateCoinsInfo>? late,
   List<ReceivedInfo>? received,
   List<UnapprovedSpendDetail>? unapproved,
@@ -41,6 +42,7 @@ VaultFacts _facts({
       ? null
       : PolicyInfo(height: tipHeight, countedZat: BigInt.zero, changes: policy),
   changes: changes,
+  savedBackups: savedBackups,
   late: late,
   received: received,
   unapproved: unapproved,
@@ -523,6 +525,20 @@ void main() {
         expect(phone.check(facts).post.single.locked.title, title);
         expect(phone.check(facts).post, isEmpty);
       }
+    });
+
+    test('a saved backup asks to finish, once, and never to save again', () {
+      final waiting = change(
+        'm1',
+        proposer: maya,
+        action: MemberChangeAction.saveAndBackUp,
+      );
+      final phone = _ready()..check(_facts(changes: [waiting]));
+      final saved = _facts(changes: [waiting], savedBackups: {'m1'});
+      final said = phone.check(saved).post.single;
+      expect(said.locked.title, 'A signer change needs you to finish');
+      expect(said.full.title, 'Grants: finish your new backup');
+      expect(phone.check(saved).post, isEmpty);
     });
 
     test('a second new signer to compare with is told too', () {

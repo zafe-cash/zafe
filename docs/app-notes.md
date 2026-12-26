@@ -313,6 +313,13 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   `screencap -d <id>` (`dumpsys SurfaceFlinger --display-id`). A phone-size `wm size` on it letterboxes instead of
   rotating (the device ignores orientation requests). The IME inset animates in steps (636 → 841 px): wait before
   judging what the keyboard covers.
+- **QR codes** (`core/widgets/scan_qr.dart`): dark on white in both themes, with 4 quiet modules (`kQrQuietZone`)
+  inside the drawing. Many scanners never try the inverted form. The corner squares stay square: `rqrr` doesn't find
+  round ones. `test/scan_qr_test.dart` samples every module; `qr.rs` decodes the rendered page.
+- **Background checks share the app's main thread**: Flutter runs every engine's Dart on Android's main thread, so
+  WorkManager's engine start blocks it. Profile build on the emulator, 2026-12-26: 37-170 ms a start, 400-630 ms with
+  the CPU full; a freeze needs 5 s. The "isn't responding" seen there was a debug build. `mergeAfterLaunch` in the
+  manifest gave no clear gain, so it's not set.
 - **Screen previews without a device**: `flutter test tool/screens/home_render_test.dart`
   (vault card, Home buttons, notice card, activity rows, tab bar → `home_{dark,light}.png`)
   and `flutter test tool/screens/proposal_render_test.dart`
@@ -345,7 +352,7 @@ that Zafe **not look like a copy**. Zafe's visual identity, keep it when resynci
   `utilitySuccessAlpha`); errors = `*.destructive*` (the `utility` prefix is gone:
   `background.destructiveSubtle/Strong/Alpha/AlphaSubtle`, `border.destructive/
   destructiveSubtle`); `background.darkCard` / `text.darkCard` (were `homeCard`: the
-  dark QR card, not the vault card); `sync.{text,glow}` (green), `{textError,glowError}`
+  dark card, not the vault card); `sync.{text,glow}` (green), `{textError,glowError}`
   (orange), `{torText,torGlow}` (purple). Unused gold
   leftovers (`utilitySuccessSubtle/Strong`, `border.utilitySuccess/utilityPositiveStrong`,
   `text.success`, `sync.textSyncing/lightSuccess/lightError`) were deleted.

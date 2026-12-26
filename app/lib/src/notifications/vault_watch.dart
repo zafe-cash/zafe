@@ -16,6 +16,7 @@ import '../core/network/tor_setting.dart';
 import '../core/formatting/chain_day.dart';
 import '../core/storage/join_invite.dart';
 import '../core/storage/member_names.dart';
+import '../core/storage/next_backup.dart';
 import '../core/storage/vault_name.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/zafe_paths.dart';
@@ -788,6 +789,10 @@ Future<void> _checkVault(
         proposals: proposals,
         policy: policy,
         changes: changes,
+        savedBackups: await NextBackup.savedAmong(
+          v.id,
+          waitingForBackup(changes ?? const []),
+        ),
         received: received,
         unapproved: unapproved,
         clock: clock,
