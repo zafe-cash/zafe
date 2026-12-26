@@ -345,6 +345,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   2026-12-26, no start height any more (`birthday_height` left `Terms` and `VaultDescriptor`): `INVITE` 5,
   `DESCRIPTOR` 5, `VAULT_EVENT` 18, `VAULT_MATERIAL` 6, `VIEW_MATERIAL` 5, `CHANGE_MESSAGE` 3, no older reader;
   `CHAIN_COPY` 5 has the same layout, but an older copy or check may have started too late, so it is read again.
+  `VAULT_EVENT` 18 changed in place the same day, unreleased, so no gate: names signers gave themselves carry
+  over a change of signers, and one cleared before the next change is dropped.
 - **Replay and versions**: an unknown-version event after `Created` is ignored and counted
   (`newer_version_entries()`); unknown version in `Created`/descriptor is fatal; an unknown log
   entry version stops catch-up.

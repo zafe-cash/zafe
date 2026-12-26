@@ -35,8 +35,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] Linked computers: drafts and the names synced to the computer are sealed to X25519 only
       (`LinkMessage::{Draft, Sync}`), so someone who records them now could read them with a quantum computer
       later. Seal them under ML-KEM like the link's material.
-- [ ] The computer's Receive page and its word pages need the round 8 facts: `addressLeftProvider`,
-      `hasStarted`, `crowd`.
+- [x] The computer's Receive page and its word pages show the round 8 facts (`addressLeftProvider`,
+      `hasStarted`, `crowd`).
 - [ ] An empty vault that changed signers leaves no trace on the chain, so an old backup on a server that
       hides the change still offers the old address.
 - [x] Screens for round 7 (2026-12-25): why a cancel hasn't gone out, how long an expired payment still counts
@@ -112,8 +112,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       relay lack is `ui3/CORE-NEEDS.md` 12-14.
 - [ ] *(idea)* An alarm for due payments: decided against (`spec.md`, "Sending when the delay ends").
       Reopen if a real phone misses the two-day window.
-- [ ] Changing members, left open: no screens yet; new errors arrive as `Other` with their text; nothing sends the new log key again to a
-      stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
+- [ ] Changing members, left open: one phone holds one pending new vault at a time; the room mailbox is
       never deleted.
 - [x] A member can decline a change of signers or of the limit (2026-12-26, core, CLI, bridge): others see who and
       when, nothing is blocked ([member-changes.md](member-changes.md)). Tests: `tests/log_records/declined.rs`.
@@ -211,15 +210,14 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       unlink says it failed, a list that couldn't load says so, removing a vault says which computers stay linked.
 - [ ] Idea: a linked computer could send a payment that already has its approvals. Not now: it only watches
       ([why](desktop/linking-bonsai.md#what-it-does-and-doesnt-do)).
-- [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
+- [x] UI for the policy, a delayed payment and replacing a signer (2026-12-26, phone and computer).
 - [x] What a person must weigh is on screen before the button that commits money or signers works (2026-12-25,
       phone): AGENTS.md "Seen before commit", `test/seen_before_commit_test.dart`.
 - [x] Second fresh review of the phone screens, 37 findings (2026-12-25, branch `bonsai-ui`). Quiet signers: a
       card while something waits; otherwise a line that can be put away, only once the silence is as long as the
       vault's wait (`quietNews`), because a server that hides a payment shows nothing else.
 - [x] Fourth review of the phone screens, 14 problems (2026-12-25, branch `bonsai-phone4`). Left for the core:
-  - [ ] No log event says no to a signer or limit change: the page says to call whoever asked. Needs a new event
-        (appended, version bump, gate).
+  - [x] A log event says no to a signer or limit change (`ChangeDecline`, `PolicyDecline`).
   - [ ] Nothing in a signer change says "new phone for the same person" (`ChangeTerms` is hashed): only the
         phone that proposes knows, the others are asked to check by the words.
   - [ ] Names don't cross during setup, so codes can only be named on this phone.
