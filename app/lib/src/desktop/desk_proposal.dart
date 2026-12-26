@@ -8,7 +8,7 @@ extension _DeskProposal on _ProposalScreenState {
     VaultState vault, {
     required bool isLoaded,
   }) {
-    final crumb = DeskLocation.of(context)?.place.label ?? 'Home';
+    final crumb = DeskLocation.of(context)?.place?.label ?? 'Home';
     if (p == null) return _DeskMissing(crumb: crumb, isLoaded: isLoaded);
     final send = proposalClosed(p) ? null : proposals.sends[p.id];
     final sending = send?.running ?? false;

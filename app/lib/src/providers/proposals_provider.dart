@@ -139,6 +139,26 @@ class ProposalsState {
   );
 }
 
+typedef _PaidTo = (String, BigInt, String);
+
+class _Attempt {
+  const _Attempt({
+    required this.vault,
+    required this.since,
+    required this.payments,
+  });
+
+  final String? vault;
+  final int since;
+  final List<_PaidTo> payments;
+
+  bool isSameAs(List<_PaidTo> others) {
+    if (others.length != payments.length) return false;
+    final left = [...others];
+    return payments.every(left.remove);
+  }
+}
+
 class ProposalsNotifier extends Notifier<ProposalsState> {
   bool _refreshing = false;
 
@@ -419,10 +439,79 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
     );
   }
 
+  _Attempt? _unsure;
+
+  Future<String?> _landed(_Attempt attempt) async {
+    try {
+      await refreshFresh().timeout(_readAgain);
+    } on TimeoutException {
+      return null;
+    }
+    if (state.error != null || _vault.vaultKey != attempt.vault) return null;
+    for (final p in state.items) {
+      if (p.isMine &&
+          _isLive(p.stage) &&
+          p.createdAt.toInt() >= attempt.since &&
+          attempt.isSameAs([
+            for (final to in p.payments) (to.address, to.amountZat, to.memo),
+          ])) {
+        return p.id;
+      }
+    }
+    return null;
+  }
+
+  static const _readAgain = Duration(seconds: 30);
+
+  static bool _isLive(rust.ProposalStage stage) => switch (stage) {
+    rust.ProposalStage.open ||
+    rust.ProposalStage.waiting ||
+    rust.ProposalStage.approved => true,
+    _ => false,
+  };
+
   Future<String> proposePayment(
     List<rust.PaymentInput> payments, {
     required rust.PaymentQuote quote,
   }) async {
+    final attempt = _Attempt(
+      vault: _vault.vaultKey,
+      since: ref.read(nowProvider)().millisecondsSinceEpoch ~/ 1000,
+      payments: [
+        for (final to in payments) (to.address, to.amountZat, to.memo),
+      ],
+    );
+    final before = _unsure;
+    final isRetry =
+        before != null &&
+        before.vault == attempt.vault &&
+        before.isSameAs(attempt.payments);
+    if (isRetry) {
+      if (await _landed(before) case final id?) {
+        _unsure = null;
+        return id;
+      }
+    }
+    try {
+      final id = await _propose(payments, quote);
+      _unsure = null;
+      return id;
+    } on ZafeError catch (e) {
+      if (e.kind == ZafeErrorKind.quoteChanged || e.blockingPayment != null) {
+        rethrow;
+      }
+      final unsure = _unsure = isRetry ? before : attempt;
+      final id = await _landed(unsure);
+      if (id == null) rethrow;
+      _unsure = null;
+      return id;
+    }
+  }
+
+  Future<String> _propose(
+    List<rust.PaymentInput> payments,
+    rust.PaymentQuote quote,
+  ) async {
     final id = await ref
         .read(relaunchGuardProvider)
         .hold(

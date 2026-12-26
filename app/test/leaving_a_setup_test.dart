@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,17 +9,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/security/device_auth.dart';
 import 'package:zafe/src/core/storage/join_invite.dart';
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
+import 'package:zafe/src/core/storage/vault_summaries.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/core/widgets/app_confirm.dart';
 import 'package:zafe/src/features/onboarding/setup_of_open_vault.dart';
+import 'package:zafe/src/features/vaults/manage_vaults_screen.dart';
+import 'package:zafe/src/features/vaults/vault_actions.dart';
 import 'package:zafe/src/notifications/notification_primer.dart';
+import 'package:zafe/src/providers/device_lock_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/link.dart' as link_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
+import '../tool/screens/ui3_kit.dart' show loadFonts;
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
@@ -133,6 +141,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({kNotificationsPrimedKey: true});
     FlutterSecureStorage.setMockInitialValues({});
+    VaultSummaries.forgetQueue();
     api.steps.clear();
     api.confirmed.clear();
     api.keys = null;
@@ -148,6 +157,7 @@ void main() {
     await store.add(id: 'b', identity: Uint8List(32), invite: 'b');
     final c = ProviderContainer(
       overrides: [
+        deviceAuthProvider.overrideWithValue(DeviceAuth(FakeAuthenticator([]))),
         vaultBootstrapProvider.overrideWithValue(
           VaultBootstrap(activeId: 'a', vaults: await store.readAll()),
         ),
@@ -174,6 +184,7 @@ void main() {
     final router = GoRouter(
       initialLocation: '/setup',
       routes: [
+        GoRoute(path: '/vaults', builder: (_, _) => const ManageVaultsScreen()),
         GoRoute(path: '/setup', builder: (_, _) => const SetupOfOpenVault()),
         for (final p in ['/welcome', '/home', '/backup-prompt'])
           GoRoute(
@@ -250,42 +261,133 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('after it signed, the key is only put aside', (tester) async {
-    api.mayExist.add('a');
-    api.keys = Completer()..complete(waiting());
-    final c = await confirmed(tester);
-    expect(find.text('Abandon setup'), findsNothing);
-    await tester.tap(find.text('Set aside'));
+  Future<void> deleteInManageVaults(WidgetTester tester) async {
+    await tester.tap(find.text('Manage vaults'));
     await calm(tester);
-    expect(find.text('Set "Vault a" aside?'), findsOneWidget);
-    expect(find.textContaining('No keys or funds'), findsNothing);
-    await tester.tap(find.text('Set aside').last);
-    await calm(tester, 60);
-    expect(await hasKey(tester, 'a'), isTrue);
-    final v = c.read(vaultProvider);
-    expect(v.vaults.map((v) => v.id), ['b']);
-    expect(v.aside.map((v) => v.id), ['a']);
-    expect(api.confirmed.last.$2, 'words of a now', reason: 'looked once more');
-    await finish(tester);
-  });
+    await tester.tap(find.bySemanticsLabel('More').first);
+    await calm(tester);
+    await tester.tap(find.text('Remove from this phone'));
+    await calm(tester);
+  }
 
-  testWidgets('a vault put aside comes back once it is finished', (
+  testWidgets('after it signed, only Manage vaults deletes the key', (
     tester,
   ) async {
     api.mayExist.add('a');
     api.keys = Completer()..complete(waiting());
     final c = await confirmed(tester);
-    unawaited(c.read(vaultProvider.notifier).setSetupAside('a'));
-    await calm(tester, 60);
-    expect(c.read(vaultProvider).aside, isNotEmpty);
+    expect(find.text('Abandon setup'), findsNothing);
+    await deleteInManageVaults(tester);
+    expect(find.text('Delete your key to "Vault a"?'), findsOneWidget);
+    expect(find.textContaining('lost for good'), findsOneWidget);
+    await tester.tap(find.text('Keep it'));
+    await calm(tester);
+    expect(await hasKey(tester, 'a'), isTrue);
+    await tester.tap(find.bySemanticsLabel('More').first);
+    await calm(tester);
+    await tester.tap(find.text('Remove from this phone'));
+    await calm(tester);
+    await tester.tap(find.text('Delete my key'));
+    await calm(tester, 80);
+    expect(await hasKey(tester, 'a'), isFalse);
+    expect(c.read(vaultProvider).vaults.map((v) => v.id), ['b']);
+    expect(api.cancelled, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('a vault finished at the last look is never deleted', (
+    tester,
+  ) async {
+    api.mayExist.add('a');
+    api.keys = Completer()..complete(waiting());
+    await confirmed(tester);
+    await deleteInManageVaults(tester);
     api.keys = Completer()..complete(made);
-    unawaited(c.read(vaultProvider.notifier).lookForFinished());
+    await tester.tap(find.text('Delete my key'));
+    await calm(tester, 80);
+    final stored = await tester.runAsync(
+      () => ZafeSecureStore.instance.read('a'),
+    );
+    expect(stored!.material, [7]);
+    expect(find.text('at /backup-prompt'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('leaving gives up nothing and the setup goes on', (tester) async {
+    api.mayExist.add('a');
+    api.keys = Completer()..complete(waiting());
+    final c = await confirmed(tester);
+    unawaited(c.read(vaultProvider.notifier).switchTo('b'));
+    await calm(tester, 60);
+    unawaited(c.read(vaultProvider.notifier).lookAtWaiting());
+    await calm(tester, 30);
+    expect(
+      c.read(vaultProvider).waits['a']!.line,
+      startsWith('Waiting for 5e1'),
+    );
+    api.keys = Completer()..complete(made);
+    unawaited(c.read(vaultProvider.notifier).lookAtWaiting());
     await calm(tester, 60);
     final v = c.read(vaultProvider);
-    expect(v.aside, isEmpty);
     expect(v.vaults.firstWhere((v) => v.id == 'a').material, [7]);
+    expect(v.waits['a']!.line, 'Ready. Back up your key.');
+    expect(v.waitingElsewhere.map((v) => v.id), ['a']);
     expect(v.activeId, 'b', reason: 'it never takes over the screen');
     await finish(tester);
+  });
+
+  test('a setup left before its safety words calls for them', () async {
+    final c = await two();
+    await c.read(vaultProvider.notifier).switchTo('b');
+    await c.read(vaultProvider.notifier).lookAtWaiting();
+    final v = c.read(vaultProvider);
+    expect(v.waits['a']!.line, 'Compare safety words');
+    expect(v.waits['a']!.asks, isTrue);
+    expect((await VaultSummaries.read('a')).actionable, 1);
+    expect(api.confirmed, isEmpty);
+  });
+
+  testWidgets('what deleting costs is read without scrolling', (tester) async {
+    await tester.runAsync(loadFonts);
+    final body = deletingCosts(threshold: 3, signers: 3);
+    await pumpRoute(
+      tester,
+      location: '/',
+      size: const Size(360, 640),
+      textScale: 2,
+      routes: {
+        '/': (_) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showAppConfirm(
+              context,
+              title: 'Delete your key to "Family savings"?',
+              body: body,
+              confirmLabel: 'Delete my key',
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      },
+      overrides: vaultOverrides(items: const [], calls: []),
+    );
+    await tester.tap(find.text('Open'));
+    await settleTaps(tester);
+    final shown = find.text(body);
+    final words = tester.renderObject<RenderParagraph>(
+      find.descendant(of: shown, matching: find.byType(RichText)),
+    );
+    final line = words
+        .getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: body.indexOf('.') + 1),
+        )
+        .last;
+    final view = tester.getRect(
+      find.ancestor(of: shown, matching: find.byType(SingleChildScrollView)),
+    );
+    expect(
+      words.localToGlobal(Offset(0, line.bottom)).dy,
+      lessThanOrEqualTo(view.bottom),
+    );
   });
 
   testWidgets('a vault finished behind the dialog opens instead', (
@@ -307,7 +409,9 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a signature sent behind the dialog asks again', (tester) async {
+  testWidgets('a signature sent behind the dialog keeps the key', (
+    tester,
+  ) async {
     await confirmed(tester);
     await tester.tap(find.text('Abandon setup'));
     await calm(tester);
@@ -315,11 +419,8 @@ void main() {
     api.keys!.complete(waiting());
     await tester.tap(find.text('Abandon setup').last);
     await calm(tester, 40);
-    expect(find.text('Set "Vault a" aside?'), findsOneWidget);
-    await tester.tap(find.text('Keep waiting'));
-    await calm(tester);
     expect(await hasKey(tester, 'a'), isTrue);
-    expect(find.text('Set aside'), findsOneWidget);
+    expect(find.text('Manage vaults'), findsOneWidget);
     await finish(tester);
   });
 
@@ -332,7 +433,7 @@ void main() {
     await calm(tester);
     expect(find.textContaining('Wrong vault from'), findsOneWidget);
     expect(find.textContaining('nobody should pay in'), findsOneWidget);
-    expect(find.text('Set aside'), findsOneWidget);
+    expect(find.text('Manage vaults'), findsOneWidget);
     await finish(tester);
   });
 
@@ -372,7 +473,7 @@ void main() {
     await show(tester, c);
     await calm(tester);
     expect(find.text('They don\'t match'), findsNothing);
-    expect(find.text('Set aside'), findsOneWidget);
+    expect(find.text('Manage vaults'), findsOneWidget);
     expect(api.confirmed.first, ('a', 'words of a now'));
     await finish(tester);
   });
@@ -395,15 +496,13 @@ void main() {
     await finish(tester);
   });
 
-  test('opening the same invite brings a vault put aside back', () async {
+  test('opening the same invite brings the setup back', () async {
     final c = await two();
     api.mayExist.add('a');
     final vaults = c.read(vaultProvider.notifier);
-    await vaults.setSetupAside('a');
-    expect(c.read(vaultProvider).activeId, 'b');
+    await vaults.switchTo('b');
     await vaults.joinVault('a');
-    final v = c.read(vaultProvider);
-    expect(v.activeId, 'a');
-    expect(v.aside, isEmpty);
+    expect(c.read(vaultProvider).activeId, 'a');
+    expect((await ZafeSecureStore.instance.read('a')).identity, Uint8List(32));
   });
 }

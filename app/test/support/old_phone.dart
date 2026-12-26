@@ -18,6 +18,7 @@ import 'package:zafe/src/rust/api/desktop_store.dart';
 import 'package:zafe/src/rust/api/link.dart';
 import 'package:zafe/src/rust/api/linked.dart';
 import 'package:zafe/src/rust/api/old_vault.dart';
+import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/api/vault_log.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as ops;
@@ -43,6 +44,8 @@ const linkedVaultId = 'bb11bb22cc33dd44ee55ff6600778899';
 const newVaultId = 'aa11bb22cc33dd44ee55ff6600778899';
 final newMaterial = [4, 0, for (var i = 0; i < 30; i++) i];
 
+final _joinedBy = 'ab' * 32;
+
 class OldPhoneApi extends FakeApi {
   final Map<String, String> store = {};
   final List<String> calls = [];
@@ -53,8 +56,26 @@ class OldPhoneApi extends FakeApi {
   Uint8List? updatedMaterial;
   void Function(String key)? afterRead;
   Object? logError;
+  String? joinWords;
   Object? overviewError;
   Object? chainError;
+
+  @override
+  Future<members_api.JoinStep> crateApiMembersJoinStep({
+    required List<int> seeds,
+    required String invite,
+    required String stateDir,
+    required String confirmedWords,
+  }) async => members_api.JoinStep(
+    peers: [
+      members_api.JoinPeer(
+        member: _joinedBy,
+        isProposer: true,
+        words: joinWords,
+      ),
+    ],
+    wordsConfirmed: false,
+  );
 
   @override
   bool crateApiDesktopStoreDesktopStoreIsOpen() => true;

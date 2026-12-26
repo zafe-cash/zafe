@@ -7,7 +7,8 @@ import '../core/privacy/amount_display.dart';
 import '../core/storage/zafe_secure_store.dart';
 import '../core/theme/app_theme.dart';
 import '../features/vaults/vault_emblem.dart';
-import '../features/vaults/vault_switcher_sheet.dart' show vaultDisplayName;
+import '../features/vaults/vault_switcher_sheet.dart'
+    show readableSummary, vaultDisplayName, waitingLine;
 import '../providers/privacy_mode_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
@@ -92,10 +93,13 @@ class _VaultItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final d = context.desk;
-    final balance = ref.watch(vaultProvider).balances[vault.id]?.totalZat;
-    final summary = storedSummary(vault);
+    final state = ref.watch(vaultProvider);
+    final balance = state.balances[vault.id]?.totalZat;
+    final summary = readableSummary(vault);
+    final waitsFor = waitingLine(vault, state);
+    final asks = waitsFor != null && (state.waits[vault.id]?.asks ?? false);
     final detail = [
-      if (!vault.usable) 'Setting up',
+      ?waitsFor,
       if (summary != null) '${summary.threshold} of ${summary.members.length}',
       if (balance != null)
         amountWithTicker(
@@ -127,7 +131,9 @@ class _VaultItem extends ConsumerWidget {
                   if (detail.isNotEmpty)
                     Text(
                       detail,
-                      style: DesktopType.body.copyWith(color: d.muted),
+                      style: DesktopType.body.copyWith(
+                        color: asks ? d.brandText : d.muted,
+                      ),
                     ),
                 ],
               ),

@@ -32,6 +32,7 @@ import '../vaults/vault_switcher_sheet.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import 'server_trust.dart';
+import '../vaults/waiting_vaults.dart';
 import 'needs_you.dart';
 import '../relay_move/relay_move_screen.dart' show RelayMoveCard;
 import 'sync_status_screen.dart';
@@ -355,6 +356,8 @@ class HomeView extends ConsumerWidget {
                     children: [
                       const UnapprovedAlert(),
                       if (!offline && hidden != null) const ServerTrustCards(),
+                      if (ref.watch(vaultProvider).waitingElsewhere.isNotEmpty)
+                        const WaitingVaults(),
                       if (large)
                         NeedsYou(
                           height: vault.balance?.height,

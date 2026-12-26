@@ -2869,7 +2869,7 @@ Map<String, Widget Function(GoRouterState)> _routes() => {
   },
   '/receive': (_) => const SizedBox.shrink(),
   '/create': (_) => const CreateVaultScreen(),
-  '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
+  '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-v4:abc'),
   '/join-change': (_) =>
       const JoinVaultScreen(initialInvite: 'zafe-join-v2:abc'),
   '/linked-computers': (_) => const LinkedComputersScreen(),

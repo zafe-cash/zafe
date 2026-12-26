@@ -25,7 +25,21 @@ extension _DeskItems on _DeskHomeState {
       ..._news(vault),
     ] else
       ..._linked(vault),
+    ..._waitingVaults(),
     ..._app(),
+  ];
+
+  List<DeskItem> _waitingVaults() => [
+    for (final w in waitingVaults(ref))
+      DeskItem(
+        key: 'vault:${w.id}',
+        title: w.name,
+        lines: [w.line],
+        icon: w.asks ? DeskIcons.shield : DeskIcons.clock,
+        asks: w.asks,
+        act: w.asks ? 'Open' : null,
+        open: () => openVault(context, ref, w.id),
+      ),
   ];
 
   List<DeskItem> _trust() => [

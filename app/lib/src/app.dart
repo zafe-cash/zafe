@@ -96,8 +96,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return;
     }
     if (item == kSetupItem) {
-      final all = [...vaults.vaults, ...vaults.aside];
-      if (!all.any((v) => v.id == vaultId)) return;
+      if (!vaults.vaults.any((v) => v.id == vaultId)) return;
       await ref.read(vaultProvider.notifier).showVault(vaultId);
       router.go(ref.read(vaultProvider).landing);
       return;
@@ -619,6 +618,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               loc.contains(RegExp(r'^/signers/change/[^/]+/')) ||
               (loc.startsWith('/proposal/') && loc.endsWith('/send')))) {
         return '/home';
+      }
+      if (loc == '/vaults' && !vault.hasVault && vault.vaults.isNotEmpty) {
+        return null;
       }
       if (loc == '/scan-relay' || serverRoutes.any(loc.startsWith)) {
         return null;

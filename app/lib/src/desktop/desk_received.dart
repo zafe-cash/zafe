@@ -24,7 +24,7 @@ class DeskReceived extends ConsumerWidget {
     final d = context.desk;
     final received = ref.watch(receivedProvider);
     final r = received.byTxid(txid);
-    final crumb = DeskLocation.of(context)?.place.label ?? 'Activity';
+    final crumb = DeskLocation.of(context)?.place?.label ?? 'Activity';
     if (r == null) {
       return DeskPushedPage(
         title: crumb,

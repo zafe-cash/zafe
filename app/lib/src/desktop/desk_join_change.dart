@@ -18,6 +18,7 @@ extension _DeskJoin on _JoinChangeState {
     required String? words,
     required List<rust.JoinPeer> others,
     required String activeId,
+    required VoidCallback? back,
   }) {
     final d = context.desk;
     final confirmed = _confirmed.isNotEmpty;
@@ -34,7 +35,8 @@ extension _DeskJoin on _JoinChangeState {
         art: 'join_doorway',
         artAlignment: _kDoor,
         muted: differs || _over.isNotEmpty,
-        showBack: false,
+        showBack: back != null,
+        onBack: back,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

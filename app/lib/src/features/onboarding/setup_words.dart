@@ -27,13 +27,7 @@ String whatLosingKeysMeans({required int threshold, required int signers}) {
       : 'Payments need $threshold of $signers signers. If more than $spare ${spare == 1 ? 'signer loses their key' : 'signers lose their keys'}, the funds can\'t be recovered.';
 }
 
-const kSetAside = 'Set aside';
 const kKeepsTrying = 'It finishes by itself, even if you close Zafe.';
-
-String get kSetAsideBody =>
-    'Your key stays on $thisDevice. If the vault turns up, it shows here by '
-    'itself.\n\nTell the others first: they may already have this vault, and '
-    'payments may need you.';
 
 typedef KeysWords = ({String title, String body});
 

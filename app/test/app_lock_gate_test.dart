@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -130,6 +132,24 @@ void main() {
         wait(const Duration(seconds: 40));
         await moveMouse(tester);
       }
+      final isLocked = c.read(appLockedProvider);
+      await close(tester);
+      expect(isLocked, isFalse);
+    });
+
+    testWidgets('a long fingerprint prompt that passed counts as being here', (
+      tester,
+    ) async {
+      final (c, wait) = await openDesk(tester);
+      final answer = Completer<void>();
+      final asked = DeviceAuth(
+        FakeAuthenticator([], hold: answer),
+      ).unlock(required: true, reason: 'Send');
+      await tester.pump();
+      wait(const Duration(hours: 1));
+      answer.complete();
+      expect(await asked, UnlockOutcome.unlocked);
+      await moveMouse(tester);
       final isLocked = c.read(appLockedProvider);
       await close(tester);
       expect(isLocked, isFalse);

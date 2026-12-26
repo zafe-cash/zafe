@@ -150,7 +150,8 @@ void main() {
       location: '/join',
       size: const Size(1200, 1600),
       routes: {
-        '/join': (_) => const JoinVaultScreen(initialInvite: 'zafe-invite-abc'),
+        '/join': (_) =>
+            const JoinVaultScreen(initialInvite: 'zafe-invite-v4:abc'),
       },
       overrides: vaultOverrides(items: const [], calls: []),
     );

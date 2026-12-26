@@ -45,18 +45,8 @@ class DeskSplit extends StatelessWidget {
       size: const Size(1080, 560),
       alignment: artAlignment,
     );
-    return Focus(
-      autofocus: true,
-      skipTraversal: true,
-      onKeyEvent: (_, event) {
-        if (showBack &&
-            event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
-          back();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
+    return DeskEscape(
+      onEscape: showBack ? back : null,
       child: Material(
         color: d.window,
         child: LayoutBuilder(
@@ -131,27 +121,7 @@ class DeskSplit extends StatelessWidget {
                   },
                 ),
                 if (showBack)
-                  Positioned(
-                    left: 30,
-                    top: 30,
-                    child: DeskHover(
-                      semanticsLabel: 'Back',
-                      onTap: back,
-                      builder: (context, hover) => Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: hover
-                              ? d.surface
-                              : d.surface.withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: d.line),
-                        ),
-                        alignment: Alignment.center,
-                        child: DeskIcon(DeskIcons.back, color: d.ink),
-                      ),
-                    ),
-                  ),
+                  Positioned(left: 30, top: 30, child: DeskBackChip(back)),
               ],
             );
           },
@@ -159,6 +129,56 @@ class DeskSplit extends StatelessWidget {
       ),
     );
   }
+}
+
+class DeskBackChip extends StatelessWidget {
+  const DeskBackChip(this.onBack, {super.key});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return DeskHover(
+      semanticsLabel: 'Back',
+      onTap: onBack,
+      builder: (context, hover) => Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: hover ? d.window : d.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: d.line),
+        ),
+        alignment: Alignment.center,
+        child: DeskIcon(DeskIcons.back, color: d.ink),
+      ),
+    );
+  }
+}
+
+class DeskEscape extends StatelessWidget {
+  const DeskEscape({super.key, required this.onEscape, required this.child});
+
+  final VoidCallback? onEscape;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    autofocus: true,
+    skipTraversal: true,
+    onKeyEvent: (_, event) {
+      final leave = onEscape;
+      if (leave != null &&
+          event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        leave();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+    child: child,
+  );
 }
 
 class DeskMutedArt extends StatelessWidget {

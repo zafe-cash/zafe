@@ -19,7 +19,6 @@ class StoredVault {
     this.material,
     this.view,
     this.old,
-    this.isAside = false,
   });
 
   final String id;
@@ -32,13 +31,19 @@ class StoredVault {
 
   final OldVault? old;
 
-  final bool isAside;
-
   bool get ready => material != null;
 
   bool get linked => material == null && view != null;
 
   bool get usable => ready || linked;
+}
+
+class KeyIsHere implements Exception {
+  const KeyIsHere(this.vaultId);
+  final String vaultId;
+
+  @override
+  String toString() => 'this device already holds a key to this vault';
 }
 
 class ZafeSecureStore {
@@ -95,9 +100,6 @@ class ZafeSecureStore {
       invite: invite,
       material: material,
       view: await _readBytes(_key(id, 'view')),
-      isAside:
-          material == null &&
-          await _storage.read(key: _key(id, 'aside')) != null,
     );
   }
 
@@ -126,12 +128,27 @@ class ZafeSecureStore {
     }
   }
 
+  Future<void> _keepOtherKey(
+    String id,
+    List<int> identity, {
+    required bool mayReplaceReader,
+  }) async {
+    if (!(await vaultIds()).contains(id)) return;
+    final here = await _readBytes(_key(id, 'identity'));
+    if (here == null || listEquals(here, identity)) return;
+    final isReader =
+        await _storage.read(key: _key(id, 'invite')) == null &&
+        await _storage.read(key: _key(id, 'material')) == null;
+    if (!isReader || !mayReplaceReader) throw KeyIsHere(id);
+  }
+
   Future<void> add({
     required String id,
     required List<int> identity,
     required String invite,
     String? createToken,
   }) async {
+    await _keepOtherKey(id, identity, mayReplaceReader: false);
     await _writeBytes(_key(id, 'identity'), identity);
     await _storage.write(key: _key(id, 'invite'), value: invite);
     if (createToken != null) {
@@ -144,14 +161,12 @@ class ZafeSecureStore {
   Future<void> writeMaterial(String id, List<int> material) =>
       _writeBytes(_key(id, 'material'), material);
 
-  Future<void> setAside(String id, {required bool isAside}) =>
-      writeNote(_key(id, 'aside'), isAside ? '1' : null);
-
   Future<void> addLinked({
     required String id,
     required List<int> identity,
     required List<int> view,
   }) async {
+    await _keepOtherKey(id, identity, mayReplaceReader: true);
     await _writeBytes(_key(id, 'identity'), identity);
     await _writeBytes(_key(id, 'view'), view);
     final ids = await vaultIds();
@@ -210,7 +225,6 @@ class ZafeSecureStore {
       'links',
       'movedFrom',
       'walletKey',
-      'aside',
     ]) {
       await _storage.delete(key: _key(id, field));
     }

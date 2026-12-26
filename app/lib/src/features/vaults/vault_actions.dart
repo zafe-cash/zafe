@@ -17,7 +17,7 @@ import '../../core/widgets/app_tappable.dart';
 import '../../providers/linked_computers_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
-import '../../rust/api/vault.dart' as rust;
+import 'vault_switcher_sheet.dart';
 import '../home/rename_sheet.dart';
 import '../onboarding/leave_setup.dart';
 import '../../core/security/desktop_secrets.dart';
@@ -37,14 +37,11 @@ class VaultActionsMenu extends ConsumerWidget {
     if (vault == null) return const SizedBox.shrink();
     final old = vault.old;
     final ready = vault.usable;
-    final summary = storedSummary(vault);
-    final name =
-        ref.watch(vaultNamesProvider)[vaultId] ??
-        summary?.name ??
-        old?.name ??
-        (vault.invite == null
-            ? 'Vault'
-            : rust.parseInvite(invite: vault.invite!).name);
+    final summary = readableSummary(vault);
+    final name = vaultDisplayName(
+      vault,
+      ref.watch(vaultNamesProvider)[vaultId],
+    );
 
     Future<void> onVault(Future<void> Function() then) async {
       if (ref.read(vaultProvider).activeId != vaultId) {
@@ -128,8 +125,7 @@ Future<void> confirmRemoveVault(
   if (!context.mounted) return;
   if (await ref.read(vaultProvider.notifier).isSetupThatMayExist(vaultId)) {
     if (!context.mounted) return;
-    await setSetupAside(context, ref, vaultId: vaultId, name: name);
-    return;
+    return deleteSignedSetup(context, ref, vaultId: vaultId, name: name);
   }
   if (!context.mounted) return;
   final remove = await showAppConfirm(
@@ -185,8 +181,7 @@ Future<void> confirmRemoveVault(
     if (!context.mounted) return;
     if (left == SetupLeft.finished) return openFinished(context, ref, vaultId);
     if (left == SetupLeft.mayExist) {
-      await setSetupAside(context, ref, vaultId: vaultId, name: name);
-      return;
+      return deleteSignedSetup(context, ref, vaultId: vaultId, name: name);
     }
     context.go(ref.read(vaultProvider).landing);
     return;
@@ -195,6 +190,55 @@ Future<void> confirmRemoveVault(
       ? await vaults.removeOldVault(vaultId)
       : await vaults.removeVault(vaultId, leaveComputers: signs);
   if (!context.mounted) return;
+  context.go(ref.read(vaultProvider).landing);
+}
+
+String deletingCosts({required int threshold, required int signers}) {
+  final others = signers - 1;
+  final rest = threshold > others
+      ? 'Without your key no payment can go out, and money paid in is lost for good.'
+      : threshold == others
+      ? 'Without your key, payments need every one of the others.'
+      : 'Without your key, payments need $threshold of the other $others signers.';
+  return 'The others may already have this vault, with you as a signer. $rest\n\n'
+      'Ask them first. Nothing brings this key back.';
+}
+
+Future<void> deleteSignedSetup(
+  BuildContext context,
+  WidgetRef ref, {
+  required String vaultId,
+  required String name,
+}) async {
+  final vaults = ref.read(vaultProvider.notifier);
+  final terms = vaults.setupTerms(vaultId);
+  final deletes = await showAppConfirm(
+    context,
+    title: 'Delete your key to "$name"?',
+    body: terms == null
+        ? 'The others may already have this vault, with you as a signer. '
+              'Ask them first. Nothing brings this key back.'
+        : deletingCosts(threshold: terms.threshold, signers: terms.members),
+    confirmLabel: 'Delete my key',
+    cancelLabel: 'Keep it',
+  );
+  if (!deletes || !context.mounted) return;
+  if (!await confirmUnlock(
+        context,
+        ref,
+        reason: 'Delete your key to this vault',
+        action: 'Delete',
+      ) ||
+      !context.mounted) {
+    return;
+  }
+  final left = await showAppWait(
+    context,
+    'Checking the vault once more...',
+    vaults.deleteSetup(vaultId),
+  );
+  if (!context.mounted) return;
+  if (left == SetupLeft.finished) return openFinished(context, ref, vaultId);
   context.go(ref.read(vaultProvider).landing);
 }
 

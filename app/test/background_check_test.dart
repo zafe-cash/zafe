@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/storage/vault_summaries.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/notifications/vault_watch.dart';
 import 'package:zafe/src/rust/api/error.dart';
 
@@ -102,6 +104,21 @@ void main() {
     await check();
     expect(phone.api.checked, isNotEmpty);
     expect(phone.api.store[key], anyOf(before, newer));
+  });
+
+  test('a join left behind lights the dot when its words are here', () async {
+    await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+    await ZafeSecureStore.instance.add(
+      id: 'joining',
+      identity: Uint8List(32),
+      invite: 'zafe-join-v2:00',
+    );
+    await check();
+    expect((await VaultSummaries.read('joining')).actionable, 0);
+    phone.api.joinWords = 'one two three';
+    addTearDown(() => phone.api.joinWords = null);
+    await check();
+    expect(await VaultSummaries.anyWaiting(['joining']), isTrue);
   });
 
   test('the system log never names a vault', () async {

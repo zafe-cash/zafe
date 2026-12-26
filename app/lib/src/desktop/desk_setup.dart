@@ -3,7 +3,7 @@ part of '../features/onboarding/setup_screen.dart';
 const kLeaveThisSetup = 'Leave this setup';
 
 extension _DeskSetup on _SetupScreenState {
-  Widget _desk(VaultState vault) {
+  Widget _desk(VaultState vault, VoidCallback? back) {
     final d = context.desk;
     final info = vault.inviteInfo!;
     final membership = vault.membership;
@@ -26,6 +26,7 @@ extension _DeskSetup on _SetupScreenState {
       return DeskCeremony(
         step: 3,
         gold: true,
+        onBack: _keysReady ? null : back,
         backdrop: Opacity(
           opacity: wait == null ? 1 : artBehindWords(context),
           child: KeyShardsArt(
@@ -72,7 +73,7 @@ extension _DeskSetup on _SetupScreenState {
             const SizedBox(height: 18),
             if (!_keysReady)
               DeskButton(
-                label: _mayExist ? kSetAside : 'Abandon setup',
+                label: _mayExist ? kManageVaults : 'Abandon setup',
                 kind: DeskButtonKind.ghost,
                 onPressed: _leaving ? null : () => unawaited(_abandon()),
               ),
@@ -85,6 +86,7 @@ extension _DeskSetup on _SetupScreenState {
     if (_stopped) {
       return DeskCeremony(
         step: 2,
+        onBack: back,
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 80, 24, 40),
@@ -123,6 +125,7 @@ extension _DeskSetup on _SetupScreenState {
       final list = words?.split(RegExp(r'\s+')) ?? const <String>[];
       return DeskCeremony(
         step: 2,
+        onBack: back,
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 80, 24, 40),
@@ -207,6 +210,7 @@ extension _DeskSetup on _SetupScreenState {
     final link = vault.invite == null ? null : inviteLink(vault.invite!);
     return DeskCeremony(
       step: 1,
+      onBack: back,
       child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 80, 24, 40),
@@ -455,7 +459,10 @@ class DeskCeremony extends StatelessWidget {
     required this.child,
     this.gold = false,
     this.backdrop,
+    this.onBack,
   });
+
+  final VoidCallback? onBack;
 
   final int step;
   final Widget child;
@@ -466,85 +473,91 @@ class DeskCeremony extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = context.desk;
     const steps = ['Invite', 'Safety words', 'Create keys'];
-    return Material(
-      color: d.window,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: GradientFill(
-                RadialGradient(
-                  center: const Alignment(0, -0.2),
-                  radius: gold ? 0.7 : 0.8,
-                  colors: [
-                    Color.lerp(
+    final onBack = this.onBack;
+    return DeskEscape(
+      onEscape: onBack,
+      child: Material(
+        color: d.window,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: GradientFill(
+                  RadialGradient(
+                    center: const Alignment(0, -0.2),
+                    radius: gold ? 0.7 : 0.8,
+                    colors: [
+                      Color.lerp(
+                        d.window,
+                        gold ? d.goldGlow : d.brandText,
+                        gold ? 0.3 : 0.1,
+                      )!,
                       d.window,
-                      gold ? d.goldGlow : d.brandText,
-                      gold ? 0.3 : 0.1,
-                    )!,
-                    d.window,
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (backdrop != null) ...[
-            Positioned.fill(child: CustomPaint(painter: _RaysPainter(d))),
-            Positioned.fill(
-              child: ExcludeSemantics(
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final w = box.maxWidth.clamp(0.0, 1180.0);
-                    final h = (box.maxHeight * 0.975).clamp(0.0, 780.0);
-                    final s = (w / 1080) < (h / 1240) ? w / 1080 : h / 1240;
-                    return Stack(
-                      children: [
-                        Positioned(
-                          left: (box.maxWidth - 1080 * s) / 2,
-                          top: box.maxHeight * 0.4 - 1240 * s / 2,
-                          width: 1080 * s,
-                          height: 1240 * s,
-                          child: backdrop!,
+            if (backdrop != null) ...[
+              Positioned.fill(child: CustomPaint(painter: _RaysPainter(d))),
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final w = box.maxWidth.clamp(0.0, 1180.0);
+                      final h = (box.maxHeight * 0.975).clamp(0.0, 780.0);
+                      final s = (w / 1080) < (h / 1240) ? w / 1080 : h / 1240;
+                      return Stack(
+                        children: [
+                          Positioned(
+                            left: (box.maxWidth - 1080 * s) / 2,
+                            top: box.maxHeight * 0.4 - 1240 * s / 2,
+                            width: 1080 * s,
+                            height: 1240 * s,
+                            child: backdrop!,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+            Positioned.fill(child: child),
+            Positioned(
+              top: 22,
+              left: 0,
+              right: 0,
+              child: Semantics(
+                label: 'Step $step of 3: ${steps[step - 1]}',
+                child: ExcludeSemantics(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < steps.length; i++) ...[
+                        if (i > 0)
+                          Container(
+                            width: 34,
+                            height: 1,
+                            margin: const EdgeInsets.symmetric(horizontal: 10),
+                            color: d.line,
+                          ),
+                        _StepDot(
+                          n: i + 1,
+                          label: steps[i],
+                          done: i + 1 < step,
+                          current: i + 1 == step,
                         ),
                       ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-          Positioned.fill(child: child),
-          Positioned(
-            top: 22,
-            left: 0,
-            right: 0,
-            child: Semantics(
-              label: 'Step $step of 3: ${steps[step - 1]}',
-              child: ExcludeSemantics(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < steps.length; i++) ...[
-                      if (i > 0)
-                        Container(
-                          width: 34,
-                          height: 1,
-                          margin: const EdgeInsets.symmetric(horizontal: 10),
-                          color: d.line,
-                        ),
-                      _StepDot(
-                        n: i + 1,
-                        label: steps[i],
-                        done: i + 1 < step,
-                        current: i + 1 == step,
-                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+            if (onBack != null)
+              Positioned(left: 30, top: 30, child: DeskBackChip(onBack)),
+          ],
+        ),
       ),
     );
   }

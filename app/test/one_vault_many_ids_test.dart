@@ -82,7 +82,11 @@ void main() {
 
   Future<VaultNotifier> open(Map<String, int> vaults) async {
     for (final MapEntry(key: id, value: material) in vaults.entries) {
-      await store.add(id: id, identity: Uint8List(32), invite: 'zafe');
+      await store.add(
+        id: id,
+        identity: Uint8List(32),
+        invite: 'zafe-invite-v4:00',
+      );
       await store.writeMaterial(id, [material]);
     }
     final container = ProviderContainer(
@@ -192,7 +196,7 @@ void main() {
         vaultId: 'bbb',
         identity: Uint8List(32),
         material: Uint8List.fromList([4]),
-        invite: 'zafe',
+        invite: 'zafe-invite-v4:00',
       ),
       throwsA(anything),
     );
@@ -218,7 +222,11 @@ void main() {
   });
 
   test('a cancelled setup hands its limit to the next one', () async {
-    await store.add(id: vaultId, identity: Uint8List(32), invite: 'zafe');
+    await store.add(
+      id: vaultId,
+      identity: Uint8List(32),
+      invite: 'zafe-invite-v4:00',
+    );
     final container = ProviderContainer(
       overrides: [
         vaultBootstrapProvider.overrideWithValue(
