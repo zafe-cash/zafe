@@ -58,7 +58,7 @@ missing file or heading: rename a doc or heading, fix its links in the same chan
 tokenizes every file we write (Rust, Dart, Python, shell, YAML run blocks, TOML, JS/TS,
 Astro, CSS, XML, Kotlin, Gradle, Docker, Caddy, ignore files) and fails on any comment,
 doc comment or docstring; only generated files (by their generator's header) and the
-vendored `app/rust_builder/` are exempt, and a new file type fails until the check knows
+vendored `app/rust_builder/` and `app/third_party/` are exempt, and a new file type fails until the check knows
 its syntax. Meaning lives in names, types and tests; reasons live in `docs/`. No lint or
 check is silenced where it fires (`#[allow]`, `// ignore`): fix the code, or change the
 rule once, centrally (`clippy.toml`, `analysis_options.yaml`, the check script).

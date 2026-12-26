@@ -17,7 +17,7 @@ GENERATED_HEADERS = (
     "Generated file. Do not edit.",
 )
 
-VENDORED = ("app/rust_builder/",)
+VENDORED = ("app/rust_builder/", "app/third_party/")
 
 SKIP_SUFFIXES = {
     ".md", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ttf", ".otf", ".woff",
