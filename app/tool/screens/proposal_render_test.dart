@@ -36,7 +36,9 @@ rust.ProposalInfo _proposal({
   bool mine = false,
   String? txid,
   String? canceller,
+  rust.ServerDoubt? doubt,
 }) => rust.ProposalInfo(
+  serverDoubt: doubt,
   id: 'p1',
   author: _bob,
   isMine: mine,
@@ -195,6 +197,55 @@ final _scenarios = <String, (String, List<Widget>)>{
           approvals: [_bob, _me],
           myVote: rust.MyVote.approved,
           canceller: _cara,
+        ),
+        members: _members,
+        me: _me,
+      ),
+    ],
+  ),
+  'proposal_cancelled_one_server': (
+    'Cancelled',
+    [
+      PaymentPageView(
+        proposal: _proposal(
+          stage: rust.ProposalStage.cancelled,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+          canceller: _cara,
+          doubt: rust.ServerDoubt.oneServer,
+        ),
+        members: _members,
+        me: _me,
+      ),
+    ],
+  ),
+  'proposal_cancelled_servers_differ': (
+    'Cancelled',
+    [
+      PaymentPageView(
+        proposal: _proposal(
+          stage: rust.ProposalStage.cancelled,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+          canceller: _cara,
+          doubt: rust.ServerDoubt.secondDiffers,
+        ),
+        members: _members,
+        me: _me,
+      ),
+    ],
+  ),
+  'proposal_sent_servers_differ': (
+    'Sent',
+    [
+      PaymentPageView(
+        proposal: _proposal(
+          stage: rust.ProposalStage.sent,
+          approvals: [_bob, _me],
+          myVote: rust.MyVote.approved,
+          txid:
+              '9f3c2a1b0e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807f6e5d4c3b2a1f0e9',
+          doubt: rust.ServerDoubt.secondDiffers,
         ),
         members: _members,
         me: _me,
