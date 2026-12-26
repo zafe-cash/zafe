@@ -190,7 +190,7 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
       if (hidden) 'all',
     ];
     final scene = DeskVaultScene(
-      top: showsMoney ? _Balance(moved: moved, isMoving: held != null) : null,
+      top: showsMoney ? _Balance(moved: left == null ? held : null) : null,
       foot: showsMoney
           ? _Foot(
               lines: short && hidden
@@ -315,10 +315,9 @@ rust_members.MemberChangeInfo? heldBy(
 }
 
 class _Balance extends ConsumerWidget {
-  const _Balance({this.moved, required this.isMoving});
+  const _Balance({this.moved});
 
   final rust_members.MemberChangeInfo? moved;
-  final bool isMoving;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -327,16 +326,18 @@ class _Balance extends ConsumerWidget {
     final hide = ref.watch(privacyModeProvider);
     final balance = vault.balance;
     final change = moved;
-    final movedZat = change != null && change.movingZat > BigInt.zero
-        ? change.movingZat
-        : null;
-    final total = movedZat ?? balance?.totalZat;
+    final money = movedMoney(change, balance);
+    final total = money?.zat ?? balance?.totalZat;
     final fiat = total == null || hide
         ? null
         : fiatText(total, ref.watch(zecPriceProvider));
-    final held = hide || isMoving
+    final held = hide
         ? null
-        : heldLine(balance, ref.watch(proposalsProvider).items);
+        : heldLine(
+            balance,
+            ref.watch(proposalsProvider).items,
+            isMoving: change != null,
+          );
     final lines = [?held, ?fiat, ?ref.watch(readingWordsProvider)];
     final short = deskIsShort(context);
     return Column(
@@ -347,7 +348,7 @@ class _Balance extends ConsumerWidget {
           children: [
             Flexible(
               child: Text(
-                movedZat == null ? kVaultBalance : kAtNewAddress,
+                money?.label ?? kVaultBalance,
                 style: DesktopType.bodyMedium.copyWith(color: h.labelText),
               ),
             ),

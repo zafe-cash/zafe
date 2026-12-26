@@ -14,6 +14,7 @@ import '../features/signers/change_model.dart'
         ChangeInput,
         changeEnded,
         changeHeadline,
+        changeHoldsPayments,
         changeOpen,
         joinersToCompare,
         leftKeyNote;
@@ -484,6 +485,7 @@ ItemNow _payment(VaultFacts f, rust.ProposalInfo p) {
         return quiet('late');
       }
       if (p.isAtTheOldAddress) return quiet('old');
+      if (f.changes?.any(changeHoldsPayments) ?? false) return quiet('moving');
       final out = _dayAhead(clock, p.sendsAtHeight);
       final by = _lastCall(clock, p.approveByHeight);
       return ItemNow(

@@ -892,6 +892,9 @@ ChangePageModel changePage(ChangeInput input) {
     headline: headline,
     sub: sub,
     whose: stillWhose,
+    cardTitle: primary?.act == ChangeAct.backUp && backedUp
+        ? 'Finish your new backup'
+        : null,
     stripTitle: title,
     stripBody: body,
     stripIcon: icon,

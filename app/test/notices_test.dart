@@ -806,6 +806,17 @@ void main() {
     expect(_Phone().check(seatFacts(vaultName: 'Grants')).post, isEmpty);
   });
 
+  test('nothing asks for an approval while the vault moves', () {
+    final phone = _ready();
+    final moving = change(
+      'c1',
+      stage: MemberChangeStage.waiting,
+      joiners: [joiner(confirmed: true)],
+    );
+    final plan = phone.check(_facts(proposals: [_pay()], changes: [moving]));
+    expect(plan.post.where((n) => n.locked.title.contains('payment')), isEmpty);
+  });
+
   test('an old payment nobody can approve any more asks for nothing', () {
     final phone = _ready()..check(_facts(proposals: [_pay()]));
     final plan = phone.check(VaultFacts(proposals: [atOld(_pay())], me: me));

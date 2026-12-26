@@ -865,6 +865,20 @@ void main() {
     );
   });
 
+  test('a payment held by the move names who can still propose it', () {
+    String? line({required bool isAuthorLeaving}) => requestModel(
+      inputOf(pay('a')),
+      review: reviewOk(),
+      isMoving: true,
+      isAuthorLeaving: isAuthorLeaving,
+    ).line;
+    expect(line(isAuthorLeaving: false), contains('After that, Maya must'));
+    expect(
+      line(isAuthorLeaving: true),
+      contains('After that, another signer must propose it again.'),
+    );
+  });
+
   test('paid before counts only payments sent to exactly this address', () {
     rust.ProposalInfo sent(String id, int day, {bool anyway = false}) => pay(
       id,

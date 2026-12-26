@@ -993,6 +993,11 @@ Learned while studying it:
   chat's task: two Flutter engines in one process, each with its own idea of the vault
   (seen on the emulator, 2026-12-26; `adb am start` always adds `NEW_TASK`, so it never
   shows this). Pinned by `test/android_manifest_test.dart`.
+- **An unlock always answers** (`MainActivity.unlock`): `BiometricPrompt.authenticate` returns with no
+  callback once the activity's state is saved (screen off while Zafe starts), which left **Unlock** dead
+  until a restart. That case answers `systemCanceled`, and `AppLockGate` asks once Zafe is in front.
+- **Emulator, second user**: `am switch-user` from an unlocked user 0 crashes Android ("Keyguard is not
+  shown in 20000 ms"). Turn the screen off and on first (`input keyevent 223`, then `224`).
 - **Clearing the clipboard**: Android lets only the focused app read or clear it, so a copy
   made just before leaving Zafe is cleared when Zafe is next in front
   (`MainActivity.clearWhenFocused`), and the countdown says so.

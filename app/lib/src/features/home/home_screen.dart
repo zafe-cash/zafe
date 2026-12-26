@@ -228,15 +228,14 @@ class HomeView extends ConsumerWidget {
     final over = held?.stage == rust_members.MemberChangeStage.done;
     final left = held != null && hasLeft(held, vault.myKeyHex) ? held : null;
     final moved = over && left == null ? held : null;
-    final movedZat = moved != null && moved.movingZat > BigInt.zero
-        ? moved.movingZat
-        : null;
+    final money = left == null ? movedMoney(held, vault.balance) : null;
     final progress = [
       ...inProgress(
         proposals.items,
         clock: clock,
         policy: policy,
         me: vault.myKeyHex,
+        isMoving: moving,
       ),
       for (final c in changes.changes)
         if (changeCard(changeInputOf(ref, c)) case final card?
@@ -367,24 +366,24 @@ class HomeView extends ConsumerWidget {
                           const SizedBox(height: AppSpacing.md),
                         ],
                         CountUp(
-                          value: movedZat ?? vault.balance?.totalZat,
+                          value: money?.zat ?? vault.balance?.totalZat,
                           builder: (shown) => HomeBalanceCard(
                             totalZat: shown,
-                            label: movedZat == null
-                                ? kVaultBalance
-                                : kAtNewAddress,
+                            label: money?.label ?? kVaultBalance,
                             fiatText: vault.balance == null
                                 ? null
                                 : fiatText(
-                                    movedZat ?? vault.balance!.totalZat,
+                                    money?.zat ?? vault.balance!.totalZat,
                                     ref.watch(zecPriceProvider),
                                   ),
-                            heldText: held == null
-                                ? heldLine(vault.balance, proposals.items)
-                                : null,
+                            heldText: heldLine(
+                              vault.balance,
+                              proposals.items,
+                              isMoving: moving,
+                            ),
                             hidden: ref.watch(privacyModeProvider),
-                            threshold: summary.threshold,
-                            members: summary.members.length,
+                            threshold: money?.threshold ?? summary.threshold,
+                            members: money?.members ?? summary.members.length,
                             onToggle: () {
                               AppHaptics.privacyToggle();
                               ref.read(privacyModeProvider.notifier).toggle();

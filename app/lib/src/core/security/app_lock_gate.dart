@@ -17,8 +17,9 @@ import 'desktop_secrets.dart';
 import 'device_auth.dart';
 
 class AppLockGate extends ConsumerStatefulWidget {
-  const AppLockGate({super.key, required this.child});
+  const AppLockGate({super.key, required this.child, this.usesPassword});
   final Widget child;
+  final bool? usesPassword;
 
   @override
   ConsumerState<AppLockGate> createState() => _AppLockGateState();
@@ -31,6 +32,8 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
 
   bool _prompting = false;
   String? _message;
+
+  bool get _usesPassword => widget.usesPassword ?? usesSealedStore;
 
   bool _covered = false;
 
@@ -107,8 +110,17 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
         (_) => _checkIdle(),
       );
     }
-    if (ref.read(appLockedProvider) && !usesSealedStore) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_unlock()));
+    if (ref.read(appLockedProvider) && !_usesPassword) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askOnceInFront());
+    }
+  }
+
+  void _askOnceInFront() {
+    switch (WidgetsBinding.instance.lifecycleState) {
+      case AppLifecycleState.hidden || AppLifecycleState.paused:
+        _awaySince ??= DateTime.now();
+      default:
+        unawaited(_unlock());
     }
   }
 
@@ -144,7 +156,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
         if (lock) _lock();
         if (ref.read(appLockedProvider) &&
             !_awayDuringPrompt &&
-            !usesSealedStore) {
+            !_usesPassword) {
           unawaited(_unlock());
         }
       case AppLifecycleState.inactive || AppLifecycleState.detached:
@@ -206,7 +218,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
           DeskLockScreen(
             busy: _prompting,
             message: _message,
-            check: usesSealedStore
+            check: _usesPassword
                 ? (password) async => (
                     await checkSealedStorePassword(password)
                         ? UnlockResult.ok
@@ -214,7 +226,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
                     null,
                   )
                 : null,
-            onUnlock: usesSealedStore
+            onUnlock: _usesPassword
                 ? () => ref.read(appLockedProvider.notifier).unlock()
                 : () => unawaited(_unlock()),
           )
@@ -223,7 +235,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
             busy: _prompting,
             message: _message,
             onUnlock: () => unawaited(_unlock()),
-            checkPassword: usesSealedStore ? _unlockWithPassword : null,
+            checkPassword: _usesPassword ? _unlockWithPassword : null,
           ),
       ],
     );

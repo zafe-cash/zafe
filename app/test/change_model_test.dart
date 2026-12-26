@@ -19,6 +19,28 @@ ChangeInput _in(rust.MemberChangeInfo c, {String who = me}) => ChangeInput(
 );
 
 void main() {
+  test('a saved backup still asks for Finish, on Home too', () {
+    final input = ChangeInput(
+      change: change(
+        'c1',
+        proposer: maya,
+        action: rust.MemberChangeAction.saveAndBackUp,
+        joiners: [joiner(confirmed: true)],
+      ),
+      me: me,
+      names: names,
+      clock: clockAt(),
+      hasNextBackup: true,
+    );
+    final page = changePage(input);
+    expect(page.stripTitle, 'Backup saved');
+    expect(page.stripBody, 'Finish tells the other signers.');
+    expect(page.primary!.label, 'Finish');
+    final card = changeCard(input)!;
+    expect(card.title, 'Finish your new backup');
+    expect(card.needsMe, isTrue);
+  });
+
   test('headlines say who joins and leaves, and the new size', () {
     expect(
       changeHeadline(_in(change('a', joining: 1))),

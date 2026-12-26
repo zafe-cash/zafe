@@ -181,6 +181,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       for (final d in ref.watch(linkDraftsProvider))
         if (draftLive(d, now)) d,
     ];
+    final isMoving = changes.changes.any(changeHoldsPayments);
     final lateHere = lateWithoutMove(changes.lateHere, proposals.items);
     final waiting =
         (move == null ? 0 : 1) +
@@ -189,7 +190,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             .where(
               (p) =>
                   !p.isAtTheOldAddress &&
-                  needsMyAction(p, height: height) &&
+                  needsMyAction(p, height: height, isMoving: isMoving) &&
                   !declines.pending.contains(p.id),
             )
             .length +
@@ -294,7 +295,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         }(),
       for (final p in proposals.items)
         if (!p.isAtTheOldAddress &&
-            needsMyAction(p, height: height) &&
+            needsMyAction(p, height: height, isMoving: isMoving) &&
             !declines.pending.contains(p.id))
           RequestCard(
             key: ValueKey('p:${p.id}'),
