@@ -19,6 +19,8 @@ if [ ! -f "${2}/$helper" ]; then
   echo "$helper is missing from ${2}: build it with cargo build --release -p zafe-install --bin zafe-install-update" >&2
   exit 1
 fi
+. "$app/desktop/vc-runtime.sh"
+copy_vc_runtime "$2"
 icon="$(winpath "$app/windows/runner/resources")/app_icon.ico"
 signed_uninstaller=""
 if [ -n "${ZAFE_SIGNED_UNINSTALLER_DIR:-}" ]; then
