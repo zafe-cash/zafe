@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:zafe/src/core/errors/zafe_error_copy.dart' show kFinishOnPhone;
 import 'package:zafe/src/features/signers/change_model.dart' show kSwitchLabel;
 import 'package:zafe/src/rust/api/error.dart';
+import 'package:zafe/src/desktop/desktop_dialog.dart'
+    show DeskDialog, DeskSheetCard;
 import 'package:zafe/src/desktop/desktop_status.dart' show DeskNotice;
 import 'package:zafe/src/desktop/desk_onboarding.dart' show DeskSteps;
 import 'package:flutter/services.dart';
@@ -311,6 +313,8 @@ void main() {
     expect(find.text('Name this signer'), findsNothing);
     await press(tester, 'Ravi');
     await press(tester, 'Rename');
+    expect(find.byType(DeskDialog), findsOneWidget);
+    expect(find.byType(DeskSheetCard), findsNothing);
     await tester.enterText(find.byType(EditableText), 'Ravi P');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     for (var i = 0; i < 2000; i++) {
