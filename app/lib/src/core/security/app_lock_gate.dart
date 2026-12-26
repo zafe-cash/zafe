@@ -17,8 +17,14 @@ import 'desktop_secrets.dart';
 import 'device_auth.dart';
 
 class AppLockGate extends ConsumerStatefulWidget {
-  const AppLockGate({super.key, required this.child, this.usesPassword});
+  const AppLockGate({
+    super.key,
+    required this.child,
+    this.usesPassword,
+    this.now = DateTime.now,
+  });
   final Widget child;
+  final DateTime Function() now;
   final bool? usesPassword;
 
   @override
@@ -38,24 +44,38 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   bool _covered = false;
 
   bool? _topResumed;
-  DateTime _lastInput = DateTime.now();
+  late DateTime _lastInput;
   Timer? _idleTimer;
 
-  void _touched([Object? _]) => _lastInput = DateTime.now();
+  void _touched([Object? _]) {
+    if (!_isIdleTooLong()) _lastInput = widget.now();
+    _checkIdle();
+  }
 
   bool _onKey(KeyEvent _) {
     _touched();
     return false;
   }
 
+  bool _isIdleTooLong([Duration? idle]) =>
+      mounted &&
+      !ref.read(appLockedProvider) &&
+      lockWhenIdle(
+        delay: ref.read(appLockDelayProvider),
+        hasVaults: ref.read(vaultProvider).vaults.isNotEmpty,
+        idle: idle ?? widget.now().difference(_lastInput),
+      );
+
   void _checkIdle() {
-    if (!mounted || ref.read(appLockedProvider)) return;
-    final lock = lockWhenIdle(
-      delay: ref.read(appLockDelayProvider),
-      hasVaults: ref.read(vaultProvider).vaults.isNotEmpty,
-      idle: DateTime.now().difference(_lastInput),
-    );
-    if (lock && !DeviceAuth.prompting) _lock();
+    if (_isIdleTooLong() && !DeviceAuth.prompting) _lock();
+  }
+
+  static const _power = MethodChannel('xyz.zafe/power');
+
+  Future<void> _onPowerCall(MethodCall call) async {
+    if (call.method == 'sleep' && _isIdleTooLong(const Duration(days: 1))) {
+      _lock();
+    }
   }
 
   AppLifecycleState _state = AppLifecycleState.resumed;
@@ -100,11 +120,13 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
   @override
   void initState() {
     super.initState();
+    _lastInput = widget.now();
     WidgetsBinding.instance.addObserver(this);
     _privacy.setMethodCallHandler(_onPrivacyCall);
     unawaited(_readTopResumed());
     if (isDesktopPlatform) {
       HardwareKeyboard.instance.addHandler(_onKey);
+      _power.setMethodCallHandler(_onPowerCall);
       _idleTimer = Timer.periodic(
         const Duration(seconds: 15),
         (_) => _checkIdle(),
@@ -129,7 +151,10 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     WidgetsBinding.instance.removeObserver(this);
     _privacy.setMethodCallHandler(null);
     _idleTimer?.cancel();
-    if (isDesktopPlatform) HardwareKeyboard.instance.removeHandler(_onKey);
+    if (_idleTimer != null) {
+      HardwareKeyboard.instance.removeHandler(_onKey);
+      _power.setMethodCallHandler(null);
+    }
     super.dispose();
   }
 
