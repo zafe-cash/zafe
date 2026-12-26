@@ -1,6 +1,9 @@
 use std::{
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -521,6 +524,18 @@ impl Relay {
             .filter(|t| !t.is_empty())
             .map(|t| create_token_hash(t.as_bytes()));
         self
+    }
+
+    pub fn count_database_steps(&self) -> Arc<AtomicU64> {
+        let steps = Arc::new(AtomicU64::new(0));
+        let counter = steps.clone();
+        let count = move || {
+            counter.fetch_add(1, Ordering::Relaxed);
+            false
+        };
+        let db = self.db.lock().expect("lock");
+        db.progress_handler(1, Some(count));
+        steps
     }
 
     pub fn usage(&self, mailbox: &MailboxId) -> Result<Usage, RelayError> {

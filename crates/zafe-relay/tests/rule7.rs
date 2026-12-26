@@ -1,6 +1,9 @@
 use std::{
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
 };
 
 use axum::{
@@ -53,6 +56,8 @@ async fn signed<T: RelayRequest>(
     )
     .await
 }
+
+const SPARE_STEPS: u64 = 60;
 
 fn relay() -> Relay {
     Relay::with_clock(Arc::new(|| NOW))
@@ -169,8 +174,9 @@ async fn a_reseed_takes_at_most_a_capped_batch_per_request() {
 
 #[tokio::test]
 async fn an_append_does_not_cost_more_on_a_long_log() {
-    async fn conflict_time(n: u64, seed: u64) -> Duration {
-        let app = relay().router();
+    async fn conflict_steps(n: u64, seed: u64) -> u64 {
+        let relay = relay();
+        let app = relay.clone().router();
         let ids = ids(2, seed);
         let mut rng = StdRng::seed_from_u64(seed);
         let entries = chain(&ids, 0, [0; 32], n, b"", &mut rng);
@@ -191,18 +197,16 @@ async fn an_append_does_not_cost_more_on_a_long_log() {
         .unwrap()
         .to_bytes()
         .unwrap();
-        let start = Instant::now();
-        for _ in 0..50 {
-            let (status, _) = call(&app, "/v1/log/append-labelled", body.clone()).await;
-            assert_eq!(status, StatusCode::OK);
-        }
-        start.elapsed()
+        let steps = relay.count_database_steps();
+        let (status, _) = call(&app, "/v1/log/append-labelled", body).await;
+        assert_eq!(status, StatusCode::OK);
+        steps.load(Ordering::Relaxed)
     }
-    let short = conflict_time(10, 5).await;
-    let long = conflict_time(200_000, 6).await;
+    let short = conflict_steps(10, 5).await;
+    let long = conflict_steps(5_000, 6).await;
     assert!(
-        long < short * 4,
-        "50 appends: {short:?} on a 10-entry log, {long:?} on a 200,000-entry log"
+        short > 0 && long <= short + SPARE_STEPS,
+        "database steps of an append: {short} on a 10-entry log, {long} on a 5,000-entry log"
     );
 }
 
@@ -301,7 +305,6 @@ impl Notifier for Recorder {
 
 #[tokio::test]
 async fn a_burst_of_activity_pushes_each_phone_once_per_window() {
-    use std::sync::atomic::{AtomicU64, Ordering};
     let now = Arc::new(AtomicU64::new(NOW));
     let clock = now.clone();
     let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
@@ -398,11 +401,11 @@ async fn pruning_nothing_doesnt_read_every_delivery() {
     let relay = Relay::open_with_clock(&dir.join("relay.sqlite"), Arc::new(|| NOW)).unwrap();
     let app = relay.clone().router();
     let ids = sealed_vault(&app, 15).await;
-    let start = Instant::now();
+    let steps = relay.count_database_steps();
     relay.prune().unwrap();
-    let empty = start.elapsed();
+    let empty = steps.swap(0, Ordering::Relaxed);
     let mut rng = StdRng::seed_from_u64(15);
-    let big = vec![0u8; 900_000];
+    let big = vec![0u8; 900];
     for seq in 1..=200u64 {
         let env = Envelope::sealed(
             &ids[1],
@@ -424,13 +427,13 @@ async fn pruning_nothing_doesnt_read_every_delivery() {
         .await;
         assert_eq!(status, StatusCode::OK);
     }
-    let start = Instant::now();
+    steps.store(0, Ordering::Relaxed);
     relay.prune().unwrap();
-    let full = start.elapsed();
+    let full = steps.load(Ordering::Relaxed);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
-        full < empty * 4 + Duration::from_millis(5),
-        "prune with nothing to prune: {empty:?} empty, {full:?} over 200 MB of deliveries"
+        empty > 0 && full <= empty + SPARE_STEPS,
+        "database steps of a prune with nothing to prune: {empty} empty, {full} over 200 deliveries"
     );
 }
 
@@ -438,15 +441,16 @@ async fn pruning_nothing_doesnt_read_every_delivery() {
 async fn a_post_to_deep_inboxes_costs_no_more_than_one_to_empty_ones() {
     use zafe_relay::quota::Quotas;
     const CAP: u64 = 100;
-    async fn world(seed: u64) -> (Router, Vec<Identity>) {
+    async fn world(seed: u64) -> (Relay, Router, Vec<Identity>) {
         let quotas = Quotas {
             envelopes_per_pair: Some(CAP),
             ..Quotas::none()
         };
-        let app = relay().with_quotas(quotas).router();
+        let relay = relay().with_quotas(quotas);
+        let app = relay.clone().router();
         let ids = ids(64, seed);
         open_mailbox(&app, &ids).await;
-        (app, ids)
+        (relay, app, ids)
     }
     async fn broadcast(app: &Router, who: &Identity, seq: u64) -> StatusCode {
         let env = Envelope::public(who, VAULT, seq, Kind::SafetyReveal, b"x").unwrap();
@@ -455,27 +459,25 @@ async fn a_post_to_deep_inboxes_costs_no_more_than_one_to_empty_ones() {
             .await
             .0
     }
-    let (app, ids) = world(16).await;
-    let start = Instant::now();
-    for seq in 1..=20 {
-        assert_eq!(broadcast(&app, &ids[0], seq).await, StatusCode::OK);
+    async fn steps_of_one(relay: &Relay, app: &Router, who: &Identity) -> u64 {
+        assert_eq!(broadcast(app, who, 1).await, StatusCode::OK);
+        let steps = relay.count_database_steps();
+        assert_eq!(broadcast(app, who, 2).await, StatusCode::OK);
+        steps.load(Ordering::Relaxed)
     }
-    let empty = start.elapsed();
+    let (relay, app, ids) = world(16).await;
+    let empty = steps_of_one(&relay, &app, &ids[0]).await;
 
-    let (app, ids) = world(17).await;
+    let (relay, app, ids) = world(17).await;
     for sender in &ids[1..] {
         for seq in 1..=CAP {
             assert_eq!(broadcast(&app, sender, seq).await, StatusCode::OK);
         }
     }
-    let start = Instant::now();
-    for seq in 1..=20 {
-        assert_eq!(broadcast(&app, &ids[0], seq).await, StatusCode::OK);
-    }
-    let deep = start.elapsed();
+    let deep = steps_of_one(&relay, &app, &ids[0]).await;
     assert!(
-        deep < empty * 3,
-        "20 broadcasts: {empty:?} into empty inboxes, {deep:?} into deep ones"
+        empty > 0 && deep <= empty + SPARE_STEPS,
+        "database steps of a broadcast: {empty} into empty inboxes, {deep} into deep ones"
     );
 }
 
