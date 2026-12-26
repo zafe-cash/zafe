@@ -459,10 +459,8 @@ impl Member {
             return None;
         }
         let me = self.pk();
-        let mine = self.book().await.logged.into_iter();
-        mine.filter(|one| one.author == me)
-            .last()
-            .map(|one| one.record)
+        let mut mine = self.book().await.logged.into_iter();
+        mine.rfind(|one| one.author == me).map(|one| one.record)
     }
 
     pub async fn log_signature(&mut self, record: RecordId, approval: &Approval) -> bool {

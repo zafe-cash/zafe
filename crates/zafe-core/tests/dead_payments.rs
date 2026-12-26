@@ -279,24 +279,38 @@ async fn one_signers_dead_payments((k, n): (u16, u16), seed: u64) {
             "{status:?}"
         );
     }
-    for payee in [SOMEONE_ELSE, SHOP] {
-        let inputs = members[0].quote(address_of(payee), ZEC).await;
-        assert_eq!(inputs.unwrap(), before, "payee {payee}");
+    let to_someone_else = members[0].quote(address_of(SOMEONE_ELSE), ZEC).await;
+    assert_eq!(to_someone_else.unwrap(), before);
+    let (id, _) = members[0]
+        .at(async |desk| {
+            desk.pay_anyway(terms_for(address_of(SHOP), ZEC), &mut rng())
+                .await
+        })
+        .await
+        .unwrap();
+    for member in &mut members[1..needed] {
+        member
+            .at(async |desk| desk.approve_anyway(&id, &mut rng()).await)
+            .await
+            .unwrap();
     }
+    chain.mine(1);
+    let paid = members[0].status(id).await;
+    assert!(matches!(paid, PaymentStatus::Mined { .. }), "{paid:?}");
 }
 
 #[tokio::test]
-async fn one_signers_dead_payments_cost_the_others_nothing_in_a_2_of_3() {
+async fn one_signers_dead_payments_never_stop_the_others_in_a_2_of_3() {
     one_signers_dead_payments((2, 3), 1311).await;
 }
 
 #[tokio::test]
-async fn one_signers_dead_payments_cost_the_others_nothing_in_a_3_of_5() {
+async fn one_signers_dead_payments_never_stop_the_others_in_a_3_of_5() {
     one_signers_dead_payments((3, 5), 1312).await;
 }
 
 #[tokio::test]
-async fn one_signers_dead_payments_cost_the_others_nothing_in_a_5_of_6() {
+async fn one_signers_dead_payments_never_stop_the_others_in_a_5_of_6() {
     one_signers_dead_payments((5, 6), 1313).await;
 }
 

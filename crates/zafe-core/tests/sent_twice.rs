@@ -6,7 +6,7 @@ use common::{
     relay_vault::{start_relay_with, vault_with},
 };
 use rand::{rngs::StdRng, SeedableRng};
-use zafe_bonsai::{check::Refusal, TxId};
+use zafe_bonsai::TxId;
 use zafe_core::{
     chain_access::{ChainError, ChainServer, VaultFiles},
     file_key::FileKey,

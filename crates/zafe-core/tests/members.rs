@@ -7,7 +7,6 @@ use common::{
 };
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use zafe_bonsai::{
-    check::Refusal,
     payment::{propose_transfer, PaymentError, Timing, MOST_MOVED_COINS},
     rules::{Delay, Period, Rules},
     vault::Vault,

@@ -1010,7 +1010,9 @@ impl Story {
             self.amounts_used += 1000;
             let paid = payee(address_of(to, false), base + self.amounts_used);
             let coin = from[turn % from.len()];
-            if let Some(made) = self.members[who].build_payment(&[coin], &[paid.clone()]) {
+            if let Some(made) =
+                self.members[who].build_payment(&[coin], std::slice::from_ref(&paid))
+            {
                 drafts.push((made, coin, paid));
             }
         }

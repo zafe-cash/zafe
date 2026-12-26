@@ -9,8 +9,7 @@ use rust_lib_zafe::api::{
     vault_log,
     vault_ops::{
         self, ChangeDeclineResult, MyVote, PastKind, PastPayment, PaymentInput, ProposalInfo,
-        ProposalStage, RefusalDetail, RefusalReason, SentBefore, SpenderKind, VaultSource,
-        VaultSourceKind,
+        ProposalStage, SentBefore, SpenderKind, VaultSource, VaultSourceKind,
     },
 };
 
@@ -338,10 +337,8 @@ fn two_phones_set_up_receive_pay_delay_and_cancel() {
     let nobody = "http://127.0.0.1:1".to_owned();
     let cancel = vault_ops::cancel_proposal(a.source(), nobody, mine_alone.clone()).unwrap();
     assert_eq!(cancel.missing_signatures, 1);
-    let held = vault_ops::propose_payment(b.source(), server(), pay(ZEC)).unwrap_err();
-    assert_eq!(held.kind, ZafeErrorKind::PaymentRefused);
     let quote = vault_ops::quote_payment(b.source(), server(), pay(ZEC)).unwrap();
-    assert_eq!(quote.cancel_first, Some(mine_alone.clone()));
+    assert!(quote.may_pay_twice.is_none(), "one coin, one of the two");
     assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelling);
     mine(1);
     assert_eq!(b.payment(&mine_alone).stage, ProposalStage::Cancelled);
@@ -661,21 +658,18 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     assert!(total > arrived + 2 * ZEC - ZEC / 100, "{total}");
     let hers = vault_ops::propose_payment(carol.source(), server(), pay(ZEC)).unwrap();
     let review = vault_ops::review_proposal(phones[1].source(), server(), hers.clone()).unwrap();
-    assert_eq!(review.refusal, Some(RefusalReason::Over));
-    assert_eq!(review.detail, Some(RefusalDetail::MaySendTwice));
-    assert!(carol.payment(&hers).proposed_again.is_none());
-    let paid = vault_ops::propose_payment(phones[1].source(), server(), pay(ZEC)).unwrap();
-    let again = carol.payment(&hers).proposed_again.unwrap();
-    assert_eq!(again.id, paid);
-    assert!(!again.i_approved);
-    assert!(phones[1].payment(&hers).proposed_again.unwrap().i_approved);
-    let hers_again = carol.payment(&paid);
-    assert_eq!(hers_again.payments[0].address, PAYEE);
-    assert_eq!((hers_again.total_zat, hers_again.approvals.len()), (ZEC, 1));
-    vault_ops::approve_proposal(carol.source(), server(), paid.clone(), false).unwrap();
+    assert_eq!(review.refusal, None);
+    let earlier = review.may_pay_twice.unwrap();
+    assert_eq!((earlier.payment, earlier.others), (open.clone(), 1));
+    let approve =
+        |anyway| vault_ops::approve_proposal(phones[1].source(), server(), hers.clone(), anyway);
+    assert_eq!(
+        approve(false).err().map(|error| error.kind),
+        Some(ZafeErrorKind::PaymentRefused)
+    );
+    approve(true).unwrap();
     mine(1);
-    assert_eq!(carol.payment(&paid).stage, ProposalStage::Sent);
-    assert_ne!(carol.payment(&hers).stage, ProposalStage::Sent);
+    assert_eq!(carol.payment(&hers).stage, ProposalStage::Sent);
 }
 
 #[test]
