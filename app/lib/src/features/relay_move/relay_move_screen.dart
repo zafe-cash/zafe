@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../providers/server_down_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../settings/vault_server_screen.dart' show VaultServerScreen;
 import '../../core/config/relay_presets.dart';
@@ -40,6 +41,8 @@ bool relaySeesIp(String url, {required bool tor}) =>
     !tor && relayPresetFor(url) == null;
 
 const kRelayMoveTitle = 'Server';
+
+const kAskFirst = 'First ask another signer if theirs works.';
 
 const kMayHaveStarted =
     'If another signer already started a move, open their link instead of '
@@ -354,7 +357,13 @@ class ServerAwayCard extends ConsumerWidget {
         failure.title,
         body: missing > 0
             ? paymentsResumeText(missing, status!.host)
-            : 'Nothing can be approved until it\'s back or the vault moves.',
+            : isTheServerDown(
+                ref,
+                failure,
+                ref.watch(vaultProvider.select((v) => v.summary?.vaultId)),
+              )
+            ? 'Nothing can be approved until it\'s back or the vault moves.'
+            : 'Check your connection. Nothing can be approved until it answers.',
         onTap: () => context.push('/status'),
       ),
     );

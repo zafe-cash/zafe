@@ -11,6 +11,7 @@ import 'package:zafe/src/features/relay_move/move_link_screens.dart';
 import 'package:zafe/src/features/relay_move/relay_move_screen.dart';
 import 'package:zafe/src/features/settings/vault_server_screen.dart';
 import 'package:zafe/src/providers/relay_move_provider.dart';
+import 'package:zafe/src/providers/server_down_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/providers/vault_relay.dart';
 import 'package:zafe/src/rust/api/relay_move.dart';
@@ -22,6 +23,19 @@ import 'support/desktop.dart';
 import 'support/fakes.dart';
 import 'support/moves.dart';
 import 'support/payments.dart';
+
+final _since = DateTime(2026, 12, 21, 9, 30);
+
+class _Dead extends ServerDownNotifier {
+  @override
+  Map<String, ServerDown> build() => {
+    vaultId: ServerDown(
+      since: _since,
+      firstAnswer: _since,
+      lastAnswer: _since.add(kServerDownFor),
+    ),
+  };
+}
 
 void main() {
   setUpAll(mockBridge);
@@ -193,7 +207,7 @@ void main() {
     tester,
   ) async {
     await phone(tester, relayError: relayDownError);
-    expect(find.text(kMayHaveStarted), findsOneWidget);
+    expect(find.textContaining(kMayHaveStarted), findsOneWidget);
   });
 
   testWidgets('a signer with their own move leaves it for the other one', (
@@ -230,7 +244,10 @@ void main() {
     tester,
   ) async {
     for (final (moving, said) in [
-      (null, 'Nothing can be approved until it\'s back or the vault moves.'),
+      (
+        null,
+        'Check your connection. Nothing can be approved until it answers.',
+      ),
       (
         moveStatus(host: 'relay.guild.org'),
         'Payments resume when 1 more signer moves to relay.guild.org.',
@@ -265,18 +282,19 @@ void main() {
     onLinux();
     addTearDown(tester.view.reset);
     addTearDown(() => FakeApi.relayReached = null);
-    FakeApi.relayReached = BigInt.from(
-      DateTime(2026, 12, 21, 9, 30).millisecondsSinceEpoch ~/ 1000,
+    addTearDown(() => FakeApi.relayDownSince = null);
+    FakeApi.relayDownSince = FakeApi.relayReached = BigInt.from(
+      _since.millisecondsSinceEpoch ~/ 1000,
     );
     try {
       final router = await pumpDesk(
         tester,
         size: const Size(1280, 900),
         path: '/status',
-        overrides: deskWith(
-          vault: LinkedVaultState(),
-          relayError: relayDownError,
-        ),
+        overrides: [
+          ...deskWith(vault: LinkedVaultState(), relayError: relayDownError),
+          serverDownProvider.overrideWith(_Dead.new),
+        ],
       );
       final shown = shownText(tester);
       expect(shown, contains('Dec 21'));

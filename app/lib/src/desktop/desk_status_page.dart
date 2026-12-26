@@ -40,8 +40,10 @@ extension _DeskStatus on _SyncStatusScreenState {
     final downSince = (failure?.isVaultServerAway ?? false) && vault.hasVault
         ? relayUnreachableSince(vault.summary!.vaultId)
         : null;
+    final isServerDown = isTheServerDown(ref, failure, vault.summary?.vaultId);
     final longOutage =
         canSign &&
+        isServerDown &&
         downSince != null &&
         DateTime.now().difference(downSince) >= kSuggestMoveAfter &&
         !moving;
@@ -265,8 +267,7 @@ extension _DeskStatus on _SyncStatusScreenState {
               ),
             if (_repaired != null) DeskNote(_repaired!),
             if (!canSign && _otherHistory) const DeskNote(relinkForHistory),
-            if (!canSign && (failure?.isVaultServerAway ?? false))
-              const DeskNote(kLinkAgainAfterMove),
+            if (!canSign && isServerDown) const DeskNote(kLinkAgainAfterMove),
             const SizedBox(height: 18),
             Wrap(
               spacing: 10,
@@ -304,7 +305,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                     busy: _retrying,
                     onPressed: _retrying ? null : () => unawaited(_retry()),
                   ),
-                if (!canSign && (failure?.isVaultServerAway ?? false))
+                if (!canSign && isServerDown)
                   DeskButton(
                     label: 'Link again',
                     kind: DeskButtonKind.secondary,
@@ -339,6 +340,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                     suggested == null &&
                     (moving ||
                         hidden != null ||
+                        isServerDown ||
                         (failure?.canMoveRelay ?? false)))
                   DeskButton(
                     label: moving ? 'See the move' : kMoveVaultServer,

@@ -85,7 +85,9 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   saved. Never in the invite. Cancel setup keeps it in `CreatePrefill` for the retry.
 - **Outage** (`docs/relay-move.md` §5): Home reads "Can't reach server" (orange); the
   Status screen shows "Down since" (from `vault_relay_status`, `formatSince`: the date when
-  not today). The unapproved-spend card and notification add "Based on this phone's
+  not today). Move is offered there only once `serverDownProvider` has seen the Zcash server
+  answer for 30 minutes of the same outage; before that it says "Check your connection".
+  The unapproved-spend card and notification add "Based on this phone's
   history from 09:14" when `from_copy_at` is set. A background
   check whose relay read fails still announces those spends before giving up.
 - **Seat link**: the co-signer's "Replace lost phone" shows "Vault link for their new

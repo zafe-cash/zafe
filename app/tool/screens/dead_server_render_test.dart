@@ -8,11 +8,10 @@ import 'package:zafe/src/features/relay_move/move_link_screens.dart';
 import 'package:zafe/src/features/relay_move/relay_move_screen.dart';
 import 'package:zafe/src/features/settings/vault_server_screen.dart';
 import 'package:zafe/src/providers/relay_move_provider.dart';
-import 'package:zafe/src/providers/vault_relay.dart';
+import 'package:zafe/src/providers/server_down_provider.dart';
 import 'package:zafe/src/core/security/desktop_secrets.dart';
 import 'package:zafe/src/rust/api/endpoints.dart' show RelayCheck;
 import 'package:zafe/src/rust/api/relay_move.dart' show RelayMoveStatus;
-import 'package:zafe/src/rust/api/vault.dart' show VaultRelaySettings;
 
 import '../../test/support/desk_states.dart';
 import '../../test/support/fakes.dart';
@@ -24,18 +23,25 @@ import 'phone_kit.dart';
 const _old = 'relay.dao.org';
 const _new = 'relay.guild.org';
 
+final _since = DateTime(2026, 12, 21, 9, 30);
+
+class _Dead extends ServerDownNotifier {
+  @override
+  Map<String, ServerDown> build() => {
+    vaultId: ServerDown(
+      since: _since,
+      firstAnswer: _since,
+      lastAnswer: _since.add(kServerDownFor),
+    ),
+  };
+}
+
+final _dead = serverDownProvider.overrideWith(_Dead.new);
+
 final _payment = pay('p', author: maya, approvals: [maya]);
 
-Override _server(String host) => activeVaultRelayProvider.overrideWithValue(
-  VaultRelaySettings(
-    url: 'https://$host',
-    label: 'label',
-    hasCreateToken: false,
-  ),
-);
-
 List<Override> _moves(RelayMoveStatus? on, {String host = _old}) => [
-  _server(host),
+  serverOf(host),
   relayMoveProvider.overrideWith(() => FakeMoves([], status: on)),
 ];
 
@@ -87,15 +93,22 @@ void main() {
   setUp(emptyPreferences);
   setUp(
     () => FakeApi.relayReached = BigInt.from(
-      DateTime(2026, 12, 21, 9, 30).millisecondsSinceEpoch ~/ 1000,
+      _since.millisecondsSinceEpoch ~/ 1000,
     ),
   );
+  setUp(() => FakeApi.relayDownSince = FakeApi.relayReached);
+  tearDown(() => FakeApi.relayDownSince = null);
   tearDown(() => FakeApi.relayAnswers = null);
 
   testWidgets('phone: the server is dead', (tester) async {
     await shootPhone(tester, 'dead-phone', {
       '01-home': (_phone, HomeView(onRefresh: () async {}), null),
       '02-status': (_phone, const SyncStatusScreen(), null),
+      '02b-status-dead': (
+        () => [..._phone(), _dead],
+        const SyncStatusScreen(),
+        null,
+      ),
       '03-server': (_phone, const VaultServerScreen(), null),
       '04-waiting': (() => _phone(on: _mine), const VaultServerScreen(), null),
       '05-waiting-end': (
@@ -155,6 +168,7 @@ void main() {
     await shootDesk(tester, 'dead', [
       DeskShot('01-home', _desk),
       DeskShot('02-status', path: '/status', _desk),
+      DeskShot('02b-status-dead', path: '/status', () => [..._desk(), _dead]),
       DeskShot('03-server', path: '/vault-server', _desk),
       DeskShot('04-waiting', path: '/vault-server', () => _desk(on: _mine)),
       DeskShot('06-home-moving', () => _desk(on: _mine)),
@@ -180,7 +194,8 @@ void main() {
         '16-linked-home',
         () => [
           ...deskWith(vault: LinkedVaultState(), relayError: relayDownError),
-          _server(_old),
+          serverOf(_old),
+          _dead,
         ],
       ),
       DeskShot(
@@ -188,7 +203,8 @@ void main() {
         path: '/status',
         () => [
           ...deskWith(vault: LinkedVaultState(), relayError: relayDownError),
-          _server(_old),
+          serverOf(_old),
+          _dead,
         ],
       ),
     ]);

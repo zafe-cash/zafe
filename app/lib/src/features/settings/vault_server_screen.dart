@@ -296,7 +296,7 @@ class VaultServerBody extends StatelessWidget {
         if (isDown) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            kMayHaveStarted,
+            '$kAskFirst $kMayHaveStarted',
             style: AppTypography.bodyMedium.copyWith(
               color: colors.text.warning,
             ),

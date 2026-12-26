@@ -12,9 +12,11 @@ import '../core/async/coalesced_run.dart';
 import '../core/config/endpoints.dart';
 import '../core/config/network_config.dart';
 import '../core/diagnostics/crash_log.dart';
+import '../core/errors/sync_failure.dart' show classifySyncFailure;
 import '../core/errors/zafe_error_copy.dart';
 import '../core/network/tor_setting.dart' show kUseTorKey;
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
+import 'server_down_provider.dart';
 import 'tor_provider.dart';
 import '../core/storage/vault_summaries.dart';
 import '../core/storage/my_name.dart';
@@ -1191,6 +1193,7 @@ class VaultNotifier extends Notifier<VaultState> {
     await _store.remove(id);
     ref.read(lastSeenProvider.notifier).forget(id);
     await forgetVaultPrefs(id);
+    await forgetServerDown(ids);
     await (await ZafePaths.get()).deleteVault(
       id,
       ids: ids,
@@ -1300,6 +1303,12 @@ class VaultNotifier extends Notifier<VaultState> {
               Future<void>.value(),
         );
       }
+      final signedId = _signedId();
+      if (signedId != null && classifySyncFailure(e).isVaultServerAway) {
+        unawaited(
+          ref.read(serverDownProvider.notifier).compareWithZcash(signedId),
+        );
+      }
       final switched = await ref
           .read(serverFailoverProvider.notifier)
           .afterSyncFailure(e);
@@ -1311,6 +1320,14 @@ class VaultNotifier extends Notifier<VaultState> {
         await Future<void>.delayed(const Duration(seconds: 4));
         _syncRun.again();
       }
+    }
+  }
+
+  String? _signedId() {
+    try {
+      return state.summary?.vaultId;
+    } catch (_) {
+      return null;
     }
   }
 

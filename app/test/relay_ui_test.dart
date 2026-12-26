@@ -106,7 +106,7 @@ void main() {
       const f = SyncFailure(kind: SyncFailureKind.relayUnreachable);
       expect(f.statusLabel, 'Can\'t reach server');
       expect(f.explanation, contains('funds are safe'));
-      expect(f.explanation, contains('until the server is back'));
+      expect(f.explanation, contains('Check your connection'));
     });
 
     test('Unix seconds from Rust', () {

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/config/lightwalletd_presets.dart';
 import '../../core/formatting/chain_day.dart';
+import '../../providers/server_down_provider.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../core/diagnostics/crash_log.dart';
 import '../../core/errors/sync_failure.dart';
@@ -28,7 +29,6 @@ import '../../providers/relay_move_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../providers/vault_relay.dart';
-import '../../rust/api/vault.dart' as rust_vault;
 import '../relay_move/relay_move_screen.dart' show kMayHaveStarted;
 import '../settings/relay_picker.dart';
 import '../../rust/api/error.dart' show ReadProgress;
@@ -64,30 +64,9 @@ SyncFailure? currentSyncFailure(WidgetRef ref) {
       : const SyncFailure(kind: SyncFailureKind.serverBusy);
 }
 
-DateTime? relayLastReached(String? vaultId) {
-  if (vaultId == null) return null;
-  try {
-    return fromUnixSeconds(
-      rust_vault.vaultRelayStatus(vaultId: vaultId).lastReached,
-    );
-  } catch (_) {
-    return null;
-  }
-}
-
 const kLinkAgainAfterMove =
     'If the signers move the vault while this server is down, link this '
     'computer again.';
-
-DateTime? relayUnreachableSince(String vaultId) {
-  try {
-    return fromUnixSeconds(
-      rust_vault.vaultRelayStatus(vaultId: vaultId).unreachableSince,
-    );
-  } catch (_) {
-    return null;
-  }
-}
 
 const kSuggestMoveAfter = Duration(hours: 6);
 
@@ -134,7 +113,16 @@ StatusWords statusWords(
   required bool firstSync,
 }) {
   if (failure != null) {
-    return StatusWords(title: failure.title, body: failure.explanation);
+    final vault = ref.watch(vaultProvider);
+    final isMoving = ref.watch(relayMoveProvider.select((m) => m.moving));
+    return StatusWords(
+      title: failure.title,
+      body: failure.isVaultServerAway && isMoving
+          ? SyncFailure.duringMove
+          : isTheServerDown(ref, failure, vault.summary?.vaultId)
+          ? failure.askAnotherSigner(canMove: vault.canSign)
+          : failure.explanation,
+    );
   }
   final trouble = ref.watch(clockTroubleProvider);
   if (trouble != null) {
@@ -384,7 +372,9 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     final downSince = (failure?.isVaultServerAway ?? false) && vault.hasVault
         ? relayUnreachableSince(vault.summary!.vaultId)
         : null;
+    final isServerDown = isTheServerDown(ref, failure, vault.summary?.vaultId);
     final longOutage =
+        isServerDown &&
         downSince != null &&
         DateTime.now().difference(downSince) >= kSuggestMoveAfter &&
         !moving;
@@ -567,7 +557,10 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
           onPressed: _follow,
         ),
       ],
-      if ((failure?.canMoveRelay ?? false) && suggested == null) ...[
+      if (suggested == null &&
+          ((failure?.canMoveRelay ?? false) ||
+              isServerDown ||
+              moving && (failure?.isVaultServerAway ?? false))) ...[
         const SizedBox(height: AppSpacing.xs),
         AppButton(
           expand: true,

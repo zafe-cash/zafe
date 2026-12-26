@@ -139,12 +139,12 @@ class SyncFailure {
           'internet connection. Zafe keeps trying.',
     SyncFailureKind.lightwalletdUnreachable =>
       'Your funds are safe. Paying and approving wait until the Zcash server answers. If it lasts, pick another in Settings.',
-    SyncFailureKind.relayUnreachable => _untilServerIsBack,
+    SyncFailureKind.relayUnreachable => _checkConnection,
     SyncFailureKind.tls =>
       isVaultServerAway
-          ? 'Your funds are safe. Zafe won\'t use a server it can\'t verify. Ask whoever runs it, or move the vault to another server.'
+          ? 'Check your connection. Zafe won\'t use a server it can\'t verify. Your funds are safe.'
           : 'Your funds are safe. Zafe won\'t use a server it can\'t verify. Check its address in Settings.',
-    SyncFailureKind.timeout when isVaultServerAway => _untilServerIsBack,
+    SyncFailureKind.timeout when isVaultServerAway => _checkConnection,
     SyncFailureKind.timeout =>
       'Your funds are safe. The server is too slow to answer, and Zafe keeps trying.',
     SyncFailureKind.serverBehind =>
@@ -187,9 +187,28 @@ class SyncFailure {
       'Something went wrong while updating the vault. Zafe keeps trying.',
   };
 
-  static String get _untilServerIsBack => isDesktopPlatform
-      ? 'Payments can\'t be approved until the server is back or the vault moves to another. Your funds are safe.'
-      : 'Payments can\'t be approved until the server is back or the vault moves to another. A waiting payment can still be cancelled. Your funds are safe.';
+  static String get _canStillCancel =>
+      isDesktopPlatform ? '' : ' A waiting payment can still be cancelled.';
+
+  static String get _checkConnection =>
+      'Check your connection. Payments can\'t be approved until the server '
+      'answers.$_canStillCancel Your funds are safe.';
+
+  static String get duringMove =>
+      'Payments can\'t be approved until the server is back or the vault moves '
+      'to another.$_canStillCancel Your funds are safe.';
+
+  String askAnotherSigner({required bool canMove}) => [
+    kind == SyncFailureKind.tls
+        ? 'The Zcash server answers, but the vault\'s can\'t be verified.'
+        : 'The Zcash server answers, but the vault\'s doesn\'t.',
+    canMove
+        ? 'Ask another signer if theirs works. If not, the vault can move to '
+              'another server.'
+        : 'Ask a signer if theirs works.',
+    if (canMove) _canStillCancel.trim(),
+    'Your funds are safe.',
+  ].where((line) => line.isNotEmpty).join(' ');
 
   bool get needsAnotherZcashServer =>
       endpoint == SyncEndpoint.lightwalletd &&
@@ -218,12 +237,16 @@ class SyncFailure {
     _ => false,
   };
 
+  bool get isZcashServerAway => switch (kind) {
+    SyncFailureKind.lightwalletdUnreachable => true,
+    SyncFailureKind.timeout ||
+    SyncFailureKind.tls => endpoint == SyncEndpoint.lightwalletd,
+    _ => false,
+  };
+
   bool get isNamed => needsAnotherZcashServer || isVaultServerAway;
 
   bool get canMoveRelay => switch (kind) {
-    SyncFailureKind.relayUnreachable ||
-    SyncFailureKind.timeout ||
-    SyncFailureKind.tls => isVaultServerAway,
     SyncFailureKind.relayRolledBack ||
     SyncFailureKind.relayLostVault ||
     SyncFailureKind.relayForked ||
@@ -318,8 +341,8 @@ SyncFailure? homeSyncFailure({Object? syncError, Object? relayError}) {
     if (sync?.kind == kind) return sync;
     if (relay?.kind == kind) return relay;
   }
-  if (sync?.kind == SyncFailureKind.lightwalletdUnreachable &&
-      relay?.kind == SyncFailureKind.relayUnreachable) {
+  if ((sync?.isZcashServerAway ?? false) &&
+      (relay?.isVaultServerAway ?? false)) {
     return SyncFailure(
       kind: SyncFailureKind.offline,
       detail: '${sync!.detail}\n${relay!.detail}',
