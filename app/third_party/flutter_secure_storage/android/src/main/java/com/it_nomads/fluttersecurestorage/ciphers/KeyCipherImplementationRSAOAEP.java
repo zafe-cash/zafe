@@ -112,10 +112,12 @@ class KeyCipherImplementationRSAOAEP implements KeyCipher {
         ks.load(null);
 
         Key privateKey = ks.getKey(keyAlias, null);
-        Certificate cert = ks.getCertificate(keyAlias);
-        if (privateKey == null || cert == null) {
-            createKeys(context);
+        if (privateKey != null && (ks.getCertificate(keyAlias) != null
+                || StoredKeyGuard.isAnythingStored(context, config))) {
+            return;
         }
+        StoredKeyGuard.requireNothingStored(context, config);
+        createKeys(context);
     }
 
     private void setLocale(Locale locale) {

@@ -597,6 +597,9 @@ Never checked on a real phone:
 
 ## Upstream and waiting on others
 
+- [ ] *(upstream)* Drop the patch in `app/third_party/flutter_secure_storage` (a missing Keystore key
+      replaces nothing; app-notes "A missing key replaces nothing") once flutter_secure_storage #1298 is
+      fixed in a release: back to pub.dev, and `scripts/keystore-test.sh` must pass on that release.
 - [ ] librustzcash: a PR for #3372 (make the sync steps public; #1566 did it in 2024, never
       reviewed), a comment on #3035 with the testnet NU8 deep-fork case, and a new issue for
       `sync::run` repeating "rewinding to h-10" forever when `truncate_to_height` is a

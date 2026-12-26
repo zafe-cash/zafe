@@ -838,6 +838,16 @@ Learned while studying it:
   Android's plugin defaults to `resetOnError: true`, which deletes the value (or all of them) when a read
   fails; it is off, so a failed read at launch shows "Can't open your saved keys" instead: open again,
   restart, and reinstall only with a backup of every vault.
+- **A missing key replaces nothing** (2026-12-26): `flutter_secure_storage` is a patched copy of 11.2.0 in
+  `app/third_party`. Android's Keystore answers "no such key" when it failed to look
+  (`AndroidKeyStoreSpi.getKeyMetadata`), and the plugin then made a new pair over the old one, whatever
+  `resetOnError` said ([#1298](https://github.com/juliansteenbakker/flutter_secure_storage/issues/1298)). The
+  patch (`StoredKeyGuard`, called in `KeyCipherImplementationRSAOAEP` and `StorageCipherImplementationGCM`): a
+  private key that is there stays, whatever the certificate says; with none, a new pair or storage key is
+  made only while nothing is stored, else the read fails and the next one asks again. The algorithm markers
+  don't count as stored: the plugin writes them before the first key, so a first launch cut short would
+  never open. `scripts/keystore-test.sh` (CI) runs the plugin's own Java on a plain JVM against a fake
+  Keystore (`app/keystore_test`); give it the path of an unpatched copy to see it fail.
 - **Strong unlock on Android** (2026-10-15, user's decision): `local_auth` always offers
   weak (class 2) biometrics such as camera face unlock, so Android uses
   `StrongDeviceAuthenticator` (`xyz.zafe/device_auth` in `MainActivity`): `BiometricPrompt`

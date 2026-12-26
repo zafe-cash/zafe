@@ -44,6 +44,8 @@ public class StorageCipherImplementationGCM implements StorageCipher {
             return;
         }
 
+        StoredKeyGuard.requireNoValues(context, config);
+
         // No stored key - generate new one (first initialization)
         byte[] key = new byte[keySize];
         secureRandom.nextBytes(key);

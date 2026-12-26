@@ -785,6 +785,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   person was told (`ToldOfKey`), and inside the store's one queue it is compared with what is stored; a
   vault that got further, another key, a failed save or an unreadable store deletes nothing. Every key
   write runs in `ZafeSecureStore.change`. `resetOnError` stays off (the plugin wipes keys on a read error).
+  The plugin is a **patched copy** (`app/third_party`): a missing Keystore key never makes a new pair over
+  stored data (`scripts/keystore-test.sh`).
 - Secure storage only through `ZafeSecureStore` (`_PatientStorage`): plugin calls can hang on
   Android while a background engine uses it. Endpoints only via `endpointsProvider` /
   `ZafeEndpoints.fromPrefs` (after `prefs.reload()`), never the build consts.

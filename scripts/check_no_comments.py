@@ -573,7 +573,7 @@ def lexer_for(path: str, text: str) -> Lexer | None:
         return ScriptLexer(text)
     if suffix == ".tsx":
         return ScriptLexer(text, jsx=True)
-    if suffix in {".kt", ".kts", ".gradle", ".swift", ".xcconfig", ".c", ".h", ".cc", ".cpp", ".rc", ".pbxproj"}:
+    if suffix in {".kt", ".kts", ".gradle", ".swift", ".xcconfig", ".c", ".h", ".cc", ".cpp", ".rc", ".pbxproj", ".java"}:
         return ScriptLexer(text, nested=suffix in {".kt", ".kts", ".swift"})
     if suffix == ".css":
         return CssLexer(text)
