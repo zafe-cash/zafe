@@ -29,6 +29,7 @@ import '../rust/api/app.dart' show initStorage;
 import '../rust/api/link.dart' as rust_link;
 import '../rust/api/linked.dart' as rust_linked;
 import '../rust/api/members.dart' as rust_members;
+import '../features/link/handled_drafts.dart';
 import '../features/link/link_records.dart';
 import '../rust/api/tor.dart';
 import '../rust/api/vault.dart' as rust_vault;
@@ -252,7 +253,11 @@ Future<void> _checkLinks(
   );
   await tellVault(
     v.id,
-    draftFacts(vaultName: vaultName, hideAmounts: hideAmounts, drafts: drafts),
+    draftFacts(
+      vaultName: vaultName,
+      hideAmounts: hideAmounts,
+      drafts: (await HandledDrafts.split(v.id, drafts)).open,
+    ),
   );
 }
 

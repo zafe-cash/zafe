@@ -25,6 +25,7 @@ import '../core/storage/member_names.dart';
 import '../core/storage/stored_invite.dart';
 import '../core/formatting/member_label.dart';
 import '../core/storage/zafe_secure_store.dart';
+import '../features/link/handled_drafts.dart' show handledDraftsKey;
 import '../features/link/link_records.dart' show LinkRecords;
 import '../notifications/notices.dart'
     show VaultFacts, joinFacts, madeFacts, setupFacts;
@@ -1452,5 +1453,6 @@ Future<void> forgetVaultPrefs(String vaultId) async {
   await prefs.remove(lastLookKey(vaultId));
   await prefs.remove(quietSilenceKey(vaultId));
   await prefs.remove(haveVaultKey(vaultId));
+  await prefs.remove(handledDraftsKey(vaultId));
   PaymentTries.forget(vaultId);
 }

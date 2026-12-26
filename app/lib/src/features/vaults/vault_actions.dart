@@ -100,7 +100,11 @@ Future<void> confirmRemoveVault(
   bool linked = false,
   String? body,
 }) async {
-  final signs = !linked && threshold != null;
+  final hasKey = ref
+      .read(vaultProvider)
+      .vaults
+      .any((v) => v.id == vaultId && v.ready);
+  final signs = !linked && (threshold != null || (hasKey && body == null));
   final computers = signs
       ? {
           for (final r in await LinkRecords.read(vaultId))
@@ -122,10 +126,11 @@ Future<void> confirmRemoveVault(
         body ??
         (linked
             ? 'It can be linked again from your phone.'
-            : threshold == null
+            : !signs
             ? '$thisDeviceTitle leaves the setup.'
-            : 'This deletes your key from $thisDevice. If fewer than '
-                  '$threshold signers keep theirs, the funds are lost for good.'
+            : 'This deletes your key from $thisDevice. If '
+                  '${threshold == null ? 'too few' : 'fewer than $threshold'} '
+                  'signers keep theirs, the funds are lost for good.'
                   '${switch (computers) {
                     0 => '',
                     1 => ' It also unlinks the linked computer.',

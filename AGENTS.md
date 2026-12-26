@@ -448,7 +448,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   Link a computer to scan this." (`QrScanScreen.linkCodes`). **Drafts** (`link::draft`): read
   only from readers in that record, 10 minutes on the phone's clock, shown as a Needs you
   card that opens Payment request; never acked, proposed or approved in the background
-  (only Discard or a proposal clears one). A scanned request with an amount opens Payment
+  (only Discard or a proposal clears one, and `HandledDrafts`
+  remembers it until it expires: the server may miss the clear). A scanned request with an amount opens Payment
   request too. **Removing a vault** unlinks its computers first (`unlinkEveryComputer`) and asks again when one
   stays linked: never remove silently past that. The words button says what was done (`kComparedAndMatch`) and
   waits until the words were on screen. On the computer `ReaderRevoked`/`OwnerLeft` is `Unlinked`; a plain 403, an

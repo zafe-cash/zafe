@@ -586,8 +586,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         unawaited(
           ref
               .read(linkDraftsProvider.notifier)
-              .clear(draft.cursor)
-              .catchError((Object _) {}),
+              .clear(
+                draft.vaultId,
+                cursor: draft.cursor,
+                expiresAt: draft.expiresAt,
+              ),
         );
       }
       if (!mounted) return;

@@ -258,9 +258,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
               draft: LinkedDraft(
                 cursor: d.cursor,
                 vaultId: ref.read(vaultProvider).activeId!,
-                expiresAt: DateTime.fromMillisecondsSinceEpoch(
-                  d.expiresAt.toInt() * 1000,
-                ),
+                expiresAt: draftExpiry(d),
                 from: from,
               ),
             ),
@@ -282,8 +280,11 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             onDecline: () => unawaited(
               ref
                   .read(linkDraftsProvider.notifier)
-                  .clear(d.cursor)
-                  .catchError((Object _) {}),
+                  .clear(
+                    ref.read(vaultProvider).activeId!,
+                    cursor: d.cursor,
+                    expiresAt: draftExpiry(d),
+                  ),
             ),
             declineLabel: 'Discard',
           );

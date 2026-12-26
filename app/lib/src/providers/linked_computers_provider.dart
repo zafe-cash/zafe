@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/link/handled_drafts.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/zafe_paths.dart';
 import '../core/storage/zafe_secure_store.dart';
@@ -320,9 +321,13 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
         readers: mine,
         clean: true,
       );
+      final (:open, :handled) = await HandledDrafts.split(id, drafts);
       if (!isOver()) {
-        state = drafts;
+        state = open;
         recordInView();
+      }
+      for (final d in handled) {
+        await _acknowledge(vault.identity!, vault.material!, d.cursor);
       }
     } catch (e) {
       debugPrint('drafts: ${describeError(e)}');
@@ -342,18 +347,43 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
     );
   }
 
-  Future<void> clear(BigInt cursor) async {
+  Future<void> clear(
+    String vaultId, {
+    required BigInt cursor,
+    required DateTime expiresAt,
+  }) async {
     final vault = ref.read(vaultProvider);
-    if (!vault.canSign) return;
-    state = [
-      for (final d in state)
-        if (d.cursor != cursor) d,
-    ];
-    await rust_link.clearLinkDraft(
-      seeds: vault.identity!,
-      material: vault.material!,
-      cursor: cursor,
-    );
+    if (vault.activeId == vaultId) {
+      state = [
+        for (final d in state)
+          if (d.cursor != cursor) d,
+      ];
+    }
+    await HandledDrafts.add(vaultId, cursor: cursor, expiresAt: expiresAt);
+    final (identity, material) = vault.activeId == vaultId
+        ? (vault.identity, vault.material)
+        : switch (vault.vaults.where((v) => v.id == vaultId).firstOrNull) {
+            final v? => (v.identity, v.material),
+            null => (null, null),
+          };
+    if (identity == null || material == null) return;
+    await _acknowledge(identity, material, cursor);
+  }
+
+  Future<void> _acknowledge(
+    List<int> identity,
+    List<int> material,
+    BigInt cursor,
+  ) async {
+    try {
+      await rust_link.clearLinkDraft(
+        seeds: identity,
+        material: material,
+        cursor: cursor,
+      );
+    } catch (e) {
+      debugPrint('clearing a draft: ${describeError(e)}');
+    }
   }
 }
 
@@ -361,6 +391,9 @@ final linkDraftsProvider =
     NotifierProvider<LinkDraftsNotifier, List<rust_link.LinkDraft>>(
       LinkDraftsNotifier.new,
     );
+
+DateTime draftExpiry(rust_link.LinkDraft d) =>
+    DateTime.fromMillisecondsSinceEpoch(d.expiresAt.toInt() * 1000);
 
 bool draftLive(rust_link.LinkDraft d, DateTime now) =>
     BigInt.from(now.millisecondsSinceEpoch ~/ 1000) < d.expiresAt;

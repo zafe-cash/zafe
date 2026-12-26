@@ -107,8 +107,11 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
       unawaited(
         ref
             .read(linkDraftsProvider.notifier)
-            .clear(draft.cursor)
-            .catchError((Object _) {}),
+            .clear(
+              draft.vaultId,
+              cursor: draft.cursor,
+              expiresAt: draft.expiresAt,
+            ),
       );
     }
     _close();
