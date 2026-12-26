@@ -737,6 +737,7 @@ class _DeskPasswordFieldState extends State<DeskPasswordField> {
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,
         enabled: widget.enabled,
+        onTapOutside: (_) {},
         obscureText: true,
         obscuringCharacter: '●',
         enableSuggestions: false,
