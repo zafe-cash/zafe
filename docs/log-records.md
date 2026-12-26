@@ -106,6 +106,8 @@ record.
 A move and a payment that are the same transaction are both kept. The payment is listed, has its cancel
 and counts toward the limit; the move counts for the change with the approvals given to the change.
 
+Every place in the code that reads one record, with a verdict: [single-record-reads.md](single-record-reads.md).
+
 ## Special cases that are gone
 
 - Using an ID again only after a payment or a taken-back entry (`goes_home`, `is_free_again`).

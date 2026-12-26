@@ -10,7 +10,7 @@ update it in the same change when you finish, defer or find something. `§` refe
 - Legend: `[ ]` open · `[x]` done · **(you)** needs the user · *(idea)* not decided ·
   *(check)* not verified, look before relying on it.
 
-Last updated: 2026-11-16.
+Last updated: 2026-12-26.
 
 
 ## Now: Bonsai vaults (since 2026-12-22, branch `bonsai`)
@@ -91,6 +91,16 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       it, with coins of both (2026-12-26, [spec](bonsai-spec.md#a-payment-that-ended-because-another-was-mined)).
 - [x] Review 13a (2026-12-26): one stuck coin no longer blocks moving late money, payees are compared by receiver, and
       one signer's dead payments can't fill a payment (`tests/dead_payments.rs`, `tests/members.rs`).
+- [x] Counting run (2026-12-26): every part passed on 00251f12. Clippy, 1,018 Rust tests, the long log test, bridge and
+      script e2e on regtest, the old and new server together, the 5 network tests, 1,337 Flutter tests, 42 screen files,
+      the Keystore test, the site and an Android debug build.
+- [ ] A release (minified) build, on an emulator and on a real phone. So far only debug builds ran on the emulator, the last
+      at 0afd4e55; the build of 00251f12 was never opened.
+- [ ] **Rework paying twice under one rule** (decision 2026-12-26: an approval is final. A payment goes out at the k-th
+      approval and never waits for an earlier approver's phone again). Each approver's phone looks for earlier payments
+      to the payee itself; the new payment spends a coin of each; where it can't, the phone warns and people decide.
+      Covers the next two items. Every place that reads one record:
+      [single-record-reads.md](single-record-reads.md).
 - [ ] **Before real money: a copy plus decoys gets a payee paid twice** (review 15, finding 1). One dishonest member of a
       2-of-3 copies a payment its author took back, so the copy's author counts, and logs 9 larger ones to the same payee
       that they take back. A new payment replaces at most 8, and the real one is cut off. The author's phone approves the
@@ -98,8 +108,15 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       counted over all records, and a warning for what was cut off.
 - [ ] **Before real money: a taken-back payment whose coin a waiting payment holds isn't replaced, and nobody is told**
       (review 15, finding 3; `with_a_free_coin` drops it). It can be finished later, and the payee is paid twice. Idea:
-      say so before paying, with the height after which it is safe; refuse only if this phone signed the old one.
-      Findings 1 and 3 get one design pass together, not another patch.
+      say so before paying, with the height after which it is safe.
+- [ ] Wrong record read, found by reading (2026-12-26); fixes are coming on branch `pay-twice-stop`, the adversary test on
+      `pay-twice-test`: `agreed_to_stop` (`vault.rs`) counts approvals of the transaction, not of the record with the
+      name; `says_it_stops` (`payments.rs`) accepts extra names; `address_left.rs` asks `payment(id).purpose`, so a
+      false record of a move could hide the "money left" warning.
+- [ ] `naming_all_it_ends` (`payments.rs`) gives up without a word when the second draft fails. The payment then
+      doesn't name an ended one whose coin it spends, and that one's signer can't approve it.
+- [ ] *(check)* The secure storage plugin may encrypt all values again after a brief Keystore error. A background write
+      at that moment could be lost (by reading, not seen).
 - [ ] A damaged copy of an earlier log is never read again (review 15, finding 5): `fetch_missing_earlier_logs` counts
       it as whole, `past_of` as unread, so the phone says "Earlier payments aren't read yet" for good. Read it again
       from the server, as "Get history again" does for the current log.
