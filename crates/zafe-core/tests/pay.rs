@@ -1774,9 +1774,11 @@ async fn a_backup_with_a_broken_vault_is_refused() {
 const DAY_SECS: u64 = 24 * 3600;
 
 fn testnet_terms() -> Terms {
-    let mut terms = Terms::new(&ZafeNetwork::Test);
-    terms.policy = Some(policy());
-    terms
+    Terms {
+        proposal_expiry_blocks: 7 * 3456,
+        policy: Some(policy()),
+        ..Terms::new(&ZafeNetwork::Test)
+    }
 }
 
 async fn off_the_clock(world: &mut World, open: TxId) {

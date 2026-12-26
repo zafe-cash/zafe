@@ -107,7 +107,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       else. It stays short of k until another member taps Cancel, which joins the first record that says the right thing.
 - [ ] A payment given up after the next one got its k approvals isn't covered: an approval is final.
 - [ ] A Zcash server that lies and k-1 dishonest members can finish a payment, hide it until it is past its expiry, and have
-      the payee paid again without a warning (`tests/paid_twice.rs`, seeds 5085 and 5135). The list ends at the expiry.
+      the payee paid again without a warning (`tests/paid_twice.rs`, seeds 3112, 3187, 5085 and 5135). The list ends at the expiry.
       Asking a second server before that is the way out.
 - [ ] *(check)* The secure storage plugin may encrypt all values again after a brief Keystore error. A background write
       at that moment could be lost (by reading, not seen).
