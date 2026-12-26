@@ -774,7 +774,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       context.pushReplacement(
         done.invite == null
             ? '/signers/change/${done.id}'
-            : '/signers/change/${done.id}/invite?new=1${widget.samePerson ? '&phone=1' : ''}',
+            : '/signers/change/${done.id}/invite?new=1${widget.samePerson ? '&phone=1&leave=${widget.leaving.single}' : ''}',
       );
     }
 
@@ -798,7 +798,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
           size: AppButtonSize.medium,
           variant: AppButtonVariant.secondary,
           onPressed: onTap,
-          child: AppIcon(icon, size: 18, semanticLabel: does),
+          child: Semantics(label: does, child: AppIcon(icon, size: 18)),
         );
     return ZafeScreen(
       title: title,
@@ -1046,8 +1046,10 @@ class ChangeInviteScreen extends ConsumerWidget {
     required this.id,
     this.fresh = false,
     this.samePerson = false,
+    this.leaving,
   });
   final String id;
+  final String? leaving;
   final bool samePerson;
   final bool fresh;
 
@@ -1059,9 +1061,10 @@ class ChangeInviteScreen extends ConsumerWidget {
         ref.watch(vaultProvider).summary?.name ??
         'the vault';
     final change = ref.watch(memberChangesProvider).byId(id);
-    final leaver = samePerson && change != null && change.leaving.length == 1
+    final leavingKey = leaving ?? change?.leaving.singleOrNull;
+    final leaver = samePerson && leavingKey != null
         ? memberLabel(
-            change.leaving.single,
+            leavingKey,
             me: ref.watch(vaultProvider).myKeyHex,
             names: ref.watch(signerNamesProvider),
           )

@@ -378,6 +378,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 id: state.pathParameters['id']!,
                 fresh: state.uri.queryParameters['new'] == '1',
                 samePerson: state.uri.queryParameters['phone'] == '1',
+                leaving: state.uri.queryParameters['leave'],
               ),
             ),
             desk: true,

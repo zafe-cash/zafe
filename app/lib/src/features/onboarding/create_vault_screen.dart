@@ -504,7 +504,10 @@ class _Stepper extends StatelessWidget {
           variant: AppButtonVariant.secondary,
           size: AppButtonSize.mediumLarge,
           onPressed: enabled ? () => onChanged(next) : null,
-          child: AppIcon(icon, size: 16, semanticLabel: '$does $counts'),
+          child: Semantics(
+            label: '$does $counts',
+            child: AppIcon(icon, size: 16),
+          ),
         );
     return Row(
       children: [

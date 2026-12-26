@@ -249,10 +249,13 @@ class MemberChangeActions {
       joining: joining,
       threshold: threshold,
     );
-    if (proposed.invite case final invite?) {
+    final invite = proposed.invite;
+    if (invite == null) {
+      await _changed();
+    } else {
       await ZafeSecureStore.instance.writeNote(_inviteKey(proposed.id), invite);
+      unawaited(_changed());
     }
-    await _changed();
     return proposed;
   });
 
