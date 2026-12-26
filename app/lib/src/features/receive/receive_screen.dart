@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,6 +31,7 @@ import '../signers/change_screens.dart' show followChange, kNotSwitchedYet;
 import '../signers/join_change_screen.dart' show NotASignerYet, notASignerYet;
 import 'address_left_alert.dart';
 import 'not_everyone_here.dart';
+import 'paying_wallets.dart';
 import 'replaced_address.dart';
 
 class ReceiveScreen extends ConsumerWidget {
@@ -145,6 +148,8 @@ class ReceiveScreen extends ConsumerWidget {
     }
 
     final notEveryone = notEveryoneHere(ref);
+    final insets = MediaQuery.viewPaddingOf(context).vertical;
+    final isShort = MediaQuery.sizeOf(context).height - insets < 700;
     return ZafeScreen(
       title: 'Receive',
       children: [
@@ -153,7 +158,7 @@ class ReceiveScreen extends ConsumerWidget {
         Center(
           child: ScanQr(
             data: address,
-            size: 292,
+            size: isShort ? 244 : 292,
             radius: AppRadii.xLarge,
             semanticsLabel: 'QR code of the vault address',
           ),
@@ -185,7 +190,7 @@ class ReceiveScreen extends ConsumerWidget {
           textAlign: TextAlign.center,
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),
-        const SizedBox(height: AppSpacing.base),
+        const _PayingWallets(),
         AppButton(
           expand: true,
           onPressed: () => SharePlus.instance.share(ShareParams(text: address)),
@@ -199,6 +204,36 @@ class ReceiveScreen extends ConsumerWidget {
           text: address,
         ),
       ],
+    );
+  }
+}
+
+class _PayingWallets extends StatelessWidget {
+  const _PayingWallets();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.text.secondary;
+    return Center(
+      child: AppTappable(
+        semanticsLabel: kPayingWallets,
+        onTap: () => unawaited(openPayingWallets()),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.s,
+            vertical: AppSpacing.s,
+          ),
+          child: Text(
+            kPayingWallets,
+            textAlign: TextAlign.center,
+            style: AppTypography.bodySmall.copyWith(
+              color: color,
+              decoration: TextDecoration.underline,
+              decorationColor: color,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

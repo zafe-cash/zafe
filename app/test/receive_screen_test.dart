@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/formatting/member_label.dart' show compactAddress;
 import 'package:zafe/src/core/widgets/full_address_viewer.dart';
 import 'package:zafe/src/features/home/unapproved_spend.dart';
+import 'package:zafe/src/core/widgets/app_button.dart';
+import 'package:zafe/src/features/receive/paying_wallets.dart';
 import 'package:zafe/src/features/receive/receive_screen.dart';
 import 'package:zafe/src/providers/member_changes_provider.dart'
     show PastChange;
@@ -17,6 +20,7 @@ import 'package:zafe/src/rust/api/members.dart' as rust;
 import 'package:zafe/src/rust/api/vault_ops.dart' show UnapprovedSpendDetail;
 
 import '../tool/screens/ui3_kit.dart' show loadFonts;
+import 'support/desktop.dart' show offLinux, onLinux;
 import 'support/fakes.dart';
 import 'support/payments.dart';
 
@@ -36,13 +40,14 @@ void main() {
     List<UnapprovedSpendDetail> spends = const [],
     bool changing = true,
     Object? historyError,
+    Size size = const Size(390, 780),
   }) async {
     await tester.runAsync(loadFonts);
     final calls = <String>[];
     await pumpRoute(
       tester,
       location: '/receive',
-      size: const Size(390, 780),
+      size: size,
       routes: {
         '/receive': (_) => const ReceiveScreen(),
         '/signers/change/:id': (_) => const Text('CHANGE ROUTE'),
@@ -98,6 +103,60 @@ void main() {
     await tester.tap(find.text(kSwitchLabel));
     await settleTaps(tester);
     expect(calls, ['unlock', 'follow']);
+  });
+
+  testWidgets('the wallets link leaves the code and both buttons in view', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      rust.MemberChangeStage.open,
+      changing: false,
+      size: const Size(360, 640),
+    );
+    for (final shown in [
+      find.byType(PrettyQrView),
+      find.text(kPayingWallets),
+      find.widgetWithText(AppButton, 'Share vault address'),
+      find.widgetWithText(AppButton, 'Copy vault address'),
+    ]) {
+      final box = tester.getRect(shown);
+      expect(box.top, greaterThanOrEqualTo(0));
+      expect(box.bottom, lessThanOrEqualTo(640));
+    }
+  });
+
+  for (final isDesktop in [false, true]) {
+    testWidgets('the wallets link opens the docs, computer: $isDesktop', (
+      tester,
+    ) async {
+      if (isDesktop) onLinux();
+      final opened = <Object?>[];
+      const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(launcher, (call) async {
+        opened.add((call.arguments as Map)['url']);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+      await open(
+        tester,
+        rust.MemberChangeStage.open,
+        changing: false,
+        size: isDesktop ? const Size(1280, 800) : const Size(360, 640),
+      );
+      await tester.tap(find.text(kPayingWallets));
+      await settleTaps(tester);
+      expect(opened, ['https://zafe.cash/docs/receive#wallets']);
+      if (isDesktop) offLinux();
+    });
+  }
+
+  testWidgets('an address nobody should pay has no wallets link', (
+    tester,
+  ) async {
+    await open(tester, rust.MemberChangeStage.done, canFollow: true);
+    expect(find.text(kPayingWallets), findsNothing);
   });
 
   testWidgets('a name and address over several lines stay centred', (
