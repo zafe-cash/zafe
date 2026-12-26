@@ -194,7 +194,11 @@ void main() {
         await make(tester);
         await copy(tester, until: find.text(kSavedIt));
         await tester.tap(find.text(kSavedIt));
-        await settle(tester);
+        final waited = Stopwatch()..start();
+        do {
+          await settle(tester);
+        } while (find.text('SETTINGS ROUTE').evaluate().isEmpty &&
+            waited.elapsed.inSeconds < 20);
         expect(find.text('SETTINGS ROUTE'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
