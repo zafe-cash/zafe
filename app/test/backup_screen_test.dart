@@ -159,6 +159,21 @@ void main() {
     expect(until, findsOneWidget);
   }
 
+  testWidgets('checking the words starts at the top on a small phone', (
+    tester,
+  ) async {
+    await tester.runAsync(loadFonts);
+    await open(tester, '/export', size: const Size(320, 568), textScale: 2);
+    await settle(tester);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+    await settle(tester);
+    await tester.tap(find.text('I saved them'));
+    await settle(tester);
+    final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    expect(list.position.maxScrollExtent, greaterThan(0));
+    expect(list.position.pixels, 0);
+  });
+
   testWidgets('a copied backup counts once I say it is saved', (tester) async {
     await tester.runAsync(loadFonts);
     await open(tester, '/backup-prompt');
