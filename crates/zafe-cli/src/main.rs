@@ -149,7 +149,9 @@ async fn main() -> Result<()> {
             zafe_core::relay_client::set_relay_alias(from, to);
         }
     }
-    let relay = RelayClient::new(&cli.relay).with_create_token(cli.create_token.as_deref());
+    let relay = RelayClient::new(&cli.relay)
+        .at(&cli.relay)
+        .with_create_token(cli.create_token.as_deref());
     let relay = match home.material() {
         Ok(m) => followed(&home, &relay, m).await?,
         Err(_) => relay,

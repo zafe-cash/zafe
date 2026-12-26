@@ -414,7 +414,8 @@ restart them. If memory runs out anyway, the kernel picks the new server's proce
 is Caddy, the disk's speed, the network and the machine itself.
 
 **Test it:** `scripts/two-servers-e2e.sh` runs both lines under Compose on this computer with
-throwaway names (the header variables say what it needs).
+throwaway names (the header variables say what it needs; `ZAFE_SERVER` must be a regtest with NU8, as in
+`scripts/link-e2e.sh`).
 
 ## Backups
 
