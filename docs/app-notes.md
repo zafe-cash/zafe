@@ -290,9 +290,6 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   state), `MobileModalScaffold` bodies and the plain sheets scroll, the progress/Sent screen scrolls (clip off for
   the coins), `MobileListRow` stacks when the label leaves the value < 40 px, the scanner puts the camera beside its
   controls (short + wide) or scrolls (small), its frame is 70% of the shorter side, Receive's QR shrinks below 324.
-- **QR codes** (`core/widgets/scan_qr.dart`): dark on white in both themes, with 4 quiet modules (`kQrQuietZone`)
-  inside the drawing. Many scanners never try the inverted form. The corner squares stay square: `rqrr` doesn't find
-  round ones. `test/scan_qr_test.dart` samples every module; `qr.rs` decodes the rendered page.
   Checks: `flutter test tool/screens/size_sweep_test.dart` (phones, flip/fold cover, tablet both ways, split halves,
   fold inner both ways, a foldable iPhone's outer/inner sizes, landscape, a Surface Duo hinge, book and tabletop
   folds; fails on overflow, a button that can't be scrolled into view, a button on the hero art, text across a
@@ -303,6 +300,9 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   `screencap -d <id>` (`dumpsys SurfaceFlinger --display-id`). A phone-size `wm size` on it letterboxes instead of
   rotating (the device ignores orientation requests). The IME inset animates in steps (636 → 841 px): wait before
   judging what the keyboard covers.
+- **QR codes** (`core/widgets/scan_qr.dart`): dark on white in both themes, with 4 quiet modules (`kQrQuietZone`)
+  inside the drawing. Many scanners never try the inverted form. The corner squares stay square: `rqrr` doesn't find
+  round ones. `test/scan_qr_test.dart` samples every module; `qr.rs` decodes the rendered page.
 - **Screen previews without a device**: `flutter test tool/screens/home_render_test.dart`
   (vault card, Home buttons, notice card, activity rows, tab bar → `home_{dark,light}.png`)
   and `flutter test tool/screens/proposal_render_test.dart`
