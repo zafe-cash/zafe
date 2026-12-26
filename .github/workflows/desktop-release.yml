@@ -14,7 +14,7 @@ on:
         description: Version (1.2.3); the release is tagged desktop-v<version> or desktop-mainnet-v<version> when published
         required: true
       dry_run:
-        description: Dry run, allowed unsigned (no update feed, no apt repository)
+        description: 'Dry run: builds only and keeps the files on the run (no key, approval or release)'
         type: boolean
         default: false
 
@@ -33,7 +33,7 @@ jobs:
     name: Version and checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: desktop-release
+    environment: ${{ !inputs.dry_run && 'desktop-release' || '' }}
     outputs:
       network: ${{ steps.version.outputs.network }}
       label: ${{ steps.version.outputs.label }}
@@ -136,7 +136,7 @@ jobs:
           APT_KEY: ${{ secrets.ZAFE_APT_SIGNING_KEY }}
         run: |
           if [ "$DRY_RUN" = true ]; then
-            echo "::notice::Dry run: no update feed and no apt repository"
+            echo "::notice::Dry run: builds only, no release"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -210,7 +210,7 @@ jobs:
     needs: prepare
     runs-on: windows-latest
     timeout-minutes: 360
-    environment: desktop-release
+    environment: ${{ !inputs.dry_run && 'desktop-release' || '' }}
     permissions:
       contents: read
       actions: read
@@ -222,7 +222,7 @@ jobs:
       ZAFE_RELAY_URL: ${{ needs.prepare.outputs.relay }}
       ZAFE_LINK_HOST: ${{ needs.prepare.outputs.link_host }}
       RELEASE_DIR: app/build/windows/x64/runner/Release
-      SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      SIGNPATH: ${{ !inputs.dry_run && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@stable
@@ -400,6 +400,7 @@ jobs:
   publish:
     name: Checksums, feed, attestations and the draft release
     needs: [prepare, linux, windows, macos]
+    if: needs.prepare.outputs.signed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: desktop-release
@@ -413,7 +414,6 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       TAG: ${{ needs.prepare.outputs.tag }}
       PKG: ${{ needs.prepare.outputs.pkg }}
-      SIGNED: ${{ needs.prepare.outputs.signed }}
       VALID_DAYS: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -438,7 +438,6 @@ jobs:
           ls -la
 
       - name: Update feed
-        if: env.SIGNED == 'true'
         env:
           KEY: ${{ secrets.ZAFE_UPDATE_SIGNING_KEY }}
           CRITICAL: ${{ needs.prepare.outputs.critical }}
@@ -461,7 +460,6 @@ jobs:
           cat dist/latest.json
 
       - name: Apt repository
-        if: env.SIGNED == 'true'
         env:
           APT_KEY: ${{ secrets.ZAFE_APT_SIGNING_KEY }}
         run: |
@@ -496,7 +494,6 @@ jobs:
               echo "Zafe $VERSION for computers, **Zcash mainnet** (ZEC), **beta**. The code has not had its"
               echo "external security audit yet: only use money you can afford to lose."
             fi
-            [ "$SIGNED" = true ] || { echo; echo "**Dry run:** no update feed and no apt repository."; }
             echo
             echo "- **Windows 10/11 (x64):** \`$SETUP\`"
             echo "- **Linux (x64):** \`$DEB\` or \`$APPIMAGE\`"

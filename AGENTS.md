@@ -592,12 +592,18 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `pubspec_overrides.yaml` (gitignored) swapping in stubs (`app/desktop/stubs/`);
   `firebase_core`'s Windows CMake would otherwise download the C++ SDK. Run `off` before an
   Android build. Push registers on Android/iOS only.
-- **Secrets on Windows/Linux** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
+- **Secrets on a computer** live in one sealed file (`desktop_store.rs`, `DESKTOP_SECRETS`
   1: Argon2id with the backup parameters + XChaCha20-Poly1305, `durable` writes), opened by
   a password at launch (`openSealedStore` in `main.dart`, before anything reads
   `ZafeSecureStore`); the key stays in memory until quit, the lock is a UI gate that
-  re-checks the password. macOS keeps the Keychain. A desktop never runs gated actions
+  re-checks the password. macOS too: its data-protection keychain needs a provisioned
+  signature, which our ad-hoc build lacks. A desktop never runs gated actions
   without a password or OS auth (`PasswordAuthenticator`).
+- **Linux file dialogs** (`linux_file_dialogs.dart`): the process is undumpable, and the
+  desktop portal refuses a caller whose `/proc/<pid>/root` it can't open. `PortalClient` makes
+  Zafe dumpable for each portal call only; a new portal user goes through it.
+- **Windows setup carries the Visual C++ runtime** (`app/desktop/vc-runtime.sh`): every DLL of
+  ours needs it, and PCs with Visual Studio hide its absence.
 - **Elevated helper** (`zafe-install`): runs only from an admin-only
   path and writes nothing a user can write. Windows is a **per-machine install** (Program
   Files, folder page off, helper run only when `{app}` is under `{commonpf}`). Linux
