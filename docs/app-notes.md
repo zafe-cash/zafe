@@ -843,7 +843,8 @@ Learned while studying it:
   (`AndroidKeyStoreSpi.getKeyMetadata`), and the plugin then made a new pair over the old one, whatever
   `resetOnError` said ([#1298](https://github.com/juliansteenbakker/flutter_secure_storage/issues/1298)). The
   patch (`StoredKeyGuard`, called in `KeyCipherImplementationRSAOAEP` and `StorageCipherImplementationGCM`): a
-  private key that is there stays, whatever the certificate says; with none, a new pair or storage key is
+  private key that anything is stored with stays, whatever the certificate says (with nothing stored, a pair
+  without a certificate is made again: it can't wrap); with no private key, a new pair or storage key is
   made only while nothing is stored, else the read fails and the next one asks again. The algorithm markers
   don't count as stored: the plugin writes them before the first key, so a first launch cut short would
   never open. `scripts/keystore-test.sh` (CI) runs the plugin's own Java on a plain JVM against a fake

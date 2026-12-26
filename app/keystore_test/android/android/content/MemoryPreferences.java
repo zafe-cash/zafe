@@ -18,9 +18,8 @@ public class MemoryPreferences implements SharedPreferences, SharedPreferences.E
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public Set<String> getStringSet(String key, Set<String> fallback) {
-        return (Set<String>) values.getOrDefault(key, fallback);
+        throw new UnsupportedOperationException();
     }
 
     @Override

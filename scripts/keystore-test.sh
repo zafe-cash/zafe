@@ -9,9 +9,9 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 mkdir "$out/android" "$out/classes"
 find "$root/app/keystore_test/android" -name '*.java' -print0 |
-  xargs -0 javac -nowarn -d "$out/android" -cp "$android"
+  xargs -0 javac -d "$out/android" -cp "$android"
 find "$plugin/android/src/main/java" -name '*.java' ! -name FlutterSecureStoragePlugin.java -print0 |
-  xargs -0 javac -nowarn -d "$out/classes" -cp "$android:$out/android"
+  xargs -0 javac -d "$out/classes" -cp "$android:$out/android"
 find "$root/app/keystore_test/test" -name '*.java' -print0 |
-  xargs -0 javac -nowarn -d "$out/classes" -cp "$out/android:$out/classes:$android"
+  xargs -0 javac -d "$out/classes" -cp "$out/android:$out/classes:$android"
 java -cp "$out/android:$out/classes:$android" com.it_nomads.fluttersecurestorage.KeystoreTest

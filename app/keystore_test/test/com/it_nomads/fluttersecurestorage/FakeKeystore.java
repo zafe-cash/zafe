@@ -37,6 +37,8 @@ public final class FakeKeystore {
     static int keyLookups;
     static int certificateLookups;
     static int created;
+    static int deleted;
+    static int failingUnwraps;
 
     static void install() {
         Security.addProvider(new KeystoreProvider());
@@ -46,6 +48,7 @@ public final class FakeKeystore {
     static void reset() {
         pairs.clear();
         created = 0;
+        deleted = 0;
         hasNoCertificates = false;
         answerTruthfully();
     }
@@ -55,6 +58,7 @@ public final class FakeKeystore {
         falseCertificateAnswers.clear();
         keyLookups = 0;
         certificateLookups = 0;
+        failingUnwraps = 0;
     }
 
     static final class KeystoreProvider extends Provider {
@@ -147,6 +151,7 @@ public final class FakeKeystore {
         @Override
         public void engineDeleteEntry(String alias) {
             pairs.remove(alias);
+            deleted++;
         }
 
         @Override
@@ -238,6 +243,10 @@ public final class FakeKeystore {
         @Override
         protected Key engineUnwrap(byte[] wrapped, String algorithm, int type)
                 throws InvalidKeyException, NoSuchAlgorithmException {
+            if (failingUnwraps > 0) {
+                failingUnwraps--;
+                throw new InvalidKeyException("Keystore is busy");
+            }
             return rsa.unwrap(wrapped, algorithm, type);
         }
 

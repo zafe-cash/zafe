@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 public final class KeystoreTest {
     private static final String DATA = "FlutterSecureStorage";
@@ -28,6 +29,16 @@ public final class KeystoreTest {
         cases.put("both say no once", () -> falseAnswer(true, true, 1));
         cases.put("getKey says no once, later in the launch", () -> falseAnswer(true, false, 2));
         cases.put("getKey says no all through a launch", KeystoreTest::falseLaunch);
+        for (int i = 1; i <= 8; i++) {
+            int lookup = i;
+            cases.put("lookup " + i + " for the key is false", () -> oneFalseLookup(FakeKeystore.falseKeyAnswers, lookup));
+            cases.put("lookup " + i + " for the certificate is false", () -> oneFalseLookup(FakeKeystore.falseCertificateAnswers, lookup));
+        }
+        for (int i = 1; i <= 4; i++) {
+            int times = i;
+            cases.put("the key can't be used " + i + " times", () -> busyKey(times));
+        }
+        cases.put("the key can't be used all through a launch", KeystoreTest::busyLaunch);
         cases.put("no certificate at all keeps reading and writing", KeystoreTest::noCertificate);
         cases.put("a key that is gone creates and deletes nothing", KeystoreTest::keyGone);
         cases.put("a wrapped key alone still blocks a new pair", KeystoreTest::wrappedKeyAlone);
@@ -41,6 +52,7 @@ public final class KeystoreTest {
             phone = new Context();
             try {
                 entry.getValue().run();
+                same(0, FakeKeystore.deleted, "keys deleted");
                 System.out.println("ok      " + entry.getKey());
             } catch (Throwable e) {
                 failed++;
@@ -90,6 +102,60 @@ public final class KeystoreTest {
         FakeKeystore.answerTruthfully();
         launch();
         same("share", read("vault"), "the next launch");
+    }
+
+    private static void oneFalseLookup(Set<Integer> answers, int lookup) throws Exception {
+        storedShare();
+        Map<String, Object> keys = new HashMap<>(phone.files.get(KEYS).values);
+        answers.add(lookup);
+        String written = "share";
+        for (int i = 0; i < 4; i++) {
+            try {
+                same(written, read("vault"), "a read");
+                write("vault", "share " + i);
+                written = "share " + i;
+            } catch (Exception e) {
+                same(1, FakeKeystore.created, "pairs made after an error");
+            }
+            launch();
+        }
+        same(written, read("vault"), "the last read");
+        same(keys, phone.files.get(KEYS).values, "wrapped keys");
+        same(1, FakeKeystore.created, "pairs made");
+    }
+
+    private static void busyKey(int times) throws Exception {
+        storedShare();
+        Map<String, Object> before = new HashMap<>(phone.files.get(KEYS).values);
+        FakeKeystore.failingUnwraps = times;
+        int errors = 0;
+        while (FakeKeystore.failingUnwraps > 0) {
+            try {
+                same("share", read("vault"), "a read");
+            } catch (Exception e) {
+                errors++;
+            }
+            same(before, phone.files.get(KEYS).values, "wrapped keys");
+            if (errors > times) throw new AssertionError("never recovers");
+        }
+        same("share", read("vault"), "the next read");
+        write("vault", "share 2");
+        launch();
+        same("share 2", read("vault"), "after a restart");
+        same(1, FakeKeystore.created, "pairs made");
+    }
+
+    private static void busyLaunch() throws Exception {
+        storedShare();
+        Map<String, Object> before = stored();
+        FakeKeystore.failingUnwraps = 1000;
+        for (int i = 0; i < 3; i++) fails(() -> read("vault"));
+        fails(() -> write("vault", "other"));
+        same(before, stored(), "what is stored");
+        FakeKeystore.answerTruthfully();
+        launch();
+        same("share", read("vault"), "the next launch");
+        same(1, FakeKeystore.created, "pairs made");
     }
 
     private static void noCertificate() throws Exception {

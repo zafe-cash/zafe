@@ -38,6 +38,7 @@ The payment sounds are rendered from ruido 0.2.3 (https://github.com/AnaArsonist
 Copyright (c) 2026 ruido contributors, licensed under the MIT License
 (assets/sounds/licenses/ruido-MIT.txt), by scripts/sounds/render.py.
 
-third_party/flutter_secure_storage is flutter_secure_storage 11.2.0
+third_party/flutter_secure_storage is flutter_secure_storage 11.2.0, patched in
+android/src/main/java/com/it_nomads/fluttersecurestorage/ciphers
 (https://github.com/juliansteenbakker/flutter_secure_storage), under the BSD 3-Clause License
 (third_party/flutter_secure_storage/LICENSE).
