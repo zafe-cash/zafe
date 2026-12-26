@@ -836,7 +836,8 @@ Learned while studying it:
   is deleted and a second question offers **Delete anyway**. A join with confirmed words counts as unfinished:
   the vault can't move money to its new address until the joiner reports a saved backup (`join::join_ready`).
   Android's plugin defaults to `resetOnError: true`, which deletes the value (or all of them) when a read
-  fails; it is off, so a failed read at launch shows "Can't open your saved keys" instead.
+  fails; it is off, so a failed read at launch shows "Can't open your saved keys" instead: open again,
+  restart, and reinstall only with a backup of every vault.
 - **Strong unlock on Android** (2026-10-15, user's decision): `local_auth` always offers
   weak (class 2) biometrics such as camera face unlock, so Android uses
   `StrongDeviceAuthenticator` (`xyz.zafe/device_auth` in `MainActivity`): `BiometricPrompt`

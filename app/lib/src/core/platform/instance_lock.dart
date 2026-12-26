@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/network_config.dart';
-import '../security/desktop_secrets.dart' show isDesktopOs, thisDevice;
+import '../security/desktop_secrets.dart'
+    show isDesktopOs, isDesktopPlatform, thisDevice;
 import '../storage/zafe_paths.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_theme_host.dart';
@@ -36,10 +37,12 @@ void runAlreadyOpen() => _runNotice(
 
 const kKeysUnreadable = 'Can\'t open your saved keys';
 
-final kKeysUnreadableLine =
-    'Nothing was deleted. Restart $thisDevice, then open Zafe again.';
+String get keysUnreadableLine =>
+    'Your keys may still be here. Close Zafe and open it again. If this page '
+    'stays, restart $thisDevice.\n\n'
+    '${isDesktopPlatform ? 'If restarting doesn\'t help, restore your backup on another device.' : 'Without a backup of every vault, don\'t reinstall Zafe: that deletes the keys stored here.\n\nIf restarting doesn\'t help and you have the backups, reinstall Zafe and restore them.'}';
 
-void runKeysUnreadable() => _runNotice(kKeysUnreadable, kKeysUnreadableLine);
+void runKeysUnreadable() => _runNotice(kKeysUnreadable, keysUnreadableLine);
 
 void _runNotice(String title, String line) => runApp(
   AppThemeHost(
@@ -65,8 +68,10 @@ class StartNotice extends StatelessWidget {
     return Scaffold(
       backgroundColor: colors.background.window,
       body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
+        child: SingleChildScrollView(
+          padding:
+              MediaQuery.paddingOf(context) +
+              const EdgeInsets.all(AppSpacing.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

@@ -249,8 +249,9 @@ class _DeskUnlinkedState extends ConsumerState<DeskUnlinked> {
           .read(vaultProvider.notifier)
           .removeVault(widget.vaultId, told: const ToldOfKey(KeyStage.linked));
       if (left != SetupLeft.gone) {
-        if (mounted) await openVault(context, ref, widget.vaultId);
-        return;
+        if (!mounted) return;
+        setState(() => _removing = false);
+        return await openVault(context, ref, widget.vaultId);
       }
       await ref.read(unlinkedDaysProvider.notifier).clear(widget.vaultId);
       if (mounted) context.go('/home');

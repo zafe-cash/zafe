@@ -271,7 +271,7 @@ void main() {
       '13-not-removed': (() => _open(_calm), _fails(), _go),
       '14-keys-unreadable': (
         () => _open(_calm),
-        StartNotice(title: kKeysUnreadable, line: kKeysUnreadableLine),
+        StartNotice(title: kKeysUnreadable, line: keysUnreadableLine),
         null,
       ),
     });

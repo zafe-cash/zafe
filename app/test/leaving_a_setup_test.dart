@@ -19,6 +19,7 @@ import 'package:zafe/src/core/widgets/app_confirm.dart';
 import 'package:zafe/src/features/onboarding/setup_of_open_vault.dart';
 import 'package:zafe/src/core/security/desktop_secrets.dart'
     show isDesktopPlatform;
+import 'package:zafe/src/desktop/desk_unlinked.dart';
 import 'package:zafe/src/features/backup/restore_screen.dart';
 import 'package:zafe/src/features/vaults/manage_vaults_screen.dart';
 import 'package:zafe/src/rust/api/backup.dart' show ImportedVault;
@@ -28,6 +29,7 @@ import 'package:zafe/src/providers/device_lock_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/link.dart' as link_api;
+import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 
@@ -57,6 +59,42 @@ class _Api extends FakeApi {
     alreadyHere: false,
   );
   String creator = maya;
+  Completer<members_api.JoinStep>? join;
+
+  @override
+  rust.VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
+      crateApiLinkedLinkedVaultSummary(view: material);
+
+  @override
+  rust.VaultSummary crateApiLinkedLinkedVaultSummary({
+    required List<int> view,
+  }) => const rust.VaultSummary(
+    name: 'Vault a',
+    vaultId: 'a',
+    threshold: 2,
+    members: [],
+    network: 'main',
+  );
+
+  @override
+  Future<void> crateApiLinkedUnlinkThisComputer({
+    required List<int> seeds,
+    required List<int> view,
+  }) async {}
+
+  @override
+  Future<void> crateApiLinkedForgetLinkedVault({
+    required List<int> view,
+  }) async {}
+
+  @override
+  Future<members_api.JoinStep> crateApiMembersJoinStep({
+    required List<int> seeds,
+    required String invite,
+    required String stateDir,
+    required String confirmedWords,
+  }) => (join ??= Completer()).future;
+
   final cancelled = <String>[];
   final kept = <String, String>{};
 
@@ -194,6 +232,7 @@ void main() {
     api.mayExist.clear();
     api.cancelled.clear();
     api.creator = maya;
+    api.join = null;
   });
   tearDownAll(() => support.deleteSync(recursive: true));
 
@@ -235,6 +274,12 @@ void main() {
         GoRoute(path: '/restore', builder: (_, _) => const RestoreScreen()),
         GoRoute(path: '/vaults', builder: (_, _) => const ManageVaultsScreen()),
         GoRoute(path: '/setup', builder: (_, _) => const SetupOfOpenVault()),
+        GoRoute(
+          path: '/unlinked',
+          builder: (_, _) => Scaffold(
+            body: DeskUnlinked(vaultId: 'a', on: DateTime(2026, 12, 9)),
+          ),
+        ),
         for (final p in ['/welcome', '/home', '/backup-prompt'])
           GoRoute(
             path: p,
@@ -1032,6 +1077,108 @@ void main() {
     expect(api.cancelled, ['a']);
     await finish(tester);
   });
+
+  for (final where in ['phone', 'computer']) {
+    for (final (what, isStored, arrives) in [
+      ('keeps a vault saved behind the dialog', true, false),
+      ('stops when the vault arrives behind the dialog', false, true),
+      ('deletes a join still waiting', false, false),
+    ]) {
+      testWidgets('$where: leaving from the join screen $what', (tester) async {
+        if (where == 'computer') onLinux();
+        try {
+          late ProviderContainer c;
+          await tester.runAsync(() async {
+            await ZafeSecureStore.instance.add(
+              id: 'a',
+              identity: Uint8List(32),
+              invite: '${kJoinInvitePrefix}a',
+            );
+            c = await two(isAdded: true);
+          });
+          await show(tester, c);
+          await comes(tester, () => api.join != null);
+          await press(
+            tester,
+            find.text(where == 'phone' ? 'Leave' : 'Leave this setup'),
+          );
+          await reach(tester, find.text('This $where leaves the setup.'));
+          if (isStored) {
+            await tester.runAsync(
+              () => ZafeSecureStore.instance.change(
+                (keys) => keys.writeMaterial('a', [7], over: null),
+              ),
+            );
+          }
+          if (arrives) {
+            api.join!.complete(
+              members_api.JoinStep(
+                peers: const [],
+                wordsConfirmed: true,
+                material: Uint8List.fromList([7]),
+              ),
+            );
+          } else {
+            await press(tester, find.text('Remove from this $where'));
+          }
+          if (isStored || arrives) {
+            await reach(tester, find.text('at /home'));
+            expect(find.text('This $where leaves the setup.'), findsNothing);
+            expect(await savedMaterial(tester), [7]);
+            expect(await hasKey(tester, 'a'), isTrue);
+          } else {
+            await loses(tester, 'a');
+          }
+          await finish(tester);
+        } finally {
+          offLinux();
+        }
+      });
+    }
+  }
+
+  for (final becameSigner in [true, false]) {
+    testWidgets(
+      'an unlinked computer '
+      '${becameSigner ? 'that became a signer keeps its key and opens the vault' : 'removes the vault'}',
+      (tester) async {
+        onLinux();
+        try {
+          late ProviderContainer c;
+          await tester.runAsync(() async {
+            await ZafeSecureStore.instance.addLinked(
+              id: 'a',
+              identity: Uint8List(32),
+              view: [5],
+            );
+            c = await two(isAdded: true);
+          });
+          final router = await show(tester, c);
+          router.go('/unlinked');
+          await reach(tester, find.text('Remove vault'));
+          if (becameSigner) {
+            await tester.runAsync(
+              () => ZafeSecureStore.instance.change(
+                (keys) => keys.writeMaterial('a', [7], over: null),
+              ),
+            );
+          }
+          await press(tester, find.text('Remove vault'));
+          if (becameSigner) {
+            await reach(tester, find.text('at /home'));
+            expect(await savedMaterial(tester), [7]);
+            expect(await hasKey(tester, 'a'), isTrue);
+            expect(c.read(vaultProvider).activeId, 'a');
+          } else {
+            await loses(tester, 'a');
+          }
+          await finish(tester);
+        } finally {
+          offLinux();
+        }
+      },
+    );
+  }
 
   test('opening the same invite brings the setup back', () async {
     final c = await two();
