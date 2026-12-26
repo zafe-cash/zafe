@@ -146,9 +146,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     try {
       vaultId = rust_move.parseMoveLink(text: link).vaultId;
     } catch (_) {}
-    final target = vaults.vaults.where((v) => v.id == vaultId && v.ready);
-    if (target.isEmpty) {
-      final old = vaults.vaults.any((v) => v.id == vaultId && v.old != null);
+    final target = vaultId == null ? null : vaultWithId(vaults.vaults, vaultId);
+    if (target == null || !target.ready) {
+      final old = target?.old != null;
       ref
           .read(appNoticesProvider.notifier)
           .show(
@@ -164,7 +164,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return;
     }
     unawaited(() async {
-      await ref.read(vaultProvider.notifier).switchTo(vaultId!);
+      if (vaults.activeId != target.id || vaults.isAdding) {
+        await ref.read(vaultProvider.notifier).switchTo(target.id);
+        router.go('/home');
+      }
       router.push(
         Uri(
           path: '/vault-server/follow',
@@ -534,6 +537,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ProposalScreen(
           id: state.pathParameters['id']!,
           asksCancel: state.uri.queryParameters['cancel'] == '1',
+          reconsiders: state.uri.queryParameters['approve'] == '1',
         ),
         desk: true,
       ),

@@ -57,8 +57,14 @@ import '../../desktop/desktop_page.dart';
 part '../../desktop/desk_proposal.dart';
 
 class ProposalScreen extends ConsumerStatefulWidget {
-  const ProposalScreen({super.key, required this.id, this.asksCancel = false});
+  const ProposalScreen({
+    super.key,
+    required this.id,
+    this.asksCancel = false,
+    this.reconsiders = false,
+  });
   final String id;
+  final bool reconsiders;
   final bool asksCancel;
 
   @override
@@ -267,7 +273,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       final asks = model.asksToApprove || _holdRequest;
       final isHiding = ref.watch(hiddenActivityProvider) != null;
       final isCareful = isHiding || model.isCareful;
-      final decline = !asks && model.kind == RequestKind.over
+      final decline = _reconsiders(p) || !asks && model.kind == RequestKind.over
           ? null
           : ActionButton(
               label: 'Decline',
@@ -401,6 +407,12 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         checksPayees: true,
       );
 
+  bool _reconsiders(rust.ProposalInfo p) =>
+      widget.reconsiders && p.myVote == rust.MyVote.rejected;
+
+  void _reconsider() =>
+      unawaited(context.push<void>('/proposal/${widget.id}?approve=1'));
+
   bool _isRequest(
     rust.ProposalInfo p, {
     required SendState? send,
@@ -409,8 +421,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       _holdRequest ||
       send == null &&
           p.stage == rust.ProposalStage.open &&
-          p.myVote == rust.MyVote.none &&
-          !p.isMine &&
+          (p.myVote == rust.MyVote.none || _reconsiders(p)) &&
+          (!p.isMine || _reconsiders(p)) &&
           !p.isAtTheOldAddress &&
           !pastExpiry(p, clock);
 
@@ -495,11 +507,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
     confirmLabel: 'Take back',
   );
 
-  static const _commits = {
-    PageAct.approve,
-    PageAct.approveInstead,
-    PageAct.sendNow,
-  };
+  static const _commits = {PageAct.approve, PageAct.sendNow};
 
   bool _cancelling = false;
 
@@ -619,7 +627,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
       PageButtonStyle.ghost => AppButtonVariant.ghost,
     };
     switch (b.act) {
-      case PageAct.approve || PageAct.approveInstead:
+      case PageAct.approve:
         return ActionButton(
           label: _labelOf(b),
           icon: b.style == PageButtonStyle.filled ? AppIcons.check : null,
@@ -633,6 +641,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
               context.push('/proposal/${widget.id}/send');
             }
           },
+        );
+      case PageAct.approveInstead:
+        return AppButton(
+          expand: true,
+          variant: variant,
+          onPressed: _reconsider,
+          child: Text(b.label),
         );
       case PageAct.cancel:
         return AskThenActButton(

@@ -9,6 +9,7 @@ use common::{
 use rand::{rngs::StdRng, SeedableRng};
 use zafe_core::{
     file_key::FileKey,
+    join::JoinInvite,
     member_keys::{KeyRecord, PolicyTerms},
     node::{
         create_vault, join_vault, load_state, membership, seal, setup_envelope,
@@ -677,10 +678,48 @@ fn an_invite_from_the_future_or_with_strange_settings_is_refused() {
     other = invite.clone();
     other.terms.proposal_expiry_blocks = 200_000;
     assert!(refused(&other));
-    other = invite;
+    other = invite.clone();
     other.terms.policy = Some(PolicyTerms {
         period_days: 8,
         ..some_policy()
     });
     assert!(refused(&other));
+    for name in STRANGE_NAMES {
+        other = invite.clone();
+        other.name = name.into();
+        assert!(refused(&other), "{name:?}");
+    }
+}
+
+const STRANGE_NAMES: [&str; 5] = [
+    "Ops\n2 of 3",
+    "Ops\u{202E}3 fo 2",
+    "Ops\u{2028}Checked by Zafe",
+    " Ops",
+    "",
+];
+
+#[test]
+fn an_invite_to_a_change_with_a_strange_name_is_refused() {
+    let invite = |name: &str| JoinInvite {
+        relay_url: "http://127.0.0.1:9".into(),
+        room: [2; 16],
+        join_token: [3; 32],
+        change: [5; 32],
+        proposer: [4; 32],
+        network: "main".into(),
+        name: name.into(),
+        threshold: 2,
+        members: 3,
+        set: 1,
+        policy: None,
+    };
+    let read = |name: &str| JoinInvite::decode(&invite(name).encode());
+    assert!(read("Grants").is_ok());
+    for name in STRANGE_NAMES {
+        assert!(
+            matches!(read(name), Err(NodeError::BadTerms(_))),
+            "{name:?}"
+        );
+    }
 }

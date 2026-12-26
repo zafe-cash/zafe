@@ -493,33 +493,6 @@ void main() {
     expect(find.text('COMPOSE ROUTE'), findsOneWidget);
   });
 
-  testWidgets('Approve instead approves from the page and stays on it', (
-    tester,
-  ) async {
-    final declined = pay('d1', rejections: [me]);
-    final calls = await _open(
-      tester,
-      declined,
-      after: (call) => call.startsWith('approve')
-          ? [
-              pay(
-                'd1',
-                approvals: [maya, me],
-                stage: rust.ProposalStage.waiting,
-              ),
-            ]
-          : [declined],
-    );
-    await tester.tap(find.text('Approve instead'));
-    await settleTaps(tester);
-    await tester.pump(const Duration(seconds: 3));
-    await settleTaps(tester);
-    expect(calls, ['unlock', 'approve d1']);
-    expect(find.text('Payment request'), findsNothing);
-    expect(find.text('Decline'), findsNothing);
-    expect(shownText(tester), contains('Any signer can cancel.'));
-  });
-
   testWidgets('my own missing approval: Approve on the page, once', (
     tester,
   ) async {

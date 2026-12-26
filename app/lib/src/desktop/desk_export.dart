@@ -14,13 +14,12 @@ extension _DeskExport on _ExportScreenState {
       throw const UserFacingError('Backup not saved. Try again.');
     }
     if (where == null) throw const ActionCancelled();
-    await _saved();
-    if (mounted) _leave();
+    await _savedAndLeave();
   }
 
   Widget _desk() {
     final d = context.desk;
-    final name = ref.watch(activeVaultNameProvider) ?? 'this vault';
+    final name = _nameNow();
     const steps = ['Words', 'Check', 'Save'];
     final List<Widget> body;
     final int step;
@@ -39,7 +38,9 @@ extension _DeskExport on _ExportScreenState {
             DeskActionButton(
               alignStart: true,
               label: 'Save backup file',
-              kind: _isKept ? DeskButtonKind.secondary : DeskButtonKind.primary,
+              kind: _asksIfSaved
+                  ? DeskButtonKind.secondary
+                  : DeskButtonKind.primary,
               large: true,
               onPressed: _deskSave,
             ),
@@ -58,11 +59,21 @@ extension _DeskExport on _ExportScreenState {
             alignment: Alignment.centerLeft,
             child: ClipboardCountdown(copiedAt: _textCopiedAt!),
           ),
-        if (_isKept) ...[
-          const SizedBox(height: 18),
+        if (_asksIfSaved) ...[
+          const SizedBox(height: 22),
+          Text(
+            kDidYouSave,
+            style: DesktopType.bodyStrong.copyWith(color: d.ink),
+          ),
+          const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerLeft,
-            child: DeskButton(label: 'Done', large: true, onPressed: _leave),
+            child: DeskActionButton(
+              alignStart: true,
+              label: kSavedIt,
+              large: true,
+              onPressed: _savedAndLeave,
+            ),
           ),
         ],
       ];

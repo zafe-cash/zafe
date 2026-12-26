@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/desktop/desktop_kit.dart' show DeskHover;
 import 'package:zafe/src/rust/api/members.dart';
 
 import '../../test/support/desk_change.dart';
@@ -26,6 +27,19 @@ Future<void> _down(WidgetTester tester) async {
   await tester.dragFrom(const Offset(600, 300), const Offset(0, -900));
 }
 
+final _fewer = change(
+  'c1',
+  proposer: maya,
+  action: MemberChangeAction.approve,
+  leaving: const [],
+  joiners: [joiner(confirmed: true)],
+  ready: const [me, maya, nina],
+  approvals: const [maya],
+  waitSecs: twoDays,
+  oldThreshold: 3,
+  oldMembers: 5,
+  newMembers: 6,
+);
 final _declined = change(
   'c1',
   proposer: maya,
@@ -58,6 +72,7 @@ void main() {
         ('04-approve', changeApprove),
         ('04b-declined', _declined),
         ('04c-you-declined', _iDeclined),
+        ('04d-fewer', _fewer),
         ('05-others-proposer', changeOthers),
         ('06-others-approver', notApprover),
         ('07-leaver-asked', leaverAsk),
@@ -195,6 +210,19 @@ void main() {
           preview: previewWith(everyone: true, waitSecs: twoDays),
         ),
         path: '/signers/change?leave=$ravi',
+      ),
+      DeskShot(
+        '03b-remove-fewer',
+        () => signersWith(
+          preview: previewWith(waitSecs: twoDays),
+          vault: ThreeOfFiveState(),
+        ),
+        path: '/signers/change?leave=$ravi',
+        act: (t) => t.tap(
+          find.byWidgetPredicate(
+            (w) => w is DeskHover && w.semanticsLabel == 'Fewer',
+          ),
+        ),
       ),
       DeskShot(
         '04-remove-stuck',

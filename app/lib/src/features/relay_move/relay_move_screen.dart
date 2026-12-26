@@ -92,14 +92,14 @@ class FollowMoveScreen extends ConsumerWidget {
     try {
       info = rust.parseMoveLink(text: link);
     } catch (_) {}
-    if (info == null || info.vaultId != vault.activeId) {
+    if (info == null || info.vaultId != vault.summary?.vaultId) {
       return ZafeScreen(
         title: kRelayMoveTitle,
         children: [
           Text(
             info == null
                 ? 'This isn\'t a move link.'
-                : 'This link is for a vault that isn\'t open on $thisDevice.',
+                : _otherVault(vault, info.vaultId),
             style: AppTypography.bodyMedium.copyWith(
               color: context.colors.text.secondary,
             ),
@@ -169,6 +169,16 @@ class FollowMoveScreen extends ConsumerWidget {
       ],
     );
   }
+}
+
+String _otherVault(VaultState vault, String vaultId) {
+  final held = vault.active == null ? null : heldIds(vault.active!);
+  if (held == null || !vaultIdsOf(vault.active!).contains(vaultId)) {
+    return 'This link is for a vault that isn\'t open on $thisDevice.';
+  }
+  return held.next == vaultId
+      ? 'The vault\'s signers are changing. Open this link again once the change is done.'
+      : 'This link is from before the vault\'s signers changed. Ask for a new one.';
 }
 
 class FollowMoveBody extends StatelessWidget {

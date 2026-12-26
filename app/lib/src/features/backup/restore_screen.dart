@@ -99,7 +99,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
   Future<void> _restore() async {
     setState(() => _busy = true);
     try {
-      final present = [for (final x in ref.read(vaultProvider).vaults) x.id];
+      final present = everyVaultId(ref.read(vaultProvider).vaults);
       final v = await _open(_data!, _pass.text, present);
       final notifier = ref.read(vaultProvider.notifier);
       if (v.alreadyHere) {

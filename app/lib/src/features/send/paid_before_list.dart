@@ -1,3 +1,4 @@
+import '../../core/formatting/quoted_message.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/formatting/member_label.dart';
@@ -45,21 +46,21 @@ class PaidBeforeList extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (k.memo.isNotEmpty)
+                          Text(
+                            'To ${compactAddress(k.address)}',
+                            style: AppTypography.codeSmall.copyWith(
+                              color: colors.text.accent,
+                            ),
+                          ),
+                          if (quotedMessage(k.memo) case final said?)
                             Text(
-                              k.memo,
+                              said,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.labelLarge.copyWith(
                                 color: colors.text.accent,
                               ),
                             ),
-                          Text(
-                            compactAddress(k.address),
-                            style: AppTypography.codeSmall.copyWith(
-                              color: colors.text.accent,
-                            ),
-                          ),
                           Text(k.line, style: quiet),
                         ],
                       ),

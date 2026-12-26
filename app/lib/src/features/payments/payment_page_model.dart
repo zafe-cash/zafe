@@ -40,7 +40,7 @@ class PageButton {
     this.enabled = true,
   });
 
-  bool get approves => act == PageAct.approve || act == PageAct.approveInstead;
+  bool get approves => act == PageAct.approve;
   final bool enabled;
   final PageAct act;
   final PageButtonStyle style;

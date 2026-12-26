@@ -21,7 +21,7 @@ about 6 minutes) must pass on the release commit.
 install the testnet APK, run the dry run (create, receive, propose, sign, send, restore),
 and only then tag `mainnet-v<version>` on the **same commit**. For the restore step, save the
 backup file, or wipe and paste within 60 s of **Copy as text**: Zafe clears a copied
-secret after 60 s (`kSecretClipboardLifetime`), and in a 2-of-2 a lost seat can't be
+secret after 60 s (`kSecretClipboardLifetime`). Tap **I saved it** once it is pasted. And in a 2-of-2 a lost seat can't be
 repaired. A CLI member can be the co-signer (`zafe vault join` takes the raw
 `zafe-invite-v…` text, not the link). `release-mainnet.yml`
 refuses a commit that has no `v*` tag. The testnet app installs next to the mainnet one

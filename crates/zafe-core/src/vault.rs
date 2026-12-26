@@ -786,6 +786,19 @@ pub fn valid_name(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
+pub const MAX_VAULT_NAME_CHARS: usize = 64;
+
+pub fn valid_vault_name(name: &str) -> bool {
+    let reorders_or_breaks =
+        |c: char| matches!(c, '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    name.trim() == name
+        && !name.is_empty()
+        && name.chars().count() <= MAX_VAULT_NAME_CHARS
+        && !name
+            .chars()
+            .any(|c| c.is_control() || reorders_or_breaks(c))
+}
+
 impl From<DecodeError> for VaultError {
     fn from(e: DecodeError) -> Self {
         match e {

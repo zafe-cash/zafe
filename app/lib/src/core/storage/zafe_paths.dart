@@ -49,19 +49,29 @@ class ZafePaths {
     return dir.path;
   }
 
-  Future<void> deleteVault(String vaultId) async {
-    final dir = Directory(vaultDir(vaultId));
-    if (await dir.exists()) await dir.delete(recursive: true);
-    for (final ending in const ['head', 'log']) {
-      final kept = File('$logDir/$vaultId.$ending');
-      if (await kept.exists()) await kept.delete();
+  Future<void> deleteVault(
+    String vaultId, {
+    Set<String> ids = const {},
+    Set<String> homes = const {},
+    Set<String>? stillUsed = const {},
+  }) async {
+    for (final id in {vaultId, ...ids}) {
+      final dir = Directory(vaultDir(id));
+      if (stillUsed != null && !stillUsed.contains(id)) {
+        if (await dir.exists()) await dir.delete(recursive: true);
+        await _deleteNamed(logDir, '$id.');
+      } else if (id == vaultId && !homes.contains(id) && await dir.exists()) {
+        await for (final entry in dir.list()) {
+          final name = entry.path.split(Platform.pathSeparator).last;
+          if (name != 'state') await entry.delete(recursive: true);
+        }
+      }
     }
   }
 
   Future<void> deleteOldVault(String vaultId) async {
     await deleteVault(vaultId);
     await _deleteNamed(dbDir, 'vault-$vaultId.sqlite');
-    await _deleteNamed(logDir, '$vaultId.');
   }
 
   Future<void> deleteOldRecovery() async {

@@ -229,6 +229,7 @@ impl Invite {
         let invite: Self = postcard::from_bytes(&body).map_err(|_| NodeError::BadInvite)?;
         check_size(invite.threshold, invite.members)?;
         invite.terms.check()?;
+        check_vault_name(&invite.name)?;
         Ok(invite)
     }
 
@@ -390,6 +391,15 @@ pub const MIN_MEMBERS: u16 = zafe_bonsai::vault::MIN_MEMBERS as u16;
 pub const MAX_MEMBERS: u16 = zafe_bonsai::vault::MAX_MEMBERS as u16;
 pub const MIN_THRESHOLD: u16 = 2;
 
+pub(crate) fn check_vault_name(name: &str) -> Result<(), NodeError> {
+    match crate::vault::valid_vault_name(name) {
+        true => Ok(()),
+        false => Err(NodeError::BadTerms(
+            "a vault's name is one short line".into(),
+        )),
+    }
+}
+
 pub fn check_size(threshold: u16, members: u16) -> Result<(), NodeError> {
     if !(MIN_MEMBERS..=MAX_MEMBERS).contains(&members)
         || !(MIN_THRESHOLD..=members).contains(&threshold)
@@ -419,6 +429,7 @@ pub async fn create_vault<R: RngCore + CryptoRng>(
     rng.fill_bytes(&mut join_token);
     check_size(threshold, members)?;
     terms.check()?;
+    check_vault_name(name)?;
     relay.info().await?;
     relay
         .create_mailbox(creator, label, &join_token, members)

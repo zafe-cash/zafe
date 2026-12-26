@@ -87,8 +87,8 @@ void main() {
 
   desk('Ctrl+F finds a payment by message, amount or address', (tester) async {
     await openPage(tester, [], sentTwo, path: '/activity');
-    expect(find.text('Translations'), findsOneWidget);
-    expect(find.text('Domain names'), findsOneWidget);
+    expect(find.textContaining('"Translations"'), findsOneWidget);
+    expect(find.textContaining('"Domain names"'), findsOneWidget);
     await press(
       tester,
       LogicalKeyboardKey.keyF,
@@ -102,17 +102,25 @@ void main() {
     for (final typed in ['transl', '15.5']) {
       await tester.enterText(field, typed);
       await settleDesk(tester);
-      expect(find.text('Translations'), findsOneWidget, reason: typed);
-      expect(find.text('Domain names'), findsNothing, reason: typed);
+      expect(
+        find.textContaining('"Translations"'),
+        findsOneWidget,
+        reason: typed,
+      );
+      expect(
+        find.textContaining('"Domain names"'),
+        findsNothing,
+        reason: typed,
+      );
     }
     await tester.enterText(field, sentTwo.first.payments.first.address);
     await settleDesk(tester);
-    expect(find.text('Translations'), findsOneWidget);
+    expect(find.textContaining('"Translations"'), findsOneWidget);
     await tester.enterText(field, 'nobody');
     await settleDesk(tester);
     expect(find.text(kNothingFound), findsOneWidget);
     await press(tester, LogicalKeyboardKey.escape);
-    expect(find.text('Domain names'), findsOneWidget);
+    expect(find.textContaining('"Domain names"'), findsOneWidget);
   });
 
   desk('Ctrl+F stays with a dialog that is open', (tester) async {

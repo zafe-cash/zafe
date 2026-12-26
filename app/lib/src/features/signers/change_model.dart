@@ -247,6 +247,17 @@ String sizeLine(rust.MemberChangeInfo c) =>
     ? 'Still ${c.newThreshold} of ${c.newMembers} to send'
     : 'To send: ${c.oldThreshold} of ${c.oldMembers} → ${c.newThreshold} of ${c.newMembers}';
 
+String? fewerNeeded(rust.MemberChangeInfo c) {
+  final settled =
+      c.stage == rust.MemberChangeStage.done ||
+      c.stage == rust.MemberChangeStage.takenBack;
+  return settled ? null : fewerToSend(c.oldThreshold, c.newThreshold);
+}
+
+String? fewerToSend(int before, int after) => after >= before
+    ? null
+    : 'Only $after ${after == 1 ? 'signer' : 'signers'} will be needed to send, down from $before';
+
 String stillSigners(ChangeInput input) {
   final leaving = input.change.leaving;
   final others = [
@@ -904,12 +915,19 @@ class ChangeCard {
     required this.detail,
     required this.needsMe,
     this.follows = false,
+    this.fewer,
   });
+  final String? fewer;
   final bool follows;
   final String id;
   final String title;
   final String detail;
   final bool needsMe;
+}
+
+String? changeBody(ChangeInput input) {
+  final card = changeCard(input);
+  return card == null ? null : [?card.fewer, card.title].join('\n');
 }
 
 ChangeCard? changeCard(ChangeInput input) {
@@ -918,6 +936,7 @@ ChangeCard? changeCard(ChangeInput input) {
   final model = changePage(input);
   return ChangeCard(
     id: c.id,
+    fewer: fewerNeeded(c),
     title: model.cardTitle ?? model.stripTitle,
     detail: model.cardDetail ?? model.headline,
     needsMe:

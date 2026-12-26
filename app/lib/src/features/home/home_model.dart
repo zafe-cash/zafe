@@ -1,3 +1,4 @@
+import '../../core/formatting/quoted_message.dart';
 import '../../notifications/actionable.dart' show isDeclinedBy;
 import '../../core/config/network_config.dart';
 import '../../core/errors/sync_failure.dart'
@@ -89,15 +90,14 @@ String payeeLine(rust.ProposalInfo p) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return 'To ${p.payments.length} recipients';
   final payment = p.payments.first;
-  final to = 'To ${compactAddress(payment.address)}';
-  return payment.memo.isEmpty ? to : '$to · "${payment.memo}"';
+  return withMessage('To ${compactAddress(payment.address)}', payment.memo);
 }
 
 String? memoBefore(rust.ProposalInfo p, List<rust.ProposalInfo> items) {
   final at = recentTime(p);
   if (at == null ||
       p.payments.length != 1 ||
-      p.payments.first.memo.isNotEmpty) {
+      quotedMessage(p.payments.first.memo) != null) {
     return null;
   }
   final address = p.payments.first.address;
@@ -106,7 +106,7 @@ String? memoBefore(rust.ProposalInfo p, List<rust.ProposalInfo> items) {
       if (x.stage == rust.ProposalStage.sent &&
           x.payments.length == 1 &&
           x.payments.first.address == address &&
-          x.payments.first.memo.isNotEmpty)
+          quotedMessage(x.payments.first.memo) != null)
         if (recentTime(x) case final sent? when sent < at)
           (sent, x.payments.first.memo),
   ]..sort((a, b) => b.$1.compareTo(a.$1));
@@ -116,13 +116,10 @@ String? memoBefore(rust.ProposalInfo p, List<rust.ProposalInfo> items) {
 String rowLabel(rust.ProposalInfo p, {String? before}) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return '${p.payments.length} recipients';
-  final payment = p.payments.first;
-  return payment.memo.isNotEmpty
-      ? payment.memo
-      : [
-          'To ${compactAddress(payment.address)}',
-          if (before != null) '"$before" before',
-        ].join(' · ');
+  return [
+    payeeLine(p),
+    if (quotedMessage(before) case final said?) '$said before',
+  ].join(' · ');
 }
 
 bool needsMe(rust.ProposalInfo p, ChainClock? clock) =>
@@ -387,11 +384,10 @@ BigInt? recentTime(rust.ProposalInfo p) {
 
 String recentDetail(rust.ProposalInfo p, {String? before}) {
   final at = recentTime(p);
-  final hasMessage = p.payments.length == 1 && p.payments.first.memo.isNotEmpty;
   return [
     rowLabel(p, before: before),
     if (at != null) momentOfSeconds(at),
-  ].join(hasMessage ? ' · ' : '\n');
+  ].join('\n');
 }
 
 String heldUntil(rust.StillHeld held, ChainClock clock, {required bool hide}) =>

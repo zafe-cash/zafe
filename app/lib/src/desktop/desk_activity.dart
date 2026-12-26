@@ -132,7 +132,7 @@ List<DeskWaitingItem> deskWaiting(WidgetRef ref) {
         ProgressItem(
           key: 'change:${c.id}',
           title: card.detail,
-          detail: card.title,
+          detail: [?card.fewer, card.title].join(' · '),
           icon: AppIcons.users,
           route: '/signers/change/${c.id}',
         ),

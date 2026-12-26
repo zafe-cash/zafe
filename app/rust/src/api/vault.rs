@@ -315,6 +315,28 @@ pub fn vault_summary(material: Vec<u8>) -> Result<VaultSummary, ZafeError> {
     Ok(summary_of(&self::material(&material)?.descriptor))
 }
 
+pub struct HeldIds {
+    pub current: String,
+    pub earlier: Vec<String>,
+    pub next: Option<String>,
+}
+
+impl HeldIds {
+    pub(crate) fn of(material: &VaultMaterial) -> Self {
+        let id = |m: &VaultMaterial| hex::encode(m.descriptor.vault_id);
+        Self {
+            current: id(material),
+            earlier: material.earlier().into_iter().map(id).collect(),
+            next: material.next.as_deref().map(id),
+        }
+    }
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn held_vault_ids(material: Vec<u8>) -> Result<HeldIds, ZafeError> {
+    Ok(HeldIds::of(&self::material(&material)?))
+}
+
 pub(crate) fn summary_of(d: &VaultDescriptor) -> VaultSummary {
     VaultSummary {
         vault_id: hex::encode(d.vault_id),

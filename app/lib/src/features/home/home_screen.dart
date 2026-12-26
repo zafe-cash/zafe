@@ -245,7 +245,7 @@ class HomeView extends ConsumerWidget {
           ProgressItem(
             key: 'change:${card.id}',
             title: card.title,
-            detail: card.detail,
+            detail: [card.detail, ?card.fewer].join('\n'),
             icon: AppIcons.users,
             route: '/signers/change/${card.id}',
           ),

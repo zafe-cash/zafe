@@ -4,6 +4,8 @@ import '../storage/old_vault.dart';
 
 const kFinishOnPhone = 'Open Zafe on your phone to finish the move.';
 
+const kVaultJustChanged = 'The vault just changed. Try again.';
+
 class UserFacingError implements Exception {
   const UserFacingError(this.message);
   final String message;

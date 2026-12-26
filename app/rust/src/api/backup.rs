@@ -1,12 +1,13 @@
 use rand::rngs::OsRng;
 use zafe_core::{
     backup::{self, Contents, KdfParams},
-    node::NodeError,
+    node::{NodeError, VaultMaterial},
 };
 
 use super::{
     error::{ZafeError, ZafeErrorKind},
     names::{from_map, to_map, SignerName},
+    vault::HeldIds,
 };
 
 impl From<backup::BackupError> for ZafeError {
@@ -135,6 +136,15 @@ pub(crate) fn backup_bytes(data: Vec<u8>) -> Result<Vec<u8>, ZafeError> {
     }
 }
 
+fn held_ids(material: &VaultMaterial) -> Vec<String> {
+    let HeldIds {
+        current,
+        earlier,
+        next,
+    } = HeldIds::of(material);
+    [current].into_iter().chain(earlier).chain(next).collect()
+}
+
 pub fn import_vault_backup(
     data: Vec<u8>,
     passphrase: String,
@@ -150,7 +160,7 @@ pub fn import_vault_backup(
         )
     })?;
     let vault_id = hex::encode(material.descriptor.vault_id);
-    let already_here = present.contains(&vault_id);
+    let already_here = held_ids(&material).iter().any(|id| present.contains(id));
     if !already_here {
         zafe_core::node::install_log_copy(&cache, &material, &contents.log)?;
     }

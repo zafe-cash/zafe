@@ -109,6 +109,9 @@ class LinkedComputersNotifier extends Notifier<LinkedComputersState> {
       proposalsProvider.select((p) => p.refreshedAt),
       (_, _) => unawaited(refresh(force: false)),
     );
+    if (ref.read(proposalsProvider).refreshedAt != null) {
+      scheduleMicrotask(() => unawaited(refresh(force: false)));
+    }
     if (id != null) {
       unawaited(_loadRecords(id));
       if (!_swept) {
@@ -290,6 +293,9 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
       proposalsProvider.select((p) => p.refreshedAt),
       (_, _) => unawaited(refresh()),
     );
+    if (ref.read(proposalsProvider).refreshedAt != null) {
+      scheduleMicrotask(() => unawaited(refresh()));
+    }
     return const [];
   }
 

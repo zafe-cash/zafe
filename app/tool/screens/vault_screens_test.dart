@@ -309,6 +309,20 @@ final _approveAsk = change(
   waitSecs: _twoDays,
   approveBy: heightAt(expires),
 );
+final _fewerNeeded = change(
+  'c1',
+  proposer: maya,
+  action: members.MemberChangeAction.approve,
+  leaving: const [],
+  joiners: [_newcomer],
+  ready: [me, maya, nina],
+  approvals: [maya],
+  waitSecs: _twoDays,
+  approveBy: heightAt(expires),
+  oldThreshold: 3,
+  oldMembers: 5,
+  newMembers: 6,
+);
 final _moving = change(
   'c1',
   stage: members.MemberChangeStage.waiting,
@@ -463,6 +477,45 @@ rust.ProposalInfo _audit({
   steps: steps ?? (author == me ? _mine : [_steps.first]),
 );
 
+Future<void> _makeBackup(WidgetTester tester) async {
+  await _tap(tester, 'I saved them');
+  await settleTaps(tester);
+  final words = FakeApi.backupWords.split(' ');
+  final fields = find.byType(EditableText);
+  for (var i = 0; i < 3; i++) {
+    final shown = shownText(tester);
+    final asked = RegExp(r'Word (\d+)').allMatches(shown).toList();
+    await tester.enterText(
+      fields.at(i),
+      words[int.parse(asked[i].group(1)!) - 1],
+    );
+  }
+  await settleTaps(tester);
+  await _tap(tester, 'Create backup');
+  await _settleDisk(tester);
+}
+
+Future<void> _settleDisk(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _copyBackup(WidgetTester tester) async {
+  await _makeBackup(tester);
+  await _tap(tester, 'Copy as text');
+  await _settleDisk(tester);
+}
+
+Future<void> _leaveBackup(WidgetTester tester) async {
+  await _copyBackup(tester);
+  await settleTaps(tester);
+  await tester.tapAt(const Offset(36, 36));
+}
+
 Future<void> _tap(WidgetTester tester, String label) async {
   final finder = find.text(label);
   if (finder.evaluate().isEmpty) {
@@ -526,6 +579,13 @@ List<_Case> _cases() => [
         rejections: [me],
         steps: [_steps.first, step(rust.ProposalStep.declined, me, now)],
       ),
+    ],
+  ),
+  _Case(
+    'pay-approve-instead',
+    '/proposal/a?approve=1',
+    items: [
+      pay('a', rejections: [me]),
     ],
   ),
   _Case(
@@ -1335,6 +1395,20 @@ List<_Case> _cases() => [
     '/signers/change?leave=$ravi',
     preview: previewWith(everyone: true, waitSecs: _twoDays),
   ),
+  _Case(
+    'plan-fewer',
+    '/signers/change?leave=$ravi',
+    preview: previewWith(waitSecs: _twoDays),
+    vault: () => FakeVault(ThreeOfFiveState()),
+    after: (t) => t.tap(
+      find
+          .descendant(
+            of: find.byType(ChangePlanScreen),
+            matching: find.byType(AppButton),
+          )
+          .first,
+    ),
+  ),
   const _Case('change-invite', '/signers/change/c1/invite'),
   _Case(
     'change-waiting-join',
@@ -1525,6 +1599,8 @@ List<_Case> _cases() => [
       ),
     ],
   ),
+  _Case('change-fewer', '/signers/change/c1', changes: [_fewerNeeded]),
+  _Case('home-change-fewer', '/home', changes: [_fewerNeeded], items: [_sent1]),
   _Case('change-approve-stuck', '/signers/change/c1', changes: [_strands]),
   _Case('change-old-stuck', '/signers/change/c1', changes: [_cutsOff(2)]),
   _Case(
@@ -2216,6 +2292,18 @@ List<_Case> _cases() => [
   const _Case('export', '/export'),
   _Case('export-check', '/export', after: (t) => _tap(t, 'I saved them')),
   _Case(
+    'export-copied',
+    '/export',
+    vault: () => FakeVault(JoinedVaultState()),
+    after: _copyBackup,
+  ),
+  _Case(
+    'export-leave',
+    '/export',
+    vault: () => FakeVault(JoinedVaultState()),
+    after: _leaveBackup,
+  ),
+  _Case(
     'setup-invite',
     '/create-setup',
     vault: () => SetupVault(setupProgress()),
@@ -2727,7 +2815,10 @@ List<_Case> _linkCases() => [
 Map<String, Widget Function(GoRouterState)> _routes() => {
   '/home': (_) => HomeView(onRefresh: () async {}),
   '/activity': (_) => const ActivityScreen(),
-  '/proposal/:id': (s) => ProposalScreen(id: s.pathParameters['id']!),
+  '/proposal/:id': (s) => ProposalScreen(
+    id: s.pathParameters['id']!,
+    reconsiders: s.uri.queryParameters['approve'] == '1',
+  ),
   '/proposal/:id/send': (_) => const SizedBox.shrink(),
   '/send': (s) {
     final amount = num.tryParse(s.uri.queryParameters['amount'] ?? '');

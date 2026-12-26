@@ -1,3 +1,4 @@
+import '../../core/formatting/quoted_message.dart';
 import 'dart:async';
 import 'dart:convert';
 

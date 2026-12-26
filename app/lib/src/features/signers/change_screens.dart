@@ -489,7 +489,7 @@ class Blockers extends ConsumerWidget {
                   line.act == BlockerAct.openPayment &&
                   proposals.byId(item.id) != null;
               final strip = MustSee(
-                what: line.title,
+                what: (line.title, line.body),
                 child: InfoStrip(
                   line.title,
                   body: line.body,
@@ -709,10 +709,13 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       : null;
 
   Future<void> _propose(int threshold) async {
+    final before = ref.read(vaultProvider).summary?.threshold ?? threshold;
+    final fewer = fewerToSend(before, threshold);
     if (!await confirmUnlock(
       context,
       ref,
-      reason: 'Propose this change of signers',
+      reason:
+          'Propose this change of signers${fewer == null ? '' : '. $fewer'}',
       action: 'Propose',
       act: _planAct(threshold),
     )) {
@@ -909,6 +912,10 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             ),
           ),
         ),
+        if (fewerToSend(summary.threshold, k) case final fewer?) ...[
+          const SizedBox(height: AppSpacing.s),
+          AlertCard(fewer),
+        ],
         if (k != summary.threshold || n != summary.members.length) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -966,11 +973,14 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         ],
         const SizedBox(height: AppSpacing.md),
         for (final (i, point) in points.indexed)
-          PointRow(
-            icon: point.icon,
-            title: point.title,
-            body: point.body,
-            last: i == points.length - 1,
+          MustSee(
+            what: point,
+            child: PointRow(
+              icon: point.icon,
+              title: point.title,
+              body: point.body,
+              last: i == points.length - 1,
+            ),
           ),
       ],
     );
@@ -1503,10 +1513,16 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     await _actions.ready(widget.id);
   }
 
+  String? _fewer(rust.MemberChangeInfo c, List<ChangeButton> buttons) =>
+      changeEnded(c) && !buttons.any((b) => b.act == ChangeAct.approve)
+      ? null
+      : fewerNeeded(c);
+
   Future<void> _approve(rust.MemberChangeInfo c) async {
     if (_note != null) setState(() => _note = null);
+    final fewer = fewerNeeded(c);
     if (!await _unlock(
-      'Approve this change of signers. ${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
+      'Approve this change of signers. ${fewer == null ? '' : '$fewer. '}${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
       'Approve',
       act: _approveAct(_inputNow()),
     )) {
@@ -1842,6 +1858,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
+        if (_fewer(c, buttons) case final fewer?) ...[
+          AlertCard(fewer),
+          const SizedBox(height: AppSpacing.s),
+        ],
         if (buttons.any((b) => b.act == ChangeAct.approve))
           const ServerTrustCards(),
         if (changeOpen(c))
