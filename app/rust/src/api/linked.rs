@@ -13,7 +13,7 @@ use zafe_proto::{Identity, IdentitySeeds};
 use super::{
     error::{ZafeEndpoint, ZafeError, ZafeErrorKind},
     link::now,
-    vault::{identity, runtime, summary_of, VaultSummary},
+    vault::{identity, runtime, summary_of, HeldIds, VaultSummary},
     vault_log::{log_of, VaultLog},
     watch::VaultActivity,
 };
@@ -141,6 +141,17 @@ pub fn abandon_link(
 #[flutter_rust_bridge::frb(sync)]
 pub fn linked_vault_summary(view: Vec<u8>) -> Result<VaultSummary, ZafeError> {
     Ok(summary_of(&self::view(&view)?.descriptor))
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn linked_vault_ids(view: Vec<u8>) -> Result<HeldIds, ZafeError> {
+    let v = self::view(&view)?;
+    let id = |v: &ViewMaterial| hex::encode(v.descriptor.vault_id);
+    Ok(HeldIds {
+        current: id(&v),
+        earlier: v.earlier().into_iter().map(id).collect(),
+        next: None,
+    })
 }
 
 pub struct LinkedVaultInfo {

@@ -192,6 +192,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HeightCheck dco_decode_height_check(dynamic raw);
 
   @protected
+  HeldIds dco_decode_held_ids(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -838,6 +841,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HeightCheck sse_decode_height_check(SseDeserializer deserializer);
+
+  @protected
+  HeldIds sse_decode_held_ids(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -1644,6 +1650,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_height_check(HeightCheck self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_held_ids(HeldIds self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

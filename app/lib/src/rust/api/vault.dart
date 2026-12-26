@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `runtime`, `server_height`, `summary_of`, `terms`, `vault_relay`
+// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `of`, `runtime`, `server_height`, `summary_of`, `terms`, `vault_relay`
 
 IdentityInfo generateIdentity() =>
     RustLib.instance.api.crateApiVaultGenerateIdentity();
@@ -84,6 +84,9 @@ Future<bool> cancelSetup({required List<int> seeds, required String invite}) =>
 VaultSummary vaultSummary({required List<int> material}) =>
     RustLib.instance.api.crateApiVaultVaultSummary(material: material);
 
+HeldIds heldVaultIds({required List<int> material}) =>
+    RustLib.instance.api.crateApiVaultHeldVaultIds(material: material);
+
 int? nu7ActivationHeight({required String network}) =>
     RustLib.instance.api.crateApiVaultNu7ActivationHeight(network: network);
 
@@ -115,6 +118,26 @@ Uint8List setVaultCreateToken({required List<int> material, String? token}) =>
 
 RelayStatusInfo vaultRelayStatus({required String vaultId}) =>
     RustLib.instance.api.crateApiVaultVaultRelayStatus(vaultId: vaultId);
+
+class HeldIds {
+  final String current;
+  final List<String> earlier;
+  final String? next;
+
+  const HeldIds({required this.current, required this.earlier, this.next});
+
+  @override
+  int get hashCode => current.hashCode ^ earlier.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HeldIds &&
+          runtimeType == other.runtimeType &&
+          current == other.current &&
+          earlier == other.earlier &&
+          next == other.next;
+}
 
 class IdentityInfo {
   final Uint8List seeds;
