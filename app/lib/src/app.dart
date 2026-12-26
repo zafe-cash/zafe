@@ -56,7 +56,6 @@ import 'providers/theme_mode_provider.dart';
 import 'notifications/notice_board.dart' show parsePayload;
 import 'notifications/notice_route.dart';
 import 'notifications/vault_watch.dart';
-import 'core/storage/old_vault.dart' show kLastOldVersion;
 import 'features/vaults/manage_vaults_screen.dart';
 import 'features/vaults/old_vault_screen.dart';
 import 'providers/app_notices_provider.dart';
@@ -148,17 +147,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     } catch (_) {}
     final target = vaultId == null ? null : vaultWithId(vaults.vaults, vaultId);
     if (target == null || !target.ready) {
-      final old = target?.old != null;
       ref
           .read(appNoticesProvider.notifier)
           .show(
             AppNotice(
               id: 'move-link',
               title: 'Move link',
-              body: old
-                  ? 'This link is for a vault made with an earlier Zafe. '
-                        'Open it in Zafe $kLastOldVersion.'
-                  : 'This link is for a vault that isn\'t on $thisDevice.',
+              body: moveLinkNotForHere(
+                isReadable: vaultId != null,
+                isOldVault: target?.old != null,
+                isSettingUp: target != null,
+              ),
             ),
           );
       return;
