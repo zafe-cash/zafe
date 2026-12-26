@@ -2,7 +2,7 @@ name: Release (Android, mainnet)
 
 on:
   push:
-    tags: ['mainnet-v*']
+    tags: ['app-mainnet-v*']
 
 permissions:
   contents: write
@@ -20,7 +20,7 @@ jobs:
     name: Build and publish the APK
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    environment: android-release
+    environment: app-release
     env:
       ZAFE_LINK_HOST: ${{ vars.ZAFE_LINK_HOST }}
     steps:
@@ -29,9 +29,9 @@ jobs:
       - name: Version
         id: version
         run: |
-          v="${GITHUB_REF_NAME#mainnet-v}"
-          if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+].*)?$'; then
-            echo "::error::Version '$v' is not like 1.2.3"; exit 1
+          v="${GITHUB_REF_NAME#app-mainnet-v}"
+          if ! echo "$v" | grep -Eq '^([2-9]|[1-9][0-9]+)\.[0-9]+\.[0-9]+([-+].*)?$'; then
+            echo "::error::Version '$v' is not like 2.0.1 (0.x and 1.x belong to the old app)"; exit 1
           fi
           echo "name=$v" >> "$GITHUB_OUTPUT"
 
@@ -63,12 +63,12 @@ jobs:
         run: |
           missing=0
           sha=$(git rev-parse HEAD)
-          staged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
-            --jq ".[] | select(.ref | test(\"^refs/tags/v[0-9]\")) | select(.object.sha == \"$sha\") | .ref")
-          [ -n "$staged" ] || { echo "::error::No testnet tag (v*) on this commit. Tag it v<version> first, try it, then tag mainnet-v<version> on the same commit."; missing=1; }
+          staged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/app-v" \
+            --jq ".[] | select(.ref | test(\"^refs/tags/app-v[0-9]\")) | select(.object.sha == \"$sha\") | .ref")
+          [ -n "$staged" ] || { echo "::error::No testnet tag (app-v*) on this commit. Tag it app-v<version> first, try it, then tag app-mainnet-v<version> on the same commit."; missing=1; }
           python3 scripts/check_server_name.py --release main || missing=1
           case "$ZAFE_LINK_HOST" in
-            '') echo "::error::Set ZAFE_LINK_HOST: without it invites are zafe:// links, which another app can claim"; missing=1 ;;
+            '') echo "::error::Set ZAFE_LINK_HOST: without it invites are cash.zafe.app:// links, which another app can claim"; missing=1 ;;
             *[!a-z0-9.-]*|.*|*.|*..*) echo "::error::ZAFE_LINK_HOST must be a bare lower-case host like zafe.example"; missing=1 ;;
           esac
           for name in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
@@ -88,7 +88,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: '. -> app/build/rust_lib_zafe/build'
-          shared-key: android-release
+          shared-key: app-release
           save-if: false
 
       - uses: subosito/flutter-action@v2
@@ -153,8 +153,11 @@ jobs:
             fi
             cat "$RUNNER_TEMP/whatsnew/whatsnew-en-US"
             echo
-            echo "Zafe $v for **Zcash mainnet** (ZEC), **beta for early users**. The code has not had"
+            echo "Zafe 2 $v for **Zcash mainnet** (ZEC), **beta for early users**. The code has not had"
             echo "its external security audit yet: only use money you can afford to lose."
+            echo
+            echo "**A separate app.** It installs beside the old Zafe and can't open its vaults:"
+            echo "[move their money out](https://zafe.cash/docs/old-vaults)."
             echo
             echo "**Update together:** every member of a vault should run the same version. A missed"
             echo "update never puts funds at risk."
@@ -193,7 +196,7 @@ jobs:
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: xyz.zafe.zafe
+          packageName: cash.zafe.app
           releaseFiles: app/build/app/outputs/bundle/release/app-release.aab
           track: internal
           status: completed
@@ -203,8 +206,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mainnet-v${{ steps.version.outputs.name }}
-          name: Zafe ${{ steps.version.outputs.name }} (mainnet beta)
+          tag_name: app-mainnet-v${{ steps.version.outputs.name }}
+          name: Zafe 2 ${{ steps.version.outputs.name }} (mainnet beta)
           body_path: dist/notes.md
           prerelease: true
           files: |

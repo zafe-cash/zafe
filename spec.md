@@ -470,9 +470,9 @@ repair, nonce anchors.
 ## 9. FROST vaults
 
 This app can't open them. Upstream expects money left in them to be lost when Ironwood is frozen or
-upgraded ([pqzcash#49](https://github.com/zcash/pqzcash/issues/49)), so it has to be moved out with Zafe
-0.1.31. On 2026-12-22 the mainnet server had 7 such vaults, two of them in use that day. No build
-without FROST ships to a channel that updates 0.1.31 until their members have had notice.
+upgraded ([pqzcash#49](https://github.com/zcash/pqzcash/issues/49)), so it has to be moved out with the
+old Zafe app, 0.1.33. On 2026-12-22 the mainnet server had 7 such vaults, two of them in use that day. This
+app ships as a separate one (`cash.zafe.app`), so nobody's old app is replaced ([releasing](docs/releasing.md)).
 
 ## 10. Build order
 

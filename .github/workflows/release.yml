@@ -2,7 +2,7 @@ name: Release (Android)
 
 on:
   push:
-    tags: ['v*']
+    tags: ['app-v*']
 
 permissions:
   contents: write
@@ -20,9 +20,8 @@ jobs:
     name: Build and publish the APK
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    environment: android-release
+    environment: app-release
     env:
-      ZAFE_RELAY_URL: ${{ vars.ZAFE_RELAY_URL }}
       ZAFE_LINK_HOST: ${{ vars.ZAFE_TESTNET_LINK_HOST }}
     steps:
       - uses: actions/checkout@v5
@@ -30,11 +29,12 @@ jobs:
       - name: Version
         id: version
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+].*)?$'; then
-            echo "::error::Version '$v' is not like 1.2.3"; exit 1
+          v="${GITHUB_REF_NAME#app-v}"
+          if ! echo "$v" | grep -Eq '^([2-9]|[1-9][0-9]+)\.[0-9]+\.[0-9]+([-+].*)?$'; then
+            echo "::error::Version '$v' is not like 2.0.1 (0.x and 1.x belong to the old app)"; exit 1
           fi
           echo "name=$v" >> "$GITHUB_OUTPUT"
+          echo "ZAFE_RELAY_URL=https://testnet.$(cat infra/relay/bonsai/name.txt)" >> "$GITHUB_ENV"
 
       - name: Check configuration
         env:
@@ -44,11 +44,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           missing=0
-          [ -n "$ZAFE_RELAY_URL" ] || { echo "::error::Set the repository variable ZAFE_RELAY_URL"; missing=1; }
-          case "$ZAFE_RELAY_URL" in https://*|'') ;; *) echo "::error::ZAFE_RELAY_URL must be https://"; missing=1;; esac
           python3 scripts/check_server_name.py --release test || missing=1
           case "$ZAFE_LINK_HOST" in
-            '') echo "::error::Set ZAFE_LINK_HOST: without it invites are zafe:// links, which another app can claim"; missing=1 ;;
+            '') echo "::error::Set ZAFE_LINK_HOST: without it invites are cash.zafe.app:// links, which another app can claim"; missing=1 ;;
             *[!a-z0-9.-]*|.*|*.|*..*) echo "::error::ZAFE_LINK_HOST must be a bare lower-case host like zafe.example"; missing=1 ;;
           esac
           for name in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
@@ -68,7 +66,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: '. -> app/build/rust_lib_zafe/build'
-          shared-key: android-release
+          shared-key: app-release
           save-if: false
 
       - uses: subosito/flutter-action@v2
@@ -128,7 +126,7 @@ jobs:
           cert=$(grep -m1 'SHA-256 digest' dist/certs.txt | sed 's/.*: //')
           size=$(du -h "dist/$apk" | cut -f1)
           {
-            echo "Zafe $v for **Zcash testnet** (TAZ). Testnet only: don't use real funds."
+            echo "Zafe 2 Testnet $v for **Zcash testnet** (TAZ). Testnet only: don't use real funds."
             echo
             echo "**Install (Android 7+, arm64):** download \`$apk\` on the phone, open it and allow"
             echo "installing from your browser or files app when Android asks."
@@ -138,8 +136,7 @@ jobs:
             echo "24 hours. More in the"
             echo "[Zcash testnet guide](https://zcash.readthedocs.io/en/latest/rtd_pages/testnet_guide.html)."
             echo
-            echo "**Update every member of a vault together.** Since NU7 (testnet, 2026-10-04) payment expiry is"
-            echo "counted in 25-second blocks; a member on an older build rejects new payments as \"expiry too far\"."
+            echo "**A separate app.** It installs beside the old Zafe Testnet and can't open its vaults."
             echo
             echo "Relay: \`$ZAFE_RELAY_URL\` · size $size"
             echo
@@ -151,8 +148,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.name }}
-          name: Zafe ${{ steps.version.outputs.name }} (testnet)
+          tag_name: app-v${{ steps.version.outputs.name }}
+          name: Zafe 2 Testnet ${{ steps.version.outputs.name }}
           body_path: dist/notes.md
           prerelease: true
           files: |

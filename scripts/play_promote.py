@@ -7,7 +7,7 @@ import requests
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
 
-PACKAGE = "xyz.zafe.zafe"
+PACKAGE = "cash.zafe.app"
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 
 
@@ -65,7 +65,7 @@ def main():
     if not codes:
         call("DELETE", f"/edits/{edit}")
         fail(f"no internal-track release for {version} (internal has {names}): "
-             f"tag mainnet-v{version} first")
+             f"tag app-mainnet-v{version} first")
     release = {
         "name": version,
         "versionCodes": codes,

@@ -256,14 +256,20 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       which still shows the old headline.
 - [ ] `/showcase`, the home page's "Your share is on this phone" art and the store text still tell the
       FROST story.
-- [ ] **Before any build without FROST replaces 0.1.31:** on 2026-12-22 the mainnet server had 7 finished
-      vaults. The two in use that day are the user's own; the other five were last opened in October or
-      November. The user should empty their own first, and release notes say how to move money out.
-      An updated phone keeps the old vault, shows it on its own page and can write a backup that 0.1.31
-      and 0.1.32 restore (2026-12-25). App and docs name 0.1.32 as the last old version (branch
-      `old-vault-notice`): release it first, then point README's old-version link at its tag.
-      A server on `RELAY_API` 3 refuses 0.1.31 and 0.1.32, so the new vaults get a second server beside the
-      old one (prepared 2026-12-25, not live: [`two-servers.md`](two-servers.md)).
+- [x] A separate new app (user decision 2026-12-26, branch `bonsai-phone4`): `cash.zafe.app`, "Zafe 2", its own
+      links, icon tile, release tags and certificates; the old app and its server stay until people have moved
+      their money. The pages an update over the old app would have needed are gone; old invites and
+      backups get one sentence, and Restore links the move-out guide.
+- [ ] **(you)** Set up the new app's key, Firebase apps, GitHub environment and store listing
+      ([`releasing.md`](releasing.md#only-the-owner-can-do)).
+- [ ] **(you)** Move your own money out of the two old vaults in use on 2026-12-22 (five more were last opened in
+      October or November). The guide is `/docs/old-vaults`; it needs a wallet that can pay the new address.
+- [ ] A small update of the old app (branch `old-vaults`), once the new one is out: a line and a button to Zafe 2
+      on **Move your money out** and on "No new vaults for now", and the same answer when it scans an
+      `/invite` link, `cash.zafe.app://` or `zafe-invite-v5`. Its label could become "Zafe (old)".
+- [ ] When the old app is retired: decide whether "Zafe 2" becomes "Zafe" (an update can change the name, never the
+      package).
+- [ ] The new app's launch splash still has the dark tile, unlike its icon.
 - [ ] **(you)** The new server: pick its name, then steps 3 to 7 of `two-servers.md`. Don't merge `bonsai`
       into `main` before them.
 - [ ] No alert when a server is down or its disk fills up, for either server.
@@ -419,11 +425,6 @@ no external audit yet.
 - [ ] **(you)** Delete the local relay key copies in `~/.config/zafe/relay-keys`
       (`shred -u`).
 - [ ] **(you)** *(check)* Back up the upload key and its password in a password manager.
-- [ ] Testnet invite page: "Open in Zafe" still opens `zafe://`, which both apps claim.
-      Testnet builds have read `zafe-testnet://` since at least `v0.1.17` (2026-10-16), so
-      this can ship: in `JoinPage.astro` add `data-scheme={testnet ? 'zafe-testnet' :
-      'zafe'}` to `<a id="open">`, and in `public/assets/join.js` build the link from that
-      attribute instead of `'zafe://join?invite='`.
 - [ ] Built-in Kotlin, once `firebase_core` and `workmanager_android` stop applying KGP.
 - [ ] **(you)** Post the preview (Zypherpunk Discord) and a second post.
 
