@@ -416,13 +416,16 @@ impl Facts {
         all.map(|earlier| earlier.ended.clone()).collect()
     }
 
-    fn ended_in(&self, state: &VaultState) -> Vec<Earlier> {
-        let held: BTreeSet<CoinId> = self
-            .live(state)
+    fn held_coins(&self, state: &VaultState) -> BTreeSet<CoinId> {
+        self.live(state)
             .iter()
             .filter(|payment| payment.can_be_mined(self.known_to()))
             .flat_map(|payment| payment.coins.iter().copied())
-            .collect();
+            .collect()
+    }
+
+    fn ended_in(&self, state: &VaultState) -> Vec<Earlier> {
+        let held = self.held_coins(state);
         self.every_payment(state)
             .into_iter()
             .filter(|payment| payment.any(|record| matches!(record.purpose, Purpose::Pay(_))))
@@ -442,14 +445,11 @@ impl Facts {
         if !is_signed || is_over {
             return None;
         }
-        let (_, height) = history.spender_of(&live.id, &live.coins)?;
+        history.spender_of(&live.id, &live.coins)?;
         let only = history.only_without(&live.id, &live.coins);
         let stands = payment.any(|record| fits(record) && self.stands(record));
         let largest = payment.believed.iter().map(|record| record.live.outflow);
-        let is_settled = match stands {
-            true => self.is_ended_for_both_servers(&only.transactions, live),
-            false => self.is_deep(height),
-        };
+        let is_settled = self.is_ended_for_both_servers(&only.transactions, live);
         let ended = Ended {
             id: live.id,
             coins: live.coins.clone(),
@@ -506,10 +506,12 @@ impl Facts {
             let is_new = !found.iter().any(|known| known.ended.id == live.id);
             let is_payment = payment.any(|record| matches!(record.purpose, Purpose::Pay(_)));
             let is_signed = payment.any(|record| !record.live.approvers.is_empty());
+            let may_be_mined =
+                self.is_live(live) || payment.any(|record| self.may_have_run_out(record));
             if is_new
                 && is_payment
                 && is_signed
-                && self.is_live(live)
+                && may_be_mined
                 && self.is_let_go(state, &payment, &stops)
             {
                 let ended = Ended {
@@ -2249,7 +2251,15 @@ impl<S: ChainServer> Desk<'_, S> {
         let mut best = self.draft(purpose, payees, free, &[])?;
         let mut spent = Vec::new();
         let mut left = MOST_THAT_DONT_FIT;
+        let held = self.facts.held_coins(&self.state);
+        let has_a_coin_of_its_own = |ended: &Ended| {
+            let mut returned = ended.only_without_it.iter();
+            returned.len() == 0 || returned.any(|coin| !held.contains(coin))
+        };
         for one in earlier {
+            if !has_a_coin_of_its_own(&one.ended) {
+                continue;
+            }
             let is_ruled_out = one.ended.is_ruled_out_by(&best.coins);
             spent.push(one.ended);
             if is_ruled_out {
@@ -2419,7 +2429,7 @@ impl<S: ChainServer> Desk<'_, S> {
         match (refused(&at_once), self.rules()) {
             (Ok(()), _) => Ok(at_once),
             (Err(PayError::Refused(why)), Some(rules)) if why == [Refusal::MustWait] => {
-                let rivals = self.rivals()?;
+                let rivals = self.rivals(free)?;
                 for count in 1..=rivals.len() {
                     let instead_of = [spent, &rivals[..count]].concat();
                     let Ok(either) = self.build(payees, free, &instead_of, None) else {
@@ -2439,7 +2449,7 @@ impl<S: ChainServer> Desk<'_, S> {
         }
     }
 
-    fn rivals(&self) -> Result<Vec<Ended>, PayError> {
+    fn rivals(&self, given_up: &[TxId]) -> Result<Vec<Ended>, PayError> {
         let me = self.my_id()?;
         let live = self.facts.live(&self.state);
         let holds = Holds {
@@ -2447,11 +2457,14 @@ impl<S: ChainServer> Desk<'_, S> {
             me: &me,
             known_to: self.facts.known_to(),
         };
-        let free = holds.free(&self.facts.coins(), &[]);
+        let free = holds.free(&self.facts.coins(), given_up);
         let mut rivals = self.facts.ended(&self.state);
         let still_live = live
             .iter()
-            .filter(|payment| !payment.waits && !payment.holds_for(&me, holds.known_to))
+            .filter(|payment| !payment.waits)
+            .filter(|payment| {
+                given_up.contains(&payment.id) || !payment.holds_for(&me, holds.known_to)
+            })
             .filter(|payment| !rivals.iter().any(|ended| ended.id == payment.id))
             .map(|payment| Ended {
                 id: payment.id,

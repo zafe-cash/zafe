@@ -8,7 +8,7 @@ use common::{
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use zafe_bonsai::{
     check::Refusal,
-    payment::{propose_transfer, Timing, MOST_MOVED_COINS},
+    payment::{propose_transfer, PaymentError, Timing, MOST_MOVED_COINS},
     rules::{Delay, Period, Rules},
     vault::Vault,
     TxId,
@@ -138,6 +138,12 @@ impl Member {
         self.at(async |desk| desk.pay(vec![payee(amount)], &mut rng()).await)
             .await?
             .map(|(id, _)| id)
+    }
+
+    async fn approve_anyway(&mut self, id: TxId) -> Result<(), PayError> {
+        self.at(async |desk| desk.approve_anyway(&id, &mut rng()).await)
+            .await?
+            .map(drop)
     }
 
     async fn approve(&mut self, id: TxId) -> Result<(), PayError> {
@@ -5722,8 +5728,8 @@ async fn review4_a_cancelled_payment_doesnt_go_out_because_its_proposer_paid_aga
     world.chain.mine(1);
     let right = world.members[0].pay(21 * ZEC).await;
     assert!(
-        matches!(right, Err(PayError::MayPayTwice(found)) if found.payment == wrong),
-        "{right:?}"
+        matches!(right, Err(PayError::Payment(PaymentError::NoCoins))),
+        "the cancel keeps its coin: {right:?}"
     );
     let second_tap = world.members[2]
         .at(async |desk| desk.cancel(&wrong, &mut rng()).await)
@@ -6449,7 +6455,7 @@ async fn paying_again_after_a_cancel(seed: u64, dice: &mut StdRng) {
     assert!(tapped.is_ok(), "seed {seed}: {tapped:?}");
     let again = world.members[0].pay(amount + ZEC).await;
     assert!(
-        matches!(again, Err(PayError::MayPayTwice(found)) if found.payment == wrong),
+        matches!(again, Err(PayError::Payment(PaymentError::NoCoins))),
         "seed {seed}: paid again before the cancel was through: {again:?}"
     );
     world.members[2].sync().await;
@@ -7740,55 +7746,29 @@ async fn seen_again(member: &mut Member, payment: TxId) -> Option<ProposedAgain>
         .unwrap()
 }
 
-async fn proposed_again_by_two(seed: u64, amount: u64) -> (CancelledBefore, [TxId; 3]) {
+async fn approved_after_a_warning(seed: u64, amount: u64) -> (CancelledBefore, TxId) {
     let mut now = a_newcomer_after_a_cancel(seed).await;
     let hers = now.newcomer.pay(amount).await.unwrap();
     for member in &mut now.world.members[0..2] {
-        let refused = member.approve(hers).await;
-        assert!(is_refused_for(&refused, now.cancelled), "{refused:?}");
+        let warned = member.approve(hers).await;
+        assert!(is_refused_for(&warned, now.cancelled), "{warned:?}");
     }
-    let first = now.world.members[0].pay(amount).await.unwrap();
-    let second = now.world.members[1].pay(amount).await.unwrap();
-    let state = now.newcomer.state().await;
-    let [original, first_of_two, second_of_two] =
-        [hers, first, second].map(|id| state.payment(&id).unwrap());
-    for again in [first_of_two, second_of_two] {
-        assert!(again.replaces.contains(&hers));
-        assert!(again.live.shares_a_coin(&original.live.coins));
-        assert_eq!(again.purpose, original.purpose);
-        assert_eq!(again.live.approvers.len(), 1, "only who proposed it");
-    }
-    assert!(first_of_two.live.shares_a_coin(&second_of_two.live.coins));
-    let seen = seen_again(&mut now.newcomer, hers).await.unwrap();
-    assert_eq!(
-        (seen.id, seen.author, seen.i_approved),
-        (second, now.world.members[1].pk(), false)
-    );
-    let own = seen_again(&mut now.world.members[1], hers).await.unwrap();
-    assert!(own.i_approved);
-    now.newcomer.approve(first).await.unwrap();
-    (now, [hers, first, second])
+    now.world.members[0].approve_anyway(hers).await.unwrap();
+    (now, hers)
 }
 
 #[tokio::test]
-async fn a_newcomers_refused_payment_proposed_again_by_two_is_paid_once() {
-    let (mut now, [hers, first, second]) = proposed_again_by_two(1350, 4 * ZEC).await;
+async fn a_newcomers_payment_goes_out_once_a_warned_member_pays_anyway() {
+    let (mut now, hers) = approved_after_a_warning(1350, 4 * ZEC).await;
     now.world.chain.mine(1);
-    let paid = now.newcomer.payment(first).await;
+    let paid = now.newcomer.payment(hers).await;
     assert!(matches!(paid, PaymentStatus::Mined { .. }), "{paid:?}");
-    for other in [hers, second] {
-        let status = now.newcomer.payment(other).await;
-        assert!(
-            matches!(status, PaymentStatus::CoinsSpentElsewhere { .. }),
-            "{status:?}"
-        );
-    }
 }
 
 #[tokio::test]
-async fn a_newcomers_refused_payment_over_the_limit_waits_when_it_is_proposed_again() {
-    let (mut now, [_, first, _]) = proposed_again_by_two(1352, 12 * ZEC).await;
-    let status = now.newcomer.payment(first).await;
+async fn pay_anyway_doesnt_lift_the_limit() {
+    let (mut now, hers) = approved_after_a_warning(1352, 12 * ZEC).await;
+    let status = now.newcomer.payment(hers).await;
     assert!(
         matches!(status, PaymentStatus::Waiting { .. }),
         "{status:?}"
@@ -7826,7 +7806,7 @@ async fn a_newcomers_payment_is_approved_as_it_is_once_a_second_server_shows_the
 }
 
 #[tokio::test]
-async fn in_a_3_of_5_a_newcomers_payment_somebody_approved_is_proposed_again() {
+async fn in_a_3_of_5_only_the_phone_that_isnt_sure_warns() {
     let mut now = a_newcomer_among((3, 5), 1360).await;
     let mut second = chain_like(&now.world.chain);
     let convinced = &mut now.world.members[1];
@@ -7841,22 +7821,10 @@ async fn in_a_3_of_5_a_newcomers_payment_somebody_approved_is_proposed_again() {
     now.world.members[1].approve(hers).await.unwrap();
     let refused = now.world.members[0].approve(hers).await;
     assert!(is_refused_for(&refused, now.cancelled), "{refused:?}");
-    let again = now.world.members[0].pay(4 * ZEC).await.unwrap();
-    let state = now.newcomer.state().await;
-    let original = state.payment(&hers).unwrap();
-    let proposed = state.payment(&again).unwrap();
-    assert!(proposed.replaces.contains(&hers));
-    assert!(proposed.live.shares_a_coin(&original.live.coins));
-    now.newcomer.approve(again).await.unwrap();
-    now.world.members[1].approve(again).await.unwrap();
+    now.world.members[0].approve_anyway(hers).await.unwrap();
     now.world.chain.mine(1);
-    let paid = now.newcomer.payment(again).await;
+    let paid = now.newcomer.payment(hers).await;
     assert!(matches!(paid, PaymentStatus::Mined { .. }), "{paid:?}");
-    let first = now.newcomer.payment(hers).await;
-    assert!(
-        matches!(first, PaymentStatus::CoinsSpentElsewhere { .. }),
-        "{first:?}"
-    );
 }
 
 async fn move_everyone(now: &mut CancelledBefore) -> RelayClient {

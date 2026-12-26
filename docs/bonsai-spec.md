@@ -97,7 +97,7 @@ A signature counts wherever it was logged, so a copy or another label takes noth
 the same coin can't both be mined.
 
 - The proposer's app adds a coin of each payment on the list, where it fits (`Desk::draft_spending`): a coin that is free, and no
-  extra wait. The payments of one signer can't push another's to the back (`each_signer_in_turn`). After 8 that
+  extra wait. After a mined cancel it doesn't take one that another open payment spends, or two ordinary bills would collide. The payments of one signer can't push another's to the back (`each_signer_in_turn`). After 8 that
   don't fit it stops looking.
 - Every phone, the proposer's and each approver's, asks its own list what this payment does not rule out
   (`Facts::may_pay_twice`). If anything is left it says so before the tap, in one sentence: the latest one
@@ -228,8 +228,8 @@ that was cancelled. (Review 12a: it could send that one and the one made in its 
 of 10.) Two layers answer this.
 
 **1. By construction** (`spending::Ended`, `Facts::ended`). A payment that lost its coins to another transaction,
-isn't surely past its expiry (+ 30 blocks) may still go out: with k approvals, or this phone's, until two servers confirm
-what took its coins; with fewer, until that is 30 blocks deep. A coin that one
+isn't surely past its expiry (+ 30 blocks) may still go out until two servers confirm what took its
+coins, whoever signed it. A coin that one
 of its own coins became (what the cancel or the move paid, and change from that) exists only if it did *not* go
 out. So a transaction that spends such a coin can never be mined beside it: the network refuses one of the two.
 
