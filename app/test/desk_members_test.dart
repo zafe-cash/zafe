@@ -767,26 +767,30 @@ void main() {
   desk('one move of the vault is one line, however many payments it took', (
     tester,
   ) async {
-    rust.PastPayment moving(String id, DateTime asked) => rust.PastPayment(
-      kind: rust.PastKind.movedToNewSigners,
-      feeZat: BigInt.from(20000),
-      proposal: pay(
-        id,
-        payments: const [],
-        approvals: [maya, me],
-        stage: rust.ProposalStage.sent,
-        asked: asked,
-        settled: DateTime(2026, 12, 21, 9, 12),
-      ),
-    );
+    rust.PastPayment moving(String id, DateTime asked, {int day = 21}) =>
+        rust.PastPayment(
+          kind: rust.PastKind.movedToNewSigners,
+          feeZat: BigInt.from(20000),
+          proposal: pay(
+            id,
+            payments: const [],
+            approvals: [maya, me],
+            stage: rust.ProposalStage.sent,
+            asked: asked,
+            settled: DateTime(2026, 12, day, 9, 12),
+          ),
+        );
+    final unknown = DateTime.fromMillisecondsSinceEpoch(0);
     final before = rust.SentBefore(
       payments: [
         for (final id in ['a', 'b', 'c']) moving(id, DateTime(2026, 12, 19)),
         moving('d', DateTime(2026, 12, 20)),
+        for (final id in ['e', 'f']) moving(id, unknown, day: 11),
+        moving('g', unknown, day: 10),
       ],
       unlogged: const [],
     );
-    for (final path in ['/activity', '/home']) {
+    for (final (path, lines) in [('/activity', 4), ('/home', 3)]) {
       await pumpDesk(
         tester,
         overrides: signersWith(before: before),
@@ -795,7 +799,7 @@ void main() {
       );
       expect(
         find.textContaining('Moved to a new address'),
-        findsNWidgets(2),
+        findsNWidgets(lines),
         reason: path,
       );
       await tester.pumpWidget(const SizedBox());

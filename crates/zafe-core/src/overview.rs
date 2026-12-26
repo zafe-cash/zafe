@@ -435,8 +435,10 @@ impl Overview {
                     Some((known, logged?))
                 });
             let Some((state, payment)) = logged else {
-                let is_a_move_unseen = desk.lacks_earlier_logs() && movement.outflow == 0;
-                if !desk.predates_this_phone(movement.height) && !is_a_move_unseen {
+                let stayed_ours = movement.outflow == 0;
+                let is_unapproved = !desk.predates_this_phone(movement.height)
+                    && !(desk.lacks_earlier_logs() && stayed_ours);
+                if is_unapproved {
                     unapproved.push(Unapproved {
                         id: movement.id,
                         left,
@@ -444,7 +446,13 @@ impl Overview {
                         facts,
                     });
                 }
-                rows.push(row(Direction::Sent, left));
+                rows.push(match stayed_ours && !is_unapproved {
+                    true => HistoryRow {
+                        fee_zat: Some(left),
+                        ..row(Direction::Sent, 0)
+                    },
+                    false => row(Direction::Sent, left),
+                });
                 continue;
             };
             let payees = payees_of(payment);

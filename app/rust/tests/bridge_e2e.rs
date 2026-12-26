@@ -8,8 +8,8 @@ use rust_lib_zafe::api::{
     vault::{self, SpendingPolicy, VaultTerms},
     vault_log,
     vault_ops::{
-        self, ChangeDeclineResult, MyVote, PastKind, PaymentInput, ProposalInfo, ProposalStage,
-        SentBefore, SpenderKind, VaultSource, VaultSourceKind,
+        self, ChangeDeclineResult, MyVote, PastKind, PastPayment, PaymentInput, ProposalInfo,
+        ProposalStage, SentBefore, SpenderKind, VaultSource, VaultSourceKind,
     },
 };
 
@@ -642,12 +642,13 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
         vault_ops::tx_chain_facts(phone.source(), server(), paid_first.clone()).unwrap();
     }
     let hers = sent_before(carol.source());
-    assert!(hers.payments.is_empty());
-    assert!(hers.unlogged.len() >= 3 && hers.unlogged.iter().all(|spend| !spend.is_unapproved));
+    let stayed = |past: &PastPayment| past.kind == PastKind::StayedInTheVault;
+    assert!(!hers.payments.is_empty() && hers.payments.iter().all(stayed));
+    assert!(!hers.unlogged.is_empty() && hers.unlogged.iter().all(|spend| !spend.is_unapproved));
     let on_a_computer = sent_before(computer_linked_to(&phones[0]));
     assert_eq!(
         on_a_computer.payments.len() + on_a_computer.unlogged.len(),
-        hers.unlogged.len()
+        hers.payments.len() + hers.unlogged.len()
     );
 
     ths(&["faucet", &old_address, "--amount", "2"]);
