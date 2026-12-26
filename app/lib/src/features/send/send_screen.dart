@@ -355,7 +355,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     String name;
     List<int>? bytes;
     try {
-      final file = await FilePicker.pickFile();
+      final file = await FilePicker.pickFile(dialogTitle: 'Import CSV');
       name = file?.name ?? '';
       bytes = await file?.readAsBytes();
     } catch (_) {

@@ -56,6 +56,7 @@ class _DeskScanState extends State<DeskScan> {
     List<int>? bytes;
     try {
       bytes = await (await FilePicker.pickFile(
+        dialogTitle: 'Choose an image',
         type: FileType.image,
       ))?.readAsBytes();
     } catch (_) {

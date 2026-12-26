@@ -58,7 +58,7 @@ class _RestoreScreenState extends ConsumerState<RestoreScreen> {
       (_text.text.trim().isEmpty ? null : utf8.encode(_text.text.trim()));
 
   Future<void> _pickFile() async {
-    final picked = await FilePicker.pickFile();
+    final picked = await FilePicker.pickFile(dialogTitle: 'Choose backup file');
     if (picked == null) return;
     final List<int> bytes;
     try {

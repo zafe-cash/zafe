@@ -69,6 +69,7 @@ Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
         'Zafe-$name-history-${d.year}-${two(d.month)}-${two(d.day)}.csv';
     if (isDesktopPlatform) {
       await FilePicker.saveFile(
+        dialogTitle: 'Export history',
         fileName: fileName,
         bytes: Uint8List.fromList(utf8.encode(csv)),
         mimeType: 'text/csv',

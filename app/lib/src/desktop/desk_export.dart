@@ -6,6 +6,7 @@ extension _DeskExport on _ExportScreenState {
     Uri? where;
     try {
       where = await FilePicker.saveFile(
+        dialogTitle: 'Save backup file',
         fileName: _fileName,
         bytes: Uint8List.fromList(backup.bytes),
       );
