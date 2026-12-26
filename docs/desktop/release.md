@@ -9,7 +9,8 @@ release. Nothing goes out until a human publishes the draft. Phone releases are 
 
 Everything here needs the owner; the rest is ready.
 
-1. **Try the files first.** Run the dry run and download the three `release-*` files from it:
+1. **Try the files first.** With this file's workflow on `main` (older ones made a draft release
+   even in a dry run), run the dry run and download the three `release-*` files from it:
    `gh workflow run desktop-release.yml --ref main -f network=testnet -f version=0.1.0 -f dry_run=true`.
    It only builds: no key, no approval, nothing public but the run itself.
 2. **Install on Windows.** Open the setup. SmartScreen says "Windows protected your PC": More

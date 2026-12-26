@@ -691,7 +691,8 @@ Never checked on a real phone:
 - [ ] Linux: Zafe can't read the desktop portal's settings (it is undumpable from the start), so
       dark mode probably follows GNOME's setting only (seen: the read is refused; KDE not tried).
 - [ ] Windows: testnet and mainnet share `%APPDATA%\Zafe\Zafe\shared_preferences.json` (the
-      product name is one for SignPath). Settings only, no keys.
+      product name is one for SignPath): theme, sounds, Tor, app lock. No keys; server addresses and
+      update records are kept per network.
 - [ ] Windows updates without an admin prompt, the owner's choice for later. Today each update
       asks once, because Zafe sits in Program Files. A per-user install would drop the prompt,
       but then any program the person runs could replace Zafe's files. MSIX drops it too and
