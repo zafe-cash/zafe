@@ -230,7 +230,10 @@ tampered feed, an older version, a corrupt download and a read-only folder chang
   With the dialog fix built into the same install, a backup saved to a file restored in a fresh profile.
 - **Windows:** the setup's files, name, version and server are right. It lacked the Visual C++
   runtime, so Zafe wouldn't have started on a PC without it: added after that build. Not run.
-- **macOS:** nothing seen: GitHub had no free Mac for the job.
+- **macOS:** the .dmg builds; its name, version and server are right. Not opened on a Mac. It has no
+  keychain entitlement (secrets moved to the password store after that build) and carried Xcode's
+  `get-task-allow`, which lets a debugger attach: turned off in `Release.xcconfig`, to be checked
+  in the next build (`codesign -d --entitlements - "/Applications/Zafe Testnet.app"`).
 
 ## Not run yet
 
