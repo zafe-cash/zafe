@@ -495,6 +495,53 @@ async fn a_member_is_replaced_and_the_money_follows() {
     assert!(world.members[0].material.next.is_none());
 }
 
+fn stored(relay: &zafe_relay::Relay, label: zafe_proto::MailboxId) -> u64 {
+    let usage = relay.usage(&label).unwrap();
+    usage.log_bytes + usage.delivery_bytes
+}
+
+#[tokio::test]
+async fn a_busy_first_month_stays_far_below_a_new_vaults_allowance() {
+    let allowance = zafe_relay::quota::Quotas::hosted().young_bytes.unwrap();
+    let server = zafe_relay::Relay::new();
+    let coins = [10 * ZEC; 4];
+    let mut world = world_on(server.clone(), (2, 3), 40, None, &coins).await;
+    let label = world.members[0].material.label();
+    let setup = stored(&server, label);
+    let mut payments = Vec::new();
+    for amount in 1..=3 {
+        let before = stored(&server, label);
+        let id = world.members[0].pay(amount * 4 * ZEC).await.unwrap();
+        for member in &mut world.members {
+            let _ = member.approve(id).await;
+        }
+        payments.push(stored(&server, label) - before);
+        world.chain.mine(1);
+        world.chain.fund(&world.address, &[11 * ZEC]);
+    }
+    let before = stored(&server, label);
+    let (change, _, material) = world.replace_the_third(41).await;
+    for member in [0, 1] {
+        world.members[member].approve_change(change).await.unwrap();
+    }
+    let change = stored(&server, label) - before + stored(&server, material.label());
+    let largest = payments.iter().max().unwrap();
+    println!("setup {setup}, payments {payments:?}, change {change}, allowance {allowance}");
+    assert!(setup + 60 * largest + 2 * change < allowance);
+
+    let server = zafe_relay::Relay::new();
+    let mut world = world_on(server.clone(), (2, 10), 42, None, &[30 * ZEC]).await;
+    let label = world.members[0].material.label();
+    let largest_setup = stored(&server, label);
+    let (change, _, material) = world.replace_the_third(43).await;
+    for member in [0, 1] {
+        world.members[member].approve_change(change).await.unwrap();
+    }
+    let with_a_change = stored(&server, label) + stored(&server, material.label());
+    println!("largest setup {largest_setup}, with a change {with_a_change}");
+    assert!(with_a_change < allowance / 4);
+}
+
 #[tokio::test]
 async fn nobody_approves_before_words_keys_and_backups_are_in_place() {
     let mut world = world((2, 3), 2, None, &[30 * ZEC]).await;
@@ -3636,7 +3683,7 @@ async fn send_forged(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_micros() as u64
-        + 1_000_000_000;
+        + 500_000_000;
     let envelope = Envelope::sealed(
         &from.id,
         joiner.id.public(),

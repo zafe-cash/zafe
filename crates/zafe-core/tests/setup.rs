@@ -162,6 +162,17 @@ async fn a_send_overtaken_by_a_later_seq_is_sealed_again() {
     })
     .await
     .unwrap();
+
+    const MICROS: u64 = 1_000_000;
+    let a_clock_ahead = |secs: u64| public(SeqCounter::default().next_seq() + secs * MICROS);
+    relay.send(me, &a_clock_ahead(290)).await.unwrap();
+    send_fresh(&relay, me, &mut SeqCounter::default(), |n| Ok(public(n)))
+        .await
+        .unwrap();
+    assert!(matches!(
+        relay.send(me, &a_clock_ahead(24 * 3600)).await,
+        Err(RelayClientError::Status { status: 400, .. })
+    ));
 }
 
 async fn view(

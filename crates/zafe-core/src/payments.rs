@@ -1689,15 +1689,20 @@ impl Reading {
             })
         });
         let mut of_each_author: BTreeMap<[u8; 32], usize> = BTreeMap::new();
-        ids.sort_by_cached_key(|id| {
-            self.facts.known(&self.state, id).map(|payment| {
-                let is_mine = me.is_some_and(|me| payment.live.approvers.contains(&me));
-                let place = of_each_author.entry(payment.author).or_default();
-                *place += 1;
-                (!is_mine, *place)
+        let mut placed: Vec<_> = ids
+            .into_iter()
+            .map(|id| {
+                let place = self.facts.known(&self.state, &id).map(|payment| {
+                    let is_mine = me.is_some_and(|me| payment.live.approvers.contains(&me));
+                    let place = of_each_author.entry(payment.author).or_default();
+                    *place += 1;
+                    (!is_mine, *place)
+                });
+                (place, id)
             })
-        });
-        ids
+            .collect();
+        placed.sort_by_key(|(place, _)| *place);
+        placed.into_iter().map(|(_, id)| id).collect()
     }
 
     fn with_a_free_coin(&self, ids: &[TxId]) -> Result<Vec<TxId>, PayError> {

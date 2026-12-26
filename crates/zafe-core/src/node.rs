@@ -252,15 +252,29 @@ impl Invite {
 #[derive(Default)]
 pub struct SeqCounter(u64);
 
+const SEQ_STEP_MICROS: u64 = 110 * 1_000_000;
+const SEQ_TRIES: u32 = 5;
+
 static LAST_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl SeqCounter {
-    pub fn next_seq(&mut self) -> u64 {
-        use std::sync::atomic::Ordering;
-        let now = SystemTime::now()
+    fn now() -> u64 {
+        SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_micros() as u64)
-            .unwrap_or(0);
+            .unwrap_or(0)
+    }
+
+    fn step_ahead(&mut self) {
+        let furthest = Self::now().saturating_add(3 * SEQ_STEP_MICROS);
+        self.0 = self
+            .0
+            .max(self.0.saturating_add(SEQ_STEP_MICROS).min(furthest));
+    }
+
+    pub fn next_seq(&mut self) -> u64 {
+        use std::sync::atomic::Ordering;
+        let now = Self::now();
         let floor = self.0;
         let mut last = LAST_SEQ.load(Ordering::SeqCst);
         loop {
@@ -285,7 +299,12 @@ pub async fn send_fresh(
     let mut attempt = 0;
     loop {
         match relay.send(me, &seal(seq.next_seq())?).await {
-            Err(RelayClientError::Status { status: 409, .. }) if attempt < 3 => attempt += 1,
+            Err(RelayClientError::Status { status: 409, .. }) if attempt < SEQ_TRIES => {
+                attempt += 1;
+                if attempt > 1 {
+                    seq.step_ahead();
+                }
+            }
             result => return Ok(result?),
         }
     }
