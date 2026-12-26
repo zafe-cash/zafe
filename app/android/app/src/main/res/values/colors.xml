@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="zafe_window">#F1F5F5</color>
-    <color name="zafe_icon_tile">#004A46</color>
+    <color name="zafe_icon_tile">#51DDD2</color>
     <color name="zafe_notification">#00736C</color>
 </resources>

@@ -160,7 +160,8 @@ stopwatch and a Z-in-circle).
 (19,37) → (63,37) → (37,63) → (81,63) with mitred joins, splits it into an upper and a
 lower piece. Patina: channel 9.5 units wide, outer corners radius ~6.4, channel corners
 ~1.3. The upper piece is patina pale #D9F5F2, the lower piece brand #51DDD2, on a deep
-verdigris tile #004A46. Monochrome, notification and tinted versions are both pieces in one
+verdigris tile #004A46. The launcher icon of this app is the exception: turquoise tile #51DDD2, pieces
+#004A46 and #00736C, so it can be told from the old app beside it. Monochrome, notification and tinted versions are both pieces in one
 colour. Wordmark: "zafe", Space Grotesk SemiBold, lower case.
 
 ## 6. Decisions and deferred ideas

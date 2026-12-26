@@ -7,9 +7,9 @@ out="$(mkdir -p "${3:?out dir}" && cd "$3" && pwd)"
 version="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' "$app/pubspec.yaml")"
 version="${ZAFE_DESKTOP_VERSION:-$version}"
 case "$network" in
-  main) id=cash.zafe.Zafe; name="Zafe"; pkg=zafe; scheme=zafe ;;
-  test) id=cash.zafe.Zafe.Testnet; name="Zafe Testnet"; pkg=zafe-testnet; scheme=zafe-testnet ;;
-  regtest) id=cash.zafe.Zafe.Regtest; name="Zafe Regtest"; pkg=zafe-regtest; scheme=zafe-regtest ;;
+  main) id=cash.zafe.Zafe; name="Zafe"; pkg=zafe; scheme=cash.zafe.app ;;
+  test) id=cash.zafe.Zafe.Testnet; name="Zafe Testnet"; pkg=zafe-testnet; scheme=cash.zafe.app.testnet ;;
+  regtest) id=cash.zafe.Zafe.Regtest; name="Zafe Regtest"; pkg=zafe-regtest; scheme=cash.zafe.app.regtest ;;
   *) echo "unknown network $network" >&2; exit 2 ;;
 esac
 work="$(mktemp -d)"

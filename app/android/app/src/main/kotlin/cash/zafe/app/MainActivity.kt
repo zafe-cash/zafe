@@ -1,4 +1,4 @@
-package xyz.zafe.zafe
+package cash.zafe.app
 
 import android.app.KeyguardManager
 import android.app.UiModeManager

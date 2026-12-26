@@ -74,15 +74,15 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>xyz.zafe.zafe.invite</string>
+			<string>cash.zafe.app.invite</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>zafe</string>
+				<string>cash.zafe.app</string>
 			</array>
 		</dict>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>xyz.zafe.zafe.payment</string>
+			<string>cash.zafe.app.payment</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>zcash</string>

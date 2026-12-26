@@ -17,7 +17,7 @@ const _densities = {
 
 final _pictures = <String, PictureInfo>{};
 
-const _tile = Color(0xFF004A46);
+const _launcherTile = Color(0xFF51DDD2);
 
 Future<PictureInfo> _load(String name) async =>
     _pictures[name] ??= await vg.loadPicture(
@@ -47,7 +47,7 @@ void main() {
   test('render app icon and splash', () async {
     for (final MapEntry(key: dpi, value: scale) in _densities.entries) {
       final dir = '$_res/mipmap-$dpi';
-      await _emit('icon_legacy', (48 * scale).round(), '$dir/ic_launcher.png');
+      await _emit('launcher', (48 * scale).round(), '$dir/ic_launcher.png');
       final adaptive = (108 * scale).round();
       await _emit(
         'adaptive_foreground',
@@ -163,7 +163,7 @@ Future<ui.Image> _sheet() async {
     final layers = rect.inflate((full - size) / 2);
     c.save();
     c.clipPath(mask(rect));
-    c.drawRect(layers, Paint()..color = _tile);
+    c.drawRect(layers, Paint()..color = _launcherTile);
     final img = await _render('adaptive_foreground', full.round());
     c.drawImageRect(
       img,
