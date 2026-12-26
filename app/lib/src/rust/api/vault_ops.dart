@@ -516,12 +516,17 @@ class EarlierPayment {
 
 class EarlierPayments {
   final bool isKnown;
+  final bool isUnread;
   final List<EarlierPayment> payments;
 
-  const EarlierPayments({required this.isKnown, required this.payments});
+  const EarlierPayments({
+    required this.isKnown,
+    required this.isUnread,
+    required this.payments,
+  });
 
   @override
-  int get hashCode => isKnown.hashCode ^ payments.hashCode;
+  int get hashCode => isKnown.hashCode ^ isUnread.hashCode ^ payments.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -529,6 +534,7 @@ class EarlierPayments {
       other is EarlierPayments &&
           runtimeType == other.runtimeType &&
           isKnown == other.isKnown &&
+          isUnread == other.isUnread &&
           payments == other.payments;
 }
 

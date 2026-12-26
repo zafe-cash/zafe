@@ -6907,11 +6907,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   EarlierPayments dco_decode_earlier_payments(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return EarlierPayments(
       isKnown: dco_decode_bool(arr[0]),
-      payments: dco_decode_list_earlier_payment(arr[1]),
+      isUnread: dco_decode_bool(arr[1]),
+      payments: dco_decode_list_earlier_payment(arr[2]),
     );
   }
 
@@ -7194,14 +7195,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LinkDraft dco_decode_link_draft(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return LinkDraft(
-      readerHex: dco_decode_String(arr[0]),
-      cursor: dco_decode_u_64(arr[1]),
-      uri: dco_decode_String(arr[2]),
-      createdAt: dco_decode_u_64(arr[3]),
-      expiresAt: dco_decode_u_64(arr[4]),
+      id: dco_decode_String(arr[0]),
+      readerHex: dco_decode_String(arr[1]),
+      cursor: dco_decode_u_64(arr[2]),
+      uri: dco_decode_String(arr[3]),
+      createdAt: dco_decode_u_64(arr[4]),
+      expiresAt: dco_decode_u_64(arr[5]),
     );
   }
 
@@ -9070,8 +9072,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   EarlierPayments sse_decode_earlier_payments(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_isKnown = sse_decode_bool(deserializer);
+    var var_isUnread = sse_decode_bool(deserializer);
     var var_payments = sse_decode_list_earlier_payment(deserializer);
-    return EarlierPayments(isKnown: var_isKnown, payments: var_payments);
+    return EarlierPayments(
+      isKnown: var_isKnown,
+      isUnread: var_isUnread,
+      payments: var_payments,
+    );
   }
 
   @protected
@@ -9364,12 +9371,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   LinkDraft sse_decode_link_draft(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
     var var_readerHex = sse_decode_String(deserializer);
     var var_cursor = sse_decode_u_64(deserializer);
     var var_uri = sse_decode_String(deserializer);
     var var_createdAt = sse_decode_u_64(deserializer);
     var var_expiresAt = sse_decode_u_64(deserializer);
     return LinkDraft(
+      id: var_id,
       readerHex: var_readerHex,
       cursor: var_cursor,
       uri: var_uri,
@@ -11773,6 +11782,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.isKnown, serializer);
+    sse_encode_bool(self.isUnread, serializer);
     sse_encode_list_earlier_payment(self.payments, serializer);
   }
 
@@ -11986,6 +11996,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_link_draft(LinkDraft self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
     sse_encode_String(self.readerHex, serializer);
     sse_encode_u_64(self.cursor, serializer);
     sse_encode_String(self.uri, serializer);

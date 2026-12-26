@@ -220,11 +220,14 @@ out. So a transaction that spends such a coin can never be mined beside it: the 
 - **The limit**: the ended payment still counts for its period, unless the new one spends such a coin. Then only the
   larger of the two counts. It never counts beside what took its place.
 - The proposer's app adds the coin, whatever its size, next to the others. The approvers' apps check it. It must add
-  one only for payments that may still go out. Those of one signer alone are added while they fit, so they can't fill
-  a payment (tested with ten in a 2-of-3, 3-of-5 and 5-of-6).
-- **Every other payment** takes a returned coin too when that adds no input and no fee, and is never refused for
-  lack of one. It narrows the case of a payee who gives a truly different address while the server lies. It isn't
-  added as an extra input: one input is 17 to 39 kB, about as much as an ordinary payment, so the fee would double.
+  one only for payments that may still go out. For one to the same payee with fewer than k approvals it takes a
+  coin only if that adds no input and no fee and no open payment spends it, so such payments can't fill a payment
+  (tested with ten in a 2-of-3, 3-of-5 and 5-of-6) and don't make two others collide. Without it, whoever approved
+  the ended one refuses, and proposes it again.
+- **A payment to anyone else** goes on as usual and never takes a returned coin for safety's sake. What stays open: a payee
+  who gives a truly different address while the server lies. (Tried and taken out, review 14: taking a returned coin
+  for any payee whenever it cost nothing made unrelated payments collide after every cancel.) If there is a choice, the required coin
+  is one no open payment spends.
 - **Amounts are checked against the chain**: a payment that states another amount for a coin the phone knows is
   ignored. It can never be mined, and k removed signers could otherwise log one at the earlier vault and make every
   payment wait.
@@ -236,7 +239,10 @@ out. So a transaction that spends such a coin can never be mined beside it: the 
 - **Nobody can block others with it**: an ended payment only matters with k approvals or this phone's own. It holds
   no coins.
 - **Member changes**: payments of the earlier vault count the same way for those who were there. A phone restored from
-  an older backup reads the earlier log from the server again. A new member doesn't have it: see below.
+  a backup reads the earlier log again, from the server the vault used then (`before.relay`). It takes that log for
+  whole only if it contains the change that made the next vault, with k approvals: the new vault's ID is the start of that
+  change's ID. Until then Home and Status say "Earlier payments aren't read yet" (`Reading::is_unread`), and
+  the phone asks again after a minute. A new member doesn't have the log: see below.
 - **A cancel at the earlier address** pays that address back. A payment from the new one can't spend that coin: move
   the money over (the late-money card), then its descendant counts. That needs enough holders of the old keys; without
   them it's the date or the second server, as for any other.
@@ -250,10 +256,16 @@ the way on is on the phone that refuses: **Propose again** there makes the same 
 through the usual review). `Desk::plan` treats the refused one as given up: the new one names it in `replaces`, and
 spends one of its coins *and* one that rules out the cancelled payment. Of the three only one can ever be mined, and
 if two members do it at once, one of theirs. The refusing member's approval counts, the newcomer approves the new
-one. No new kind of log entry is needed. The newcomer's page opens the new one (`Desk::proposed_again`), and after a
-day without an answer it says to ask. Without a free coin the refusing page gives the date instead. On mainnet it is
+one. No new kind of log entry is needed. The newcomer's page opens the new one (`Desk::proposed_again`), and after
+four hours without an answer, and once its 24 hours are over, it says to ask. Without a free coin the refusing page gives the date instead. On mainnet it is
 rare: once the second server confirms the cancel, the newcomer's own payment is approved as it is. A request from a
 linked computer is planned on its phone, so the same holds.
+
+**A payment taken back or being cancelled, then made again.** Its author's signature is in the log, so k − 1 dishonest
+members can still finish it. The new payment to that payee replaces it (spends one of its coins) if any record of it was
+taken back, whatever a copy says. If someone logged a copy or an approval first, it can't be taken back and its cancel needs k
+signatures. While that cancel waits and the payment has fewer than k approvals, the new payment replaces both; once the
+cancel has k, a payment to that payee waits until it is mined (`CancelFirst`).
 
 **A payment that ran out while a server hid it** (`Facts::ran_out_unseen`): it had k approvals, it is past its time
 and one of its coins still looks unspent. A new payment to the same address has to spend one of its coins, if one is

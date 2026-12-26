@@ -215,7 +215,11 @@ class RecordingProposals extends ProposalsNotifier {
     this.failCancel,
     this.after,
     this.error,
-    this.earlier = const rust.EarlierPayments(isKnown: true, payments: []),
+    this.earlier = const rust.EarlierPayments(
+      isKnown: true,
+      isUnread: false,
+      payments: [],
+    ),
     this.serverClock,
     this.contact,
     this.backups = const {},
@@ -440,6 +444,7 @@ List<Override> vaultOverrides({
   rust.PaymentQuote? again,
   rust.ChainClockInfo? serverClock,
   rust.ContactInfo? contact,
+  bool isEarlierUnread = false,
   Set<String> backups = const {},
   rust.SentBefore before = const rust.SentBefore(payments: [], unlogged: []),
   SignerNames? names,
@@ -460,6 +465,11 @@ List<Override> vaultOverrides({
             error: relayError,
             serverClock: serverClock,
             contact: contact,
+            earlier: rust.EarlierPayments(
+              isKnown: !isEarlierUnread,
+              isUnread: isEarlierUnread,
+              payments: const [],
+            ),
             backups: backups,
             running: sends,
           )

@@ -65,7 +65,9 @@ extension _DeskProposal on _ProposalScreenState {
             past: past,
             send: send,
             isWatching: linked,
-            aside: linked && !pastExpiry(p, clock) ? linkedAside(p) : null,
+            aside: linked && p.proposedAgain == null && !pastExpiry(p, clock)
+                ? linkedAside(p)
+                : null,
             onAlert: _alertOpens(model),
           ),
         ),

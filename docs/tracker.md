@@ -91,6 +91,13 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       it, with coins of both (2026-12-26, [spec](bonsai-spec.md#a-payment-that-ended-because-another-was-mined)).
 - [x] Review 13a (2026-12-26): one stuck coin no longer blocks moving late money, payees are compared by receiver, and
       one signer's dead payments can't fill a payment (`tests/dead_payments.rs`, `tests/members.rs`).
+- [x] Review 14 (2026-12-26): safety rules read every record of a payment (`EveryRecord`), the optional returned coin is
+      gone, a false "proposed again" isn't shown, a handled request is remembered by its message.
+- [ ] A restored phone reads the log of an earlier vault only from the server that vault used. If that server is gone (a
+      reason to move), it can't, and says so for good. Ideas: put the earlier logs in the backup, or copy them along when
+      the vault moves. The others still refuse a payment that could go out twice.
+- [ ] An earlier log that ends after the approved change but before its last entries is taken for whole. What can be missing
+      are payments approved between that approval and the move; they share coins with the move.
 - [ ] k newcomers who all lack the earlier log can approve a payment to a payee the earlier group cancelled one to; if
       the server lied about that cancel, both could go out. It needs k of them new at once, a lying server and the
       same payee within the cancelled payment's time. They could read the earlier log from the server, as a restored

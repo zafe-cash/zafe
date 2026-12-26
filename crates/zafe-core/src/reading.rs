@@ -71,6 +71,7 @@ impl OwnKey for Viewer {
 pub(crate) struct Past {
     pub(crate) states: Vec<VaultState>,
     pub(crate) before: Option<MailboxId>,
+    pub(crate) is_unread: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -86,6 +87,7 @@ pub struct Reading {
     pub(crate) facts: Facts,
     pub(crate) earlier: Vec<VaultState>,
     pub(crate) before: Option<MailboxId>,
+    pub(crate) is_unread: bool,
 }
 
 impl Reading {
@@ -148,6 +150,7 @@ impl Reading {
             facts,
             earlier: past.states,
             before: past.before,
+            is_unread: past.is_unread,
         })
     }
 
@@ -167,6 +170,7 @@ impl Reading {
             facts: facts.seen_by(viewer),
             earlier: past.states,
             before: past.before,
+            is_unread: past.is_unread,
         }))
     }
 }

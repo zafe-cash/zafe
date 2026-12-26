@@ -166,6 +166,23 @@ void main() {
         path: '/proposal/w',
         () => linkedHome(items: [waiting]),
       ),
+      DeskShot(
+        '30b-linked-again',
+        path: '/proposal/a',
+        () => linkedHome(
+          items: [
+            pay(
+              'a',
+              waits: false,
+              again: const rust.ProposedAgainInfo(
+                id: 'n',
+                author: ravi,
+                iApproved: false,
+              ),
+            ),
+          ],
+        ),
+      ),
       DeskShot('31-big', path: '/proposal/big', () => bigHome()),
       DeskShot('32-five-of-nine', path: '/proposal/n2', () => nineHome()),
       DeskShot(

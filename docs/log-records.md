@@ -43,7 +43,13 @@ A signature does cover the coin values. An approval given to a true record isn't
    had read it. A name added later ends nothing.
 
 Replay never decides which record is true: it reads no chain. It keeps the records and the stops. `Facts`
-picks, with the coins of the chain (`Facts::known`). Without a chain (a cancel from the log alone), the
+picks, with the coins of the chain (`Facts::shown`).
+
+**Two accessors, two uses.** `shown`/`shown_payments` give one record as a `LoggedPayment`: for what a phone
+shows, approves, declines and sends. `every_record`/`every_payment` give an `EveryRecord`: for every rule
+that keeps money safe. Its records can be asked only together (`any`, `find`, `payees`), so such a rule can't
+pick one. Review 14: "given up" read the shown record. A copy logged after a payment was taken back hid that, the next
+payment no longer replaced it, and the payee could be paid twice (`tests/repeats.rs`). Without a chain (a cancel from the log alone), the
 record with the most approvals is taken, then the first.
 
 Why 6 holds together: an honest phone signs only the first true record, and all phones see the same log
@@ -79,13 +85,15 @@ For each: can one more record of the same transaction (a) weaken a true one, (b)
 | `ChangeDecline`, `PolicyDecline` | the change's ID; shown, read by no rule | no | no |
 | `TakeBack` | the author's own payment, before anyone else logs or approves it (3) | no | no |
 | `Facts::live`: limit, held coins, `rivals` | the union (5) | no: more only counts more | no: a false record isn't possible |
-| `status`, the list, `competing`, `given_up`, `cancelling` | the known record (6) | no | no |
+| `status`, the list, `competing` | the shown record (6) | no | no |
+| `given_up`, `given_up_to`, `cancelling`, `cancelling_before`, `refused_here`, `Facts::ended`, `approved_before`, `may_land`, `meets_a_ready_cancel` | every record (`EveryRecord`): one that was taken back, approved here or cancelled is enough; payees come from the records found true, or from all if none is | no | no: a false record adds no payee while a true one is there |
+| `proposed_again` | the shown record, and only if it is true | no | no |
 | `still_replaced`, what a payment replaces | every record's names that share a coin | no: they conflict on the chain | no: a name that shares none is dropped |
-| `may_still_land`, `blocker_of`, `in_the_way`, `busy`, `may_act` | the known record (6) | no: k approvals make it the known one | only through the one-member cancel |
+| `may_still_land`, `blocker_of`, `in_the_way`, `busy`, `may_act` | the shown record (6) | no: k approvals make it the shown one | only through the one-member cancel |
 | Judging a set as of its place (`AsOf`) | records logged before it, then the union | no | no |
 | Leaving out a change's own sets | records of that change's moves, not their IDs | no | no |
-| `fate`, `was_called_off` | the known record, and names logged before k approvals (6, 7) | no: relogging a mined cancel or adding a name ends nothing | no: a way out is joined only if a record says what it stops |
-| `way_out_of`, `coin_to_take_back`, `others_holding`, late and combined coins | the known record (6) and the union (5) | no | no |
+| `fate`, `was_called_off` | the shown record, and names logged before k approvals (6, 7) | no: relogging a mined cancel or adding a name ends nothing | no: a way out is joined only if a record says what it stops |
+| `way_out_of`, `coin_to_take_back`, `others_holding`, late and combined coins | the shown record (6) and the union (5) | no | no |
 | `keep_approved`, sending | records with k approvals of their own; the file is the finished transaction. A cancel deletes it unless it is also a move with k approvals | no: a cancel others can sign goes out first | no: one nobody can sign deletes nothing of a move |
 | `relay_move::droppable` | entries only; an approval or a cancel is never dropped | no | no |
 

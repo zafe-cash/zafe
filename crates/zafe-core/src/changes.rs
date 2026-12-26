@@ -300,7 +300,7 @@ impl Facts {
     }
 
     fn goes_home_instead(&self, state: &VaultState, spender: &TxId, id: &TxId) -> bool {
-        self.known(state, spender)
+        self.shown(state, spender)
             .is_some_and(|known| known.purpose == Purpose::ToOurselves)
             && state.agreed_to_stop(spender, id)
     }
@@ -567,16 +567,16 @@ impl Facts {
     }
 
     pub(crate) fn may_land(&self, state: &VaultState, vault: usize) -> Vec<Blocker> {
-        let payments = self.known_payments(state);
+        let payments = self.every_payment(state);
         let mut found: Vec<Blocker> = payments
             .iter()
-            .filter(|payment| self.may_still_land(payment))
-            .map(|payment| self.blocker_of(payment))
+            .filter_map(|payment| payment.find(|record| self.may_still_land(record)))
+            .map(|record| self.blocker_of(record))
             .collect();
         let history = &self.view.history;
         let known: Vec<TxId> = payments
             .iter()
-            .filter(|payment| self.may_still_land(payment))
+            .filter_map(|payment| payment.find(|record| self.may_still_land(record)))
             .flat_map(|payment| {
                 let live = &payment.live;
                 let spender = history.spender_of(&live.id, &live.coins);
@@ -854,8 +854,7 @@ impl Reading {
     }
 
     pub fn predates_this_phone(&self, height: u32) -> bool {
-        let earlier_vaults = self.state.earlier.len();
-        if self.earlier.len() >= earlier_vaults {
+        if !self.lacks_earlier_logs() {
             return false;
         }
         self.facts
@@ -2036,7 +2035,7 @@ impl Reading {
     }
 
     pub fn lacks_earlier_logs(&self) -> bool {
-        self.earlier.len() < self.state.earlier.len()
+        self.is_unread || self.earlier.len() < self.state.earlier.len()
     }
 
     pub fn seat_since(&self) -> Option<u32> {
@@ -2114,7 +2113,7 @@ impl<S: ChainServer> Desk<'_, S> {
             .filter(|payment| payment.shares_a_coin(&moved))
             .map(|payment| payment.id)
             .collect();
-        for payment in self.known_payments() {
+        for payment in self.shown_payments() {
             let id = payment.live.id;
             let is_new = given_up.contains(&id) && !replaces.contains(&id);
             if is_new && payment.live.shares_a_coin(&moved) {
@@ -2566,7 +2565,7 @@ impl Reading {
                     required: old.required(),
                     can_sign: self.viewer.can_sign_for(old),
                     move_payment: self
-                        .known_payments()
+                        .shown_payments()
                         .into_iter()
                         .filter(|payment| payment.purpose == Purpose::FromOld { set: old.set() })
                         .find(|payment| {
@@ -2587,7 +2586,7 @@ impl<S: ChainServer> Desk<'_, S> {
         rng: &mut R,
     ) -> Result<Vec<TxId>, PayError> {
         let waiting: Vec<TxId> = self
-            .known_payments()
+            .shown_payments()
             .into_iter()
             .filter(|payment| matches!(payment.purpose, Purpose::FromOld { .. }))
             .filter(|payment| self.status(payment) == PaymentStatus::Open)

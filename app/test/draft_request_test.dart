@@ -140,6 +140,7 @@ void main() {
                 'zcash:$_address?amount=12.5',
                 created,
                 draft: LinkedDraft(
+                  id: 'request',
                   cursor: BigInt.one,
                   vaultId: _vaultId,
                   expiresAt: created.add(const Duration(minutes: 10)),

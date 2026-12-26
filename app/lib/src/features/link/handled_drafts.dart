@@ -5,13 +5,13 @@ import '../../rust/api/link.dart' show LinkDraft;
 String handledDraftsKey(String vaultId) => 'zafe_handled_drafts_$vaultId';
 
 extension HandledDraftKey on LinkDraft {
-  String get _handledKey => '$expiresAt:$cursor';
+  String get _handledKey => '$expiresAt:$id';
 }
 
 abstract final class HandledDrafts {
   static Future<void> add(
     String vaultId, {
-    required BigInt cursor,
+    required String id,
     required DateTime expiresAt,
   }) async {
     final prefs = await SharedPreferences.getInstance();
@@ -19,7 +19,7 @@ abstract final class HandledDrafts {
     final all = {
       for (final key in _read(prefs, vaultId))
         if (_expiry(key) > now) key,
-      '${expiresAt.millisecondsSinceEpoch ~/ 1000}:$cursor',
+      '${expiresAt.millisecondsSinceEpoch ~/ 1000}:$id',
     };
     await prefs.setStringList(handledDraftsKey(vaultId), [...all]);
   }

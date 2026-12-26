@@ -59,6 +59,7 @@ impl Computer<'_> {
                 .before
                 .as_ref()
                 .map(|view| view.descriptor.vault_id),
+            is_unread: false,
         }
     }
 

@@ -214,8 +214,8 @@ either. The ones that lose money when broken:
 - **A transaction ID names no record** ([docs/log-records.md](docs/log-records.md)): it doesn't cover coin
   values, purpose or cancel, and any member can log it first. Records are never replaced, removed or refused
   because of an earlier one. Consent (`Approval`, `TakeBack`) names a record; a stop (`Cancel`, `Decline`)
-  counts for the transaction; safety reads the union (`Facts::live`); every phone acts on the same record
-  (`Facts::known`, first true one). Never look a payment up by ID in `state.payments` or decide by
+  counts for the transaction; safety reads the union (`Facts::live`, `Facts::every_record`); every phone acts on the same record
+  (`Facts::shown`, first true one). Never look a payment up by ID in `state.payments` or decide by
   `state.payment` where `Facts` is at hand.
 - **The limit reads `Facts::left`**, which dates a payment by its own evidence (`Movement::at_least_at`) and
   adds approved ones of the earlier log.
@@ -300,10 +300,13 @@ either. The ones that lose money when broken:
   `ZAFE_MEMBER_FIRST_SEED`): seven scenarios, and the default seven seeds fail when one of their rules is
   switched off. Add a scenario with each new rule and check that.
 - **A payment that looks over can still be mined until its expiry** (taken back, declined or
-  late: `Desk::is_given_up`), because other software can add the missing signatures. A new
+  late: `Desk::is_given_up`; or short of approvals with a cancel proposed that others must sign), because other software
+  can add the missing signatures. A new
   payment to the same payee spends a coin of each (`Desk::plan`), or the payee is paid twice. Never show such a
   payment as safe. `Facts::still_replaced` drops replaced payments that expired, or later approvals fail.
-- **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide.
+- **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide. So does the
+  coin that rules out an ended payment, if there is a choice; a replaced payment's coin is always the largest, so that
+  two repeats of it collide on purpose.
 - `test-faults` (zafe-core, on only in its own dev-dependencies) lets a test make a proposer seal a wrong log
   key. Nothing else may read it.
 - `test-delay` shortens only the delay. It doesn't compile in release and is refused on mainnet.

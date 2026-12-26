@@ -289,6 +289,7 @@ pub fn is_link_kind(kind: Kind) -> bool {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Received {
+    pub id: [u8; 32],
     pub cursor: u64,
     pub message: LinkMessage,
 }
@@ -320,13 +321,17 @@ pub async fn read(
                 inbox.dropped.push(c);
                 continue;
             }
-            match envelope
+            let message = envelope
                 .open(me, sender)
                 .ok()
                 .and_then(|b| LinkMessage::from_padded(&b).ok())
-                .filter(|m| m.kind() == envelope.header.kind)
-            {
-                Some(message) => inbox.messages.push(Received { cursor: c, message }),
+                .filter(|m| m.kind() == envelope.header.kind);
+            match message.zip(envelope.digest().ok()) {
+                Some((message, id)) => inbox.messages.push(Received {
+                    id,
+                    cursor: c,
+                    message,
+                }),
                 None => inbox.dropped.push(c),
             }
         }

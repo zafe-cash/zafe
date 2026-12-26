@@ -150,6 +150,9 @@ StatusWords statusWords(
       offersServer: true,
     );
   }
+  if (ref.watch(earlierUnreadProvider)) {
+    return const StatusWords(title: kEarlierUnread, body: kEarlierUnreadWhy);
+  }
   final unproven = unprovenWords(ref.watch(unprovenSpendsProvider));
   if (unproven != null) {
     return StatusWords(

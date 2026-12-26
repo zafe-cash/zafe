@@ -730,7 +730,7 @@ void main() {
       ),
       draftNotice(
         vaultName: 'Grants',
-        cursor: '1',
+        id: '1',
         payments: [
           ScannedPayment(
             address: 'uregtest1abcdefghijklmnopqrstuvwxyz',

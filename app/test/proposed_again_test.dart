@@ -127,20 +127,41 @@ void main() {
       }
     });
 
-    test('after a day without an answer says to ask', () {
+    test('after some hours without an answer says to ask', () {
       for (final waits in [true, false]) {
         final p = hers(waits: waits);
         PaymentPageModel after(Duration time) =>
             paymentPage(inputOf(p, clock: clockAt(proposedAt.add(time))));
+        expect(after(const Duration(hours: 3)).note, isNull);
         expect(
-          after(const Duration(hours: 20)).nextBody,
-          isNot(contains('Nobody else')),
-        );
-        expect(
-          after(const Duration(hours: 25)).nextBody,
+          after(const Duration(hours: 5)).note,
           'Nobody else has approved it yet. Ask Maya or Ravi what Zafe shows them.',
         );
       }
+    });
+
+    test('once its time is over says to ask before proposing again', () {
+      final model = paymentPage(
+        inputOf(hers(stage: rust.ProposalStage.notApproved)),
+      );
+      expect(
+        model.note,
+        startsWith(
+          'Nobody else approved it. Ask Maya or Ravi why before '
+          'you propose it again.',
+        ),
+      );
+      final short = pay(
+        'a',
+        author: me,
+        approvals: [me, ravi],
+        threshold: 3,
+        stage: rust.ProposalStage.notApproved,
+      );
+      expect(
+        paymentPage(inputOf(short)).note ?? '',
+        isNot(contains('Nobody else')),
+      );
     });
 
     test('after a decline says to ask why first', () {

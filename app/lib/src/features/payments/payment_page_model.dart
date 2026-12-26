@@ -599,7 +599,7 @@ String? _askWhy(PaymentPageInput input) {
       : 'Ask ${joinAnd(who)} why before you propose it again.';
 }
 
-const _quietAfter = Duration(days: 1);
+const _quietAfter = Duration(hours: 4);
 
 String? _askThem(PaymentPageInput input, List<String> undecided) {
   final p = input.proposal;
@@ -612,6 +612,15 @@ String? _askThem(PaymentPageInput input, List<String> undecided) {
   final rest = input.others(undecided);
   if (rest.isEmpty) return null;
   return 'Nobody else has approved it yet. Ask ${nameSome(rest)} what Zafe shows them.';
+}
+
+String? _askWhyNobody(PaymentPageInput input) {
+  final p = input.proposal;
+  if (p.approvals.any((m) => m != input.me)) return null;
+  final rest = input.others(input.members);
+  return rest.isEmpty
+      ? null
+      : 'Nobody else approved it. Ask ${nameSome(rest)} why before you propose it again.';
 }
 
 PaymentPageModel _pageOf(PaymentPageInput input) {
@@ -665,7 +674,8 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         return PaymentPageModel(
           title: 'Proposed',
           nextTitle: _needs(p),
-          nextBody: _askThem(input, undecided) ?? pair ?? _byThenOut(input),
+          nextBody: pair ?? _byThenOut(input),
+          note: _askThem(input, undecided),
           ring: _approvalShare(input),
           buttons: const [
             PageButton(PageAct.tellThem, PageButtonStyle.quiet),
@@ -678,13 +688,13 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         title: 'Proposed',
         nextTitle: _needs(p),
         nextBody:
-            _askThem(input, undecided) ??
             pair ??
             (rest.isEmpty
                 ? null
                 : p.threshold - p.approvals.length > 1
                 ? 'Goes out when ${p.threshold - p.approvals.length} more approve.'
                 : 'Goes out when ${nameSome(rest)} approves.'),
+        note: _askThem(input, undecided),
         icon: AppIcons.users,
         buttons: [
           const PageButton(PageAct.tellThem, PageButtonStyle.quiet),
@@ -715,7 +725,9 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         nextTitle: 'Not approved in time',
         nextBody: kWontSend,
         approvalsWorkUntil: _approvalsWorkUntil(input),
-        note: p.isMine ? _againNote(input) : null,
+        note: p.isMine
+            ? _joined([?_askWhyNobody(input), ?_againNote(input)])
+            : null,
         buttons: [
           if (p.isMine)
             const PageButton(PageAct.proposeAgain, PageButtonStyle.filled),

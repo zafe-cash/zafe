@@ -165,6 +165,7 @@ class LinkCodeInfo {
 enum LinkDevice { other, windows, mac, linux }
 
 class LinkDraft {
+  final String id;
   final String readerHex;
   final BigInt cursor;
   final String uri;
@@ -172,6 +173,7 @@ class LinkDraft {
   final BigInt expiresAt;
 
   const LinkDraft({
+    required this.id,
     required this.readerHex,
     required this.cursor,
     required this.uri,
@@ -181,6 +183,7 @@ class LinkDraft {
 
   @override
   int get hashCode =>
+      id.hashCode ^
       readerHex.hashCode ^
       cursor.hashCode ^
       uri.hashCode ^
@@ -192,6 +195,7 @@ class LinkDraft {
       identical(this, other) ||
       other is LinkDraft &&
           runtimeType == other.runtimeType &&
+          id == other.id &&
           readerHex == other.readerHex &&
           cursor == other.cursor &&
           uri == other.uri &&

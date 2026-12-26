@@ -1022,7 +1022,7 @@ VaultFacts draftFacts({
   others: {
     NoticeKind.drafts: [
       for (final d in drafts)
-        ItemNow('$kDraftPrefix${d.cursor}', const [
+        ItemNow('$kDraftPrefix${d.id}', const [
           'draft',
         ], notice: _draftNotice(vaultName, d, hideAmounts: hideAmounts)),
     ],
@@ -1040,7 +1040,7 @@ Notice _draftNotice(
   );
   return draftNotice(
     vaultName: vaultName,
-    cursor: draft.cursor.toString(),
+    id: draft.id,
     payments: request.problem.isEmpty ? request.payments : const [],
     hideAmounts: hideAmounts,
   );
@@ -1048,7 +1048,7 @@ Notice _draftNotice(
 
 Notice draftNotice({
   required String vaultName,
-  required String cursor,
+  required String id,
   required List<rust.ScannedPayment> payments,
   required bool hideAmounts,
 }) {
@@ -1058,7 +1058,7 @@ Notice draftNotice({
       : '${payments.length} recipients';
   const open = 'Open Zafe to check it.';
   return Notice(
-    '$kDraftPrefix$cursor',
+    '$kDraftPrefix$id',
     locked: const NoticeText('A payment from your computer', open),
     full: NoticeText(
       '$vaultName: payment from your computer',

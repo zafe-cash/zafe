@@ -33,9 +33,10 @@ class _Api extends FakeApi {
   }
 }
 
-LinkDraft _draft(int cursor, {int minutes = 8}) {
+LinkDraft _draft(int cursor, {String? id, int minutes = 8}) {
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   return LinkDraft(
+    id: id ?? 'message $cursor',
     readerHex: 'aa',
     cursor: BigInt.from(cursor),
     uri: 'zcash:draft$cursor',
@@ -93,7 +94,12 @@ void main() {
     expect(await shown(c), [one.uri, two.uri]);
     await c
         .read(linkDraftsProvider.notifier)
-        .clear(vaultId, cursor: one.cursor, expiresAt: draftExpiry(one));
+        .clear(
+          vaultId,
+          id: one.id,
+          cursor: one.cursor,
+          expiresAt: draftExpiry(one),
+        );
     expect(await shown(c), [two.uri]);
 
     api
@@ -110,9 +116,34 @@ void main() {
     final old = _draft(1, minutes: 3);
     await c
         .read(linkDraftsProvider.notifier)
-        .clear(vaultId, cursor: old.cursor, expiresAt: draftExpiry(old));
-    api.drafts = [_draft(1)];
+        .clear(
+          vaultId,
+          id: old.id,
+          cursor: old.cursor,
+          expiresAt: draftExpiry(old),
+        );
+    api.drafts = [_draft(1, id: 'another message')];
     expect(await shown(c), hasLength(1));
+  });
+
+  test('a handled request the server delivers again under another number stays '
+      'gone', () async {
+    final c = open();
+    final old = _draft(1);
+    await c
+        .read(linkDraftsProvider.notifier)
+        .clear(
+          vaultId,
+          id: old.id,
+          cursor: old.cursor,
+          expiresAt: draftExpiry(old),
+        );
+    api.drafts = [_draft(9, id: old.id)];
+    expect(await shown(c), isEmpty);
+    expect(
+      [for (final (_, cursor) in api.cleared) cursor],
+      [old.cursor, BigInt.from(9)],
+    );
   });
 
   test('a request paid from another vault clears where it came from', () async {
@@ -122,7 +153,12 @@ void main() {
     final one = _draft(1);
     await c
         .read(linkDraftsProvider.notifier)
-        .clear(other.id, cursor: one.cursor, expiresAt: draftExpiry(one));
+        .clear(
+          other.id,
+          id: one.id,
+          cursor: one.cursor,
+          expiresAt: draftExpiry(one),
+        );
     expect(api.cleared.single.$1, other.material);
     expect((await HandledDrafts.split(vaultId, [one])).handled, isEmpty);
   });

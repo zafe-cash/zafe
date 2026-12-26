@@ -221,7 +221,9 @@ class _Case {
     this.aside = const [],
     this.sends = const {},
     this.reading,
+    this.isEarlierUnread = false,
   });
+  final bool isEarlierUnread;
   final StillReading? reading;
   final Map<String, SendState> sends;
   final bool busy;
@@ -1119,7 +1121,7 @@ List<_Case> _cases() => [
   _Case(
     'nobody-answered',
     '/proposal/a',
-    clockNow: proposedAt.add(const Duration(hours: 30)),
+    clockNow: proposedAt.add(const Duration(hours: 5)),
     items: [_newcomers(author: me)],
   ),
   _Case('review-within', '/send?amount=12.5&memo=Audit', quote: quoteOf()),
@@ -1354,6 +1356,8 @@ List<_Case> _cases() => [
       pay('a', steps: [_steps.first], payments: [toFullAddress]),
     ],
   ),
+  _Case('home-earlier-unread', '/home', items: [_sent1], isEarlierUnread: true),
+  const _Case('status-earlier-unread', '/status', isEarlierUnread: true),
   _Case('status-hides', '/status', contact: contactWith(knowMore: [maya])),
   _Case(
     'pay-cancelling-slow',
@@ -2749,6 +2753,7 @@ final _mineOnly = _computers([_computer(_reader, 'Linux computer')]);
 rust_link.LinkDraft _draftOf(String uri) {
   final at = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   return rust_link.LinkDraft(
+    id: 'request',
     readerHex: _reader,
     cursor: BigInt.one,
     uri: uri,
@@ -3086,6 +3091,7 @@ void main() {
               null => c.serverClock,
             },
             contact: c.contact,
+            isEarlierUnread: c.isEarlierUnread,
             backups: c.backups,
             names: c.isNine ? _nineNames : null,
             before: c.before,

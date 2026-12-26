@@ -1,6 +1,6 @@
 use zafe_proto::{Identity, IdentityPublic, MailboxId};
 
-use super::{ack, read, send, LinkError, LinkMessage, CODE_CLOCK_SKEW_SECS};
+use super::{ack, read, send, LinkError, LinkMessage, Received, CODE_CLOCK_SKEW_SECS};
 use crate::node::NodeError;
 
 pub const DRAFT_LIFETIME_SECS: u64 = 600;
@@ -43,6 +43,7 @@ pub async fn send_draft(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft {
+    pub id: [u8; 32],
     pub cursor: u64,
     pub uri: String,
     pub created_at: u64,
@@ -60,13 +61,19 @@ pub struct Drafts {
     pub stale: Vec<u64>,
 }
 
-pub fn sort(messages: Vec<(u64, LinkMessage)>, now: u64) -> Drafts {
+pub fn sort(messages: Vec<Received>, now: u64) -> Drafts {
     let mut out = Drafts::default();
-    for (cursor, message) in messages {
+    for Received {
+        id,
+        cursor,
+        message,
+    } in messages
+    {
         let LinkMessage::Draft { uri, created_at } = message else {
             continue;
         };
         let draft = Draft {
+            id,
             cursor,
             uri,
             created_at,
@@ -89,12 +96,7 @@ pub async fn drafts(
     now: u64,
 ) -> Result<(Drafts, Vec<u64>), NodeError> {
     let inbox = read(relay, me, label, reader).await?;
-    let messages = inbox
-        .messages
-        .into_iter()
-        .map(|r| (r.cursor, r.message))
-        .collect();
-    Ok((sort(messages, now), inbox.dropped))
+    Ok((sort(inbox.messages, now), inbox.dropped))
 }
 
 pub async fn clear(
@@ -110,6 +112,14 @@ pub async fn clear(
 mod tests {
     use super::*;
 
+    fn received(cursor: u8, message: LinkMessage) -> Received {
+        Received {
+            id: [cursor; 32],
+            cursor: cursor.into(),
+            message,
+        }
+    }
+
     fn draft(uri: &str, created_at: u64) -> LinkMessage {
         LinkMessage::Draft {
             uri: uri.into(),
@@ -122,13 +132,13 @@ mod tests {
         let now = 10_000;
         let sorted = sort(
             vec![
-                (1, draft("zcash:u1a?amount=1", now - 10)),
-                (2, draft("zcash:u1b?amount=1", now - DRAFT_LIFETIME_SECS)),
-                (3, draft("zcash:u1c?amount=1", now + 3600)),
-                (4, draft("bitcoin:abc", now)),
-                (5, draft(&format!("zcash:{}", "a".repeat(3000)), now)),
-                (6, LinkMessage::Sync { names: vec![] }),
-                (7, draft("ZCASH:u1d?amount=2", now - 5)),
+                received(1, draft("zcash:u1a?amount=1", now - 10)),
+                received(2, draft("zcash:u1b?amount=1", now - DRAFT_LIFETIME_SECS)),
+                received(3, draft("zcash:u1c?amount=1", now + 3600)),
+                received(4, draft("bitcoin:abc", now)),
+                received(5, draft(&format!("zcash:{}", "a".repeat(3000)), now)),
+                received(6, LinkMessage::Sync { names: vec![] }),
+                received(7, draft("ZCASH:u1d?amount=2", now - 5)),
             ],
             now,
         );

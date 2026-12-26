@@ -904,6 +904,7 @@ pub struct EarlierPayment {
 
 pub struct EarlierPayments {
     pub is_known: bool,
+    pub is_unread: bool,
     pub payments: Vec<EarlierPayment>,
 }
 
@@ -914,6 +915,7 @@ pub fn payments_before_member_changes(
     let seen = source.viewing()?.recent_overview(&lightwalletd_url)?;
     Ok(EarlierPayments {
         is_known: seen.knows_earlier_payments,
+        is_unread: seen.earlier_payments_unread,
         payments: seen
             .paid_before
             .iter()

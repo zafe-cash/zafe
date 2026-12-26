@@ -40,6 +40,14 @@ const kDontApproveYet = 'Don\'t approve';
 const kCheckServer = 'Check server';
 const kFundsSafe = 'Your funds are safe.';
 const kBehind = 'A bit behind';
+const kEarlierUnread = 'Earlier payments aren\'t read yet';
+const kEarlierUnreadWhy =
+    'Zafe can\'t reach the payments from before this vault\'s signers changed. If one of them was cancelled, paying the same person now could pay twice. Ask another signer before you pay or approve.';
+
+final earlierUnreadProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(proposalsProvider.select((p) => p.earlier?.isUnread ?? false)),
+);
 
 String behindBody(String newest) =>
     'You can still pay and approve. The Zcash server\'s newest block is from $newest, so dates may run late.';
@@ -224,6 +232,8 @@ List<TrustNews> trustNews(WidgetRef ref) {
             : '$kFundsSafe ${trouble.why} $kCancelStillWorks',
       ),
     if (hidden != null) (key: 'hidden', title: kMayHide, body: hidden),
+    if (ref.watch(earlierUnreadProvider))
+      (key: 'earlier', title: kEarlierUnread, body: kEarlierUnreadWhy),
     if (unproven != null)
       (key: 'unproven', title: unproven.title, body: unproven.body),
   ];

@@ -148,6 +148,7 @@ pub struct Overview {
     pub paid_before: Vec<PaidBefore>,
     pub payees: PayeeBook,
     pub knows_earlier_payments: bool,
+    pub earlier_payments_unread: bool,
     pub seat_since: Option<u32>,
     pub stuck: Vec<LateCoins>,
     pub on_chain: Vec<(TxId, ChainFacts)>,
@@ -252,7 +253,7 @@ fn spender_of(desk: &Reading, payment: &LoggedPayment, status: PaymentStatus) ->
         .as_ref()
         .is_some_and(|cancel| cancel.id == spender);
     let logged = desk
-        .known_in(state, &spender)
+        .shown_in(state, &spender)
         .or_else(|| state.payment(&spender).map(AsRef::as_ref));
     let sends_it_home = |other: &LoggedPayment| {
         other.purpose == Purpose::ToOurselves && desk.replaced_by(state, other).contains(&id)
@@ -303,7 +304,7 @@ fn view_in(
     let id = payment.live.id;
     let spender = spender_of(desk, payment, status);
     let is_mined = matches!(status, PaymentStatus::Mined { .. });
-    let replacement = desk.known_payments_in(state).into_iter().find(|other| {
+    let replacement = desk.shown_payments_in(state).into_iter().find(|other| {
         other.purpose == Purpose::ToOurselves && desk.replaced_by(state, other).contains(&id)
     });
     let asked_by = payment.cancel.as_ref().and_then(|cancel| cancel.asked_by);
@@ -347,7 +348,7 @@ fn view_in(
                 .competing(&payment.live.coins)
                 .into_iter()
                 .filter(|other| *other != id)
-                .filter(|other| desk.known_in(state, other).is_some())
+                .filter(|other| desk.shown_in(state, other).is_some())
                 .collect(),
             _ => Vec::new(),
         },
@@ -370,7 +371,7 @@ fn paid_before(desk: &Reading) -> Vec<PaidBefore> {
     let chain = desk.chain();
     desk.earlier_states()
         .iter()
-        .flat_map(|state| desk.known_payments_in(state))
+        .flat_map(|state| desk.shown_payments_in(state))
         .filter_map(|payment| Some((payment, chain.history.mined_at(&payment.live.id)?)))
         .flat_map(|(payment, height)| {
             payees_of(payment).into_iter().map(move |payee| PaidBefore {
@@ -439,7 +440,7 @@ impl Overview {
                 .chain(desk.earlier_states())
                 .find_map(|known| {
                     let logged = desk
-                        .known_in(known, &movement.id)
+                        .shown_in(known, &movement.id)
                         .or_else(|| known.payment(&movement.id).map(AsRef::as_ref));
                     Some((known, logged?))
                 });
@@ -510,6 +511,7 @@ impl Overview {
             paid_before: paid_before(desk),
             payees: PayeeBook::of(desk),
             knows_earlier_payments: !desk.lacks_earlier_logs(),
+            earlier_payments_unread: desk.is_unread,
             seat_since: desk.seat_since(),
             stuck: desk
                 .late_coins()?

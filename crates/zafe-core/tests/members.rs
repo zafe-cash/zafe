@@ -427,14 +427,26 @@ impl World {
     }
 
     async fn replace_the_third(&mut self, seed: u64) -> ([u8; 32], Newcomer, VaultMaterial) {
+        self.replace_the_third_among(seed, &[0, 1], 2).await
+    }
+
+    async fn replace_the_third_among(
+        &mut self,
+        seed: u64,
+        staying: &[usize],
+        threshold: u16,
+    ) -> ([u8; 32], Newcomer, VaultMaterial) {
         let leaver = self.members[2].pk();
-        let change = self.members[0].propose(&[leaver], 1, 2).await.unwrap();
+        let change = self.members[0]
+            .propose(&[leaver], 1, threshold)
+            .await
+            .unwrap();
         let invite = self.members[0].invite(change).await;
         let joiner = Newcomer::new(&self.relay, &invite, seed);
-        self.compare(change, &[0, 1], &joiner).await;
+        self.compare(change, staying, &joiner).await;
         let material = self.admit(0, &joiner).await;
-        for member in [0, 1] {
-            self.members[member].ready(change).await.unwrap();
+        for member in staying {
+            self.members[*member].ready(change).await.unwrap();
         }
         (change, joiner, material)
     }
@@ -7659,9 +7671,18 @@ struct CancelledBefore {
 }
 
 async fn a_newcomer_after_a_cancel(seed: u64) -> CancelledBefore {
-    let mut world = world((2, 3), seed, Some(policy()), &[30 * ZEC, 20 * ZEC]).await;
+    a_newcomer_among((2, 3), seed).await
+}
+
+async fn a_newcomer_among((k, n): (u16, u16), seed: u64) -> CancelledBefore {
+    let (needed, everyone) = (usize::from(k), usize::from(n));
+    let staying: Vec<usize> = (0..everyone).filter(|member| *member != 2).collect();
+    let approvers = &staying[..needed];
+    let mut world = world((k, n), seed, Some(policy()), &[30 * ZEC, 20 * ZEC]).await;
     let cancelled = world.members[0].pay(4 * ZEC).await.unwrap();
-    world.members[1].approve(cancelled).await.unwrap();
+    for member in &approvers[1..] {
+        world.members[*member].approve(cancelled).await.unwrap();
+    }
     world.chain.set(|node| node.mempool.clear());
     let answer = world.members[0]
         .at(async |desk| desk.cancel(&cancelled, &mut rng()).await)
@@ -7671,11 +7692,16 @@ async fn a_newcomer_after_a_cancel(seed: u64) -> CancelledBefore {
         panic!("{answer:?}");
     };
     world.chain.set(|node| node.mempool.clear());
-    world.members[1].approve(way_out).await.unwrap();
+    for member in &approvers[1..] {
+        world.members[*member].approve(way_out).await.unwrap();
+    }
+    let last = &world.members[*approvers.last().unwrap()];
+    let cancel = last.files.ready(&way_out).unwrap().unwrap().bytes;
+    world.chain.set(|node| node.mempool = vec![cancel]);
     world.chain.mine(1);
-    let (change, joiner, material) = world.replace_the_third(seed + 1).await;
-    for member in &mut world.members[0..2] {
-        member.approve_change(change).await.unwrap();
+    let (change, joiner, material) = world.replace_the_third_among(seed + 1, &staying, k).await;
+    for member in approvers {
+        world.members[*member].approve_change(change).await.unwrap();
     }
     let ChangeStatus::Approved {
         sends_at: Some(moves_at),
@@ -7686,8 +7712,8 @@ async fn a_newcomer_after_a_cancel(seed: u64) -> CancelledBefore {
     world.chain.mine_to(moves_at);
     world.members[0].sync().await;
     world.chain.mine(1);
-    for member in &mut world.members[0..2] {
-        assert!(member.follow().await.unwrap());
+    for member in &staying {
+        assert!(world.members[*member].follow().await.unwrap());
     }
     world
         .chain
@@ -7801,15 +7827,161 @@ async fn a_newcomers_payment_is_approved_as_it_is_once_a_second_server_shows_the
 }
 
 #[tokio::test]
+async fn in_a_3_of_5_a_newcomers_payment_somebody_approved_is_proposed_again() {
+    let mut now = a_newcomer_among((3, 5), 1360).await;
+    let mut second = chain_like(&now.world.chain);
+    let convinced = &mut now.world.members[1];
+    let wanted = convinced
+        .at(async |desk| desk.for_a_second_server().unwrap())
+        .await
+        .unwrap();
+    assert!(ask_a_second_server(&mut second, &convinced.files, &wanted)
+        .await
+        .unwrap());
+    let hers = now.newcomer.pay(4 * ZEC).await.unwrap();
+    now.world.members[1].approve(hers).await.unwrap();
+    let refused = now.world.members[0].approve(hers).await;
+    assert!(is_refused_for(&refused, now.cancelled), "{refused:?}");
+    let again = now.world.members[0].pay(4 * ZEC).await.unwrap();
+    let state = now.newcomer.state().await;
+    let original = state.payment(&hers).unwrap();
+    let proposed = state.payment(&again).unwrap();
+    assert!(proposed.replaces.contains(&hers));
+    assert!(proposed.live.shares_a_coin(&original.live.coins));
+    now.newcomer.approve(again).await.unwrap();
+    now.world.members[1].approve(again).await.unwrap();
+    now.world.chain.mine(1);
+    let paid = now.newcomer.payment(again).await;
+    assert!(matches!(paid, PaymentStatus::Mined { .. }), "{paid:?}");
+    let first = now.newcomer.payment(hers).await;
+    assert!(
+        matches!(first, PaymentStatus::CoinsSpentElsewhere { .. }),
+        "{first:?}"
+    );
+}
+
+async fn move_everyone(now: &mut CancelledBefore) -> RelayClient {
+    let new_home = start_relay_with(zafe_relay::Relay::new()).await;
+    let first = &now.world.members[0];
+    let started = zafe_core::node::move_vault(
+        &first.relay,
+        &first.id,
+        &first.material,
+        new_home.base_url(),
+        None,
+        &mut rng(),
+    )
+    .await
+    .unwrap();
+    let link = zafe_core::moves::MoveLink::decode(&started.link).unwrap();
+    for member in [&now.world.members[1], &now.newcomer] {
+        Box::pin(zafe_core::node::follow_move(
+            &member.relay,
+            &member.id,
+            &member.material,
+            &link,
+            &mut rng(),
+        ))
+        .await
+        .unwrap();
+    }
+    zafe_core::node::move_progress(&first.relay, &first.id, &first.material, &mut rng())
+        .await
+        .unwrap();
+    let stayed = now.world.members[0..2].iter_mut();
+    for member in stayed.chain([&mut now.newcomer]) {
+        let copies = member.dir.path().join("log");
+        member.material.relay = zafe_core::node::followed_relay_in(&copies, &member.material)
+            .unwrap()
+            .unwrap();
+        member.relay = new_home
+            .clone()
+            .with_log_cache(Some(LogCache::in_dir(copies)));
+    }
+    new_home
+}
+
+fn restored_from(lost: &Member, material: VaultMaterial, chain: &TestChain) -> Member {
+    let id = Identity::from_seeds(lost.id.seeds().clone());
+    Member::new(&lost.relay, id, material, chain)
+}
+
+fn with_the_earlier_server_gone(material: &VaultMaterial) -> VaultMaterial {
+    let mut material = material.clone();
+    let before = material.before.as_mut().unwrap();
+    before.relay.url = "http://127.0.0.1:9".into();
+    material
+}
+
+async fn lacks_the_earlier_payments(member: &mut Member) -> bool {
+    let seen = member.at(async |desk| Overview::of(desk)).await.unwrap();
+    seen.unwrap().earlier_payments_unread
+}
+
+#[tokio::test]
+async fn a_phone_restored_after_a_move_reads_the_earlier_log_at_the_earlier_server() {
+    let mut now = a_newcomer_after_a_cancel(1370).await;
+    move_everyone(&mut now).await;
+    let hers = now.newcomer.pay(4 * ZEC).await.unwrap();
+    let lost = &now.world.members[0];
+    let mut restored = restored_from(lost, lost.material.clone(), &now.world.chain);
+    assert!(!lacks_the_earlier_payments(&mut restored).await);
+    let refused = restored.approve(hers).await;
+    assert!(is_refused_for(&refused, now.cancelled), "{refused:?}");
+}
+
+#[tokio::test]
+async fn a_restored_phone_says_when_it_couldnt_read_the_earlier_payments() {
+    let mut now = a_newcomer_after_a_cancel(1371).await;
+    let lost = &now.world.members[0];
+    let gone = with_the_earlier_server_gone(&lost.material);
+    let mut restored = restored_from(lost, gone, &now.world.chain);
+    assert!(lacks_the_earlier_payments(&mut restored).await);
+    assert!(!lacks_the_earlier_payments(&mut now.world.members[0]).await);
+    assert!(!lacks_the_earlier_payments(&mut now.newcomer).await);
+}
+
+#[tokio::test]
+async fn an_earlier_log_that_stops_before_the_change_isnt_taken_for_the_whole() {
+    for (seed, is_server_gone) in [(1372, true), (1373, false)] {
+        let mut now = a_newcomer_after_a_cancel(seed).await;
+        let lost = &now.world.members[0];
+        let material = match is_server_gone {
+            true => with_the_earlier_server_gone(&lost.material),
+            false => lost.material.clone(),
+        };
+        let mut restored = restored_from(lost, material, &now.world.chain);
+        let before = restored.material.before.as_deref().unwrap();
+        let copies = LogCache::in_dir(lost.dir.path().join("log"));
+        let entries = copies.remains(&before.descriptor.vault_id).unwrap().entries;
+        let formed = restored.material.descriptor.vault_id;
+        let earlier = zafe_core::node::state_from_copy(&lost.relay, before).unwrap();
+        let (state, _) = earlier.unwrap();
+        let mut changes = state.changes.iter();
+        let change = changes.find(|change| zafe_core::vault::next_vault_id(&change.id) == formed);
+        let upto = usize::try_from(change.unwrap().index).unwrap() + 1;
+        assert!(upto < entries.len());
+        let first: Vec<Vec<u8>> = entries[..upto]
+            .iter()
+            .map(|entry| entry.to_bytes().unwrap())
+            .collect();
+        let cache = LogCache::in_dir(restored.dir.path().join("log"));
+        zafe_core::node::install_log_copy(&cache, before, &first).unwrap();
+        assert_eq!(
+            lacks_the_earlier_payments(&mut restored).await,
+            is_server_gone
+        );
+        let hers = now.newcomer.pay(4 * ZEC).await.unwrap();
+        let answer = restored.approve(hers).await;
+        assert!(is_refused_for(&answer, now.cancelled), "{answer:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_phone_restored_after_the_change_still_knows_what_was_cancelled_before_it() {
     let mut now = a_newcomer_after_a_cancel(1358).await;
     let lost = &now.world.members[0];
-    let mut restored = Member::new(
-        &now.world.relay,
-        Identity::from_seeds(lost.id.seeds().clone()),
-        lost.material.clone(),
-        &now.world.chain,
-    );
+    let mut restored = restored_from(lost, lost.material.clone(), &now.world.chain);
     let hers = now.newcomer.pay(4 * ZEC).await.unwrap();
     let refused = restored.approve(hers).await;
     assert!(is_refused_for(&refused, now.cancelled), "{refused:?}");

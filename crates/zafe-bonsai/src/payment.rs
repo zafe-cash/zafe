@@ -902,21 +902,22 @@ pub fn coins_for_payment<P: Parameters + Clone>(
     let targets = read_payees(chain.params(), &[vault], payees, timing.tip, expiry)?;
     let mut free = holds.free(coins, replaces);
     free.sort_by(|a, b| b.value.cmp(&a.value).then(a.id.cmp(&b.id)));
-    let chosen = one_coin_of_each(&free, holds.live, replaces, instead_of)?;
     let is_replaced = |payment: &Live| {
         replaces.contains(&payment.id) || instead_of.iter().any(|other| other.id == payment.id)
     };
+    let is_unclaimed = |coin: &Coin| {
+        !holds.live.iter().any(|payment| {
+            !is_replaced(payment)
+                && payment.can_be_mined(holds.known_to)
+                && payment.coins.contains(&coin.id)
+        })
+    };
+    let chosen = one_coin_of_each(&free, holds.live, replaces, instead_of, is_unclaimed)?;
     free.retain(|coin| !chosen.iter().any(|other| other.id == coin.id));
     let free = worth_moving(chain, vault, &free, timing.tip.height.saturating_add(1))?;
     let unclaimed: Vec<Coin> = free
         .iter()
-        .filter(|coin| {
-            !holds.live.iter().any(|payment| {
-                !is_replaced(payment)
-                    && payment.can_be_mined(holds.known_to)
-                    && payment.coins.contains(&coin.id)
-            })
-        })
+        .filter(|coin| is_unclaimed(coin))
         .copied()
         .collect();
     enough_coins(chain, vault, &chosen, unclaimed, &targets, timing)
@@ -986,6 +987,7 @@ fn one_coin_of_each(
     live: &[Live],
     replaces: &[TxId],
     instead_of: &[Ended],
+    is_unclaimed: impl Fn(&Coin) -> bool,
 ) -> Result<Vec<Coin>, PaymentError> {
     let mut chosen: Vec<Coin> = Vec::new();
     let mut add_one_of =
@@ -993,11 +995,13 @@ fn one_coin_of_each(
             if chosen.iter().any(|coin| rules_it_out(&coin.id)) {
                 return Ok(());
             }
-            let coin = free
-                .iter()
-                .find(|coin| rules_it_out(&coin.id))
-                .ok_or(PaymentError::NothingToReplace(id))?;
-            chosen.push(*coin);
+            let mut fitting = free.iter().filter(|coin| rules_it_out(&coin.id));
+            let largest = fitting.clone().next();
+            let coin = match replaces.contains(&id) {
+                true => largest,
+                false => fitting.find(|coin| is_unclaimed(coin)).or(largest),
+            };
+            chosen.push(*coin.ok_or(PaymentError::NothingToReplace(id))?);
             Ok(())
         };
     for id in replaces {

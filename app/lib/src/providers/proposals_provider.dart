@@ -96,7 +96,8 @@ class ProposalsState {
   final rust.EarlierPayments? earlier;
 
   rust.EarlierPayments? get earlierPayments =>
-      earlier ?? const rust.EarlierPayments(isKnown: false, payments: []);
+      earlier ??
+      const rust.EarlierPayments(isKnown: false, isUnread: false, payments: []);
 
   String get stages =>
       [for (final p in items) '${p.id}:${p.stage.name}'].join(',');

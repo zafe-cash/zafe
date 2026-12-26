@@ -239,6 +239,7 @@ class _Api extends FakeApi {
     source.bytes,
     (n) => rust.EarlierPayments(
       isKnown: true,
+      isUnread: false,
       payments: [
         rust.EarlierPayment(
           address: 'earlier$n',
@@ -455,6 +456,7 @@ class _Api extends FakeApi {
     material,
     (n) => [
       link_api.LinkDraft(
+        id: '$n',
         cursor: BigInt.from(n),
         readerHex: 'mine',
         uri: 'zcash:draft$n',

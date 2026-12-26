@@ -11,12 +11,14 @@ class PendingPaymentLink {
 
 class LinkedDraft {
   const LinkedDraft({
+    required this.id,
     required this.cursor,
     required this.vaultId,
     required this.expiresAt,
     required this.from,
   });
 
+  final String id;
   final BigInt cursor;
   final String vaultId;
   final DateTime expiresAt;

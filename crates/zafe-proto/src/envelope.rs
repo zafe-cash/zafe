@@ -13,6 +13,7 @@ use crate::{
 };
 
 const SIGNATURE_DOMAIN: &[u8] = b"Zafe envelope signature v1";
+const PERSONAL_DIGEST: &[u8; 16] = b"ZafeEnvelopeHash";
 const HPKE_INFO: &[u8] = b"Zafe HPKE v1";
 
 pub type MailboxId = [u8; 16];
@@ -122,6 +123,14 @@ impl Envelope {
             body,
             signature,
         })
+    }
+
+    pub fn digest(&self) -> Result<[u8; 32], ProtoError> {
+        let hash = blake2b_simd::Params::new()
+            .hash_length(32)
+            .personal(PERSONAL_DIGEST)
+            .hash(&signed_bytes(&self.header, &self.body)?);
+        Ok(hash.as_bytes().try_into().expect("32 bytes"))
     }
 
     pub fn verify(&self, sender: &IdentityPublic) -> Result<(), ProtoError> {

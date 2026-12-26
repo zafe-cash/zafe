@@ -225,6 +225,7 @@ pub fn linked_computers(
 }
 
 pub struct LinkDraft {
+    pub id: String,
     pub reader_hex: String,
     pub cursor: u64,
     pub uri: String,
@@ -259,6 +260,7 @@ pub fn link_drafts(
                 draft::clear(&relay, &me, m.label(), &gone).await?;
             }
             out.extend(drafts.live.into_iter().map(|d| LinkDraft {
+                id: hex::encode(d.id),
                 reader_hex: hex::encode(r.reader.sig_pk),
                 cursor: d.cursor,
                 expires_at: d.expires_at(),

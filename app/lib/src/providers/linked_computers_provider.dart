@@ -349,6 +349,7 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
 
   Future<void> clear(
     String vaultId, {
+    required String id,
     required BigInt cursor,
     required DateTime expiresAt,
   }) async {
@@ -356,10 +357,10 @@ class LinkDraftsNotifier extends Notifier<List<rust_link.LinkDraft>> {
     if (vault.activeId == vaultId) {
       state = [
         for (final d in state)
-          if (d.cursor != cursor) d,
+          if (d.id != id) d,
       ];
     }
-    await HandledDrafts.add(vaultId, cursor: cursor, expiresAt: expiresAt);
+    await HandledDrafts.add(vaultId, id: id, expiresAt: expiresAt);
     final (identity, material) = vault.activeId == vaultId
         ? (vault.identity, vault.material)
         : switch (vault.vaults.where((v) => v.id == vaultId).firstOrNull) {

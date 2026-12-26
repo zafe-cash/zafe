@@ -30,6 +30,7 @@ Widget _app(Widget child) => ProviderScope(
 
 rust_link.LinkDraft _draft({required int created, int? expires}) =>
     rust_link.LinkDraft(
+      id: '7',
       readerHex: 'aa',
       cursor: BigInt.from(7),
       uri: 'zcash:$_address?amount=12.5',
@@ -160,7 +161,7 @@ void main() {
     );
     final shown = draftNotice(
       vaultName: 'Ops fund',
-      cursor: '7',
+      id: '7',
       payments: [payment],
       hideAmounts: false,
     );
@@ -171,7 +172,7 @@ void main() {
     expect(
       draftNotice(
         vaultName: 'Ops fund',
-        cursor: '7',
+        id: '7',
         payments: [payment],
         hideAmounts: true,
       ).full.body,
@@ -265,6 +266,7 @@ void main() {
 
   test('a linked draft knows when it expired', () {
     final draft = LinkedDraft(
+      id: '1',
       cursor: BigInt.one,
       vaultId: 'aa',
       expiresAt: DateTime(2026, 12, 8, 14, 12),

@@ -388,7 +388,7 @@ async fn both_go_out(second_address: String, seed: u64) -> [bool; 2] {
     let again_bytes = handed_over(&kept, &members[1], again);
     real.mine_to(shown.height());
     for bytes in [&first_bytes, &again_bytes] {
-        let answer = real.clone().send(bytes).await;
+        let _ = real.clone().send(bytes).await;
         real.mine(1);
     }
     let node = real.0.lock().unwrap();

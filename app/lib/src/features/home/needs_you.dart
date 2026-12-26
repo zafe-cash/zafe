@@ -256,6 +256,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
               d.uri,
               now,
               draft: LinkedDraft(
+                id: d.id,
                 cursor: d.cursor,
                 vaultId: ref.read(vaultProvider).activeId!,
                 expiresAt: draftExpiry(d),
@@ -264,7 +265,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             ),
           );
           return RequestCard(
-            key: ValueKey('draft:${d.cursor}'),
+            key: ValueKey('draft:${d.id}'),
             tileKey: me ?? '',
             who: from,
             amount: payments.isEmpty
@@ -282,6 +283,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
                   .read(linkDraftsProvider.notifier)
                   .clear(
                     ref.read(vaultProvider).activeId!,
+                    id: d.id,
                     cursor: d.cursor,
                     expiresAt: draftExpiry(d),
                   ),

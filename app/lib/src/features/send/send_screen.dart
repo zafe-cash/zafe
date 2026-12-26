@@ -589,6 +589,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               .read(linkDraftsProvider.notifier)
               .clear(
                 draft.vaultId,
+                id: draft.id,
                 cursor: draft.cursor,
                 expiresAt: draft.expiresAt,
               ),

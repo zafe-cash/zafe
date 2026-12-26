@@ -195,7 +195,8 @@ void main() {
     final p = pay(
       'a',
       author: me,
-      approvals: [me],
+      approvals: [me, maya],
+      threshold: 3,
       stage: rust.ProposalStage.notApproved,
     );
     final m = paymentPage(inputOf(p, replacesOld: true));
@@ -990,6 +991,7 @@ void main() {
   test('payments from before the signers changed count as paid', () {
     rust.EarlierPayments known(List<int> heights) => rust.EarlierPayments(
       isKnown: true,
+      isUnread: false,
       payments: [
         for (final h in heights)
           rust.EarlierPayment(
@@ -1025,7 +1027,11 @@ void main() {
         rust.PaymentInfo(address: 't1elsewhere', amountZat: zat(1), memo: ''),
       ],
     );
-    const unknown = rust.EarlierPayments(isKnown: false, payments: []);
+    const unknown = rust.EarlierPayments(
+      isKnown: false,
+      isUnread: false,
+      payments: [],
+    );
     expect(
       asked(known(const []), [elsewhere]).firstLine,
       'First payment to this address. Ask Maya if the payee confirmed it on a call.',

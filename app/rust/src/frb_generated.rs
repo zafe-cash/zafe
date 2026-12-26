@@ -6337,10 +6337,12 @@ impl SseDecode for crate::api::vault_ops::EarlierPayments {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_isKnown = <bool>::sse_decode(deserializer);
+        let mut var_isUnread = <bool>::sse_decode(deserializer);
         let mut var_payments =
             <Vec<crate::api::vault_ops::EarlierPayment>>::sse_decode(deserializer);
         return crate::api::vault_ops::EarlierPayments {
             is_known: var_isKnown,
+            is_unread: var_isUnread,
             payments: var_payments,
         };
     }
@@ -6705,12 +6707,14 @@ impl SseDecode for crate::api::link::LinkDevice {
 impl SseDecode for crate::api::link::LinkDraft {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
         let mut var_readerHex = <String>::sse_decode(deserializer);
         let mut var_cursor = <u64>::sse_decode(deserializer);
         let mut var_uri = <String>::sse_decode(deserializer);
         let mut var_createdAt = <u64>::sse_decode(deserializer);
         let mut var_expiresAt = <u64>::sse_decode(deserializer);
         return crate::api::link::LinkDraft {
+            id: var_id,
             reader_hex: var_readerHex,
             cursor: var_cursor,
             uri: var_uri,
@@ -9761,6 +9765,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::vault_ops::EarlierPayments {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.is_known.into_into_dart().into_dart(),
+            self.is_unread.into_into_dart().into_dart(),
             self.payments.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -10234,6 +10239,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::link::LinkDevice>
 impl flutter_rust_bridge::IntoDart for crate::api::link::LinkDraft {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.id.into_into_dart().into_dart(),
             self.reader_hex.into_into_dart().into_dart(),
             self.cursor.into_into_dart().into_dart(),
             self.uri.into_into_dart().into_dart(),
@@ -12493,6 +12499,7 @@ impl SseEncode for crate::api::vault_ops::EarlierPayments {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_known, serializer);
+        <bool>::sse_encode(self.is_unread, serializer);
         <Vec<crate::api::vault_ops::EarlierPayment>>::sse_encode(self.payments, serializer);
     }
 }
@@ -12766,6 +12773,7 @@ impl SseEncode for crate::api::link::LinkDevice {
 impl SseEncode for crate::api::link::LinkDraft {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.reader_hex, serializer);
         <u64>::sse_encode(self.cursor, serializer);
         <String>::sse_encode(self.uri, serializer);

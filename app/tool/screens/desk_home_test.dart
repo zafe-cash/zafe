@@ -112,6 +112,10 @@ void main() {
         () => deskWith(contact: contactWith(knowMore: [maya])),
       ),
       DeskShot(
+        '29b-earlier-unread',
+        () => deskWith(items: [asked], isEarlierUnread: true),
+      ),
+      DeskShot(
         '30-quiet',
         () => deskWith(
           items: [waiting],

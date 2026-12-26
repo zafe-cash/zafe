@@ -773,7 +773,7 @@ async fn a_member_who_says_one_thing_and_pays_another_is_refused() {
     assert_eq!(state.records_of(&second).count(), 2);
     let known = world.members[1]
         .at(async |desk| {
-            desk.known_in(desk.state(), &second)
+            desk.shown_in(desk.state(), &second)
                 .unwrap()
                 .purpose
                 .clone()
@@ -1091,6 +1091,23 @@ async fn paying_again_after_a_cancel_without_enough_signatures_never_pays_twice(
     world.members[4].approve(again).await.unwrap();
     world.chain.mine(6912);
     assert!(!finish_with(&mut world, old, &kept).await);
+}
+
+#[tokio::test]
+async fn two_payments_to_the_payee_of_a_cancelled_one_dont_need_the_same_coin() {
+    let coins = [30 * ZEC, 30 * ZEC, 30 * ZEC];
+    let mut world = world_of((3, 5), 168, waiting_terms(), &coins).await;
+    let old = world.members[0].pay(20 * ZEC).await.unwrap();
+    world.members[4].cancel(old).await.unwrap();
+    world.members[2].sync().await;
+    world.chain.mine(1);
+    let one = world.members[2].pay(4 * ZEC).await.unwrap();
+    let other = world.members[4].pay(3 * ZEC).await.unwrap();
+    world.members[0].approve(one).await.unwrap();
+    let state = world.members[4].state().await;
+    let spent_by = |id: &TxId| state.payment(id).unwrap().live.coins.clone();
+    let (first, second) = (spent_by(&one), spent_by(&other));
+    assert!(first.iter().all(|coin| !second.contains(coin)));
 }
 
 #[tokio::test]

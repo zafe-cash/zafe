@@ -23,6 +23,7 @@ Future<List<String>> _open(
   rust.ChainClockInfo? clock,
   rust.ContactInfo? contact,
   Object? relayError,
+  bool isEarlierUnread = false,
   List<rust.UnprovenSpendInfo> unproven = const [],
 }) async {
   final calls = <String>[];
@@ -43,6 +44,7 @@ Future<List<String>> _open(
         calls: calls,
         serverClock: clock,
         contact: contact,
+        isEarlierUnread: isEarlierUnread,
         relayError: relayError,
         policy: rust.PolicyInfo(
           height: tipHeight,
@@ -245,6 +247,25 @@ void main() {
     await tester.tap(find.text('Move to another server'));
     await settleTaps(tester);
     expect(find.text('VAULT SERVER'), findsOneWidget);
+  });
+
+  testWidgets(
+    'earlier payments that couldn\'t be read are named until they are',
+    (tester) async {
+      await _open(tester, '/home', isEarlierUnread: true);
+      expect(shownText(tester), contains(kEarlierUnread));
+      expect(shownText(tester), contains('could pay twice'));
+      await tester.tap(find.text(kEarlierUnread));
+      await settleTaps(tester);
+      expect(shownText(tester), contains(kEarlierUnread));
+    },
+  );
+
+  testWidgets('nothing is said about earlier payments that were read', (
+    tester,
+  ) async {
+    await _open(tester, '/home');
+    expect(shownText(tester), isNot(contains(kEarlierUnread)));
   });
 
   testWidgets('quiet signers show, whether or not they were ever heard', (
