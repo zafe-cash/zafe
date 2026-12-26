@@ -91,13 +91,16 @@ class PolicyLapsedActivity extends ActivityItem {
 }
 
 class SignerChangeActivity extends ActivityItem {
-  const SignerChangeActivity(this.change);
+  const SignerChangeActivity(this.change, {this.clock});
   final rust_members.MemberChangeInfo change;
+  final ChainClock? clock;
 
   @override
-  DateTime? get time => change.createdAt == BigInt.zero
-      ? null
-      : DateTime.fromMillisecondsSinceEpoch(change.createdAt.toInt() * 1000);
+  DateTime? get time => switch ((clock, change.doneAtHeight)) {
+    (final clock?, final at?) => clock.at(at),
+    _ when change.createdAt == BigInt.zero => null,
+    _ => DateTime.fromMillisecondsSinceEpoch(change.createdAt.toInt() * 1000),
+  };
 }
 
 class PastChangeActivity extends ActivityItem {
@@ -112,6 +115,7 @@ List<ActivityItem> withChanges(
   List<ActivityItem> items,
   List<rust_members.MemberChangeInfo> changes, {
   List<PastChange> past = const [],
+  ChainClock? clock,
 }) {
   final out = [...items];
   for (final change in past) {
@@ -124,7 +128,7 @@ List<ActivityItem> withChanges(
         changeEnded(change) ||
         change.stage == rust_members.MemberChangeStage.done;
     if (!ended) continue;
-    final row = SignerChangeActivity(change);
+    final row = SignerChangeActivity(change, clock: clock);
     final at = out.indexWhere((x) => _key(x) < _key(row));
     at < 0 ? out.add(row) : out.insert(at, row);
   }
@@ -274,11 +278,9 @@ class ActivityRow extends StatelessWidget {
       icon: AppIcons.cross,
       onTap: () => context.push('/spending-policy/change/${change.id}'),
     ),
-    SignerChangeActivity(:final change) => StatusRow(
+    SignerChangeActivity(:final change, :final time) => StatusRow(
       title: endedTitle(change),
-      detail: change.createdAt == BigInt.zero
-          ? ''
-          : momentOfSeconds(change.createdAt),
+      detail: time == null ? '' : momentOf(time),
       icon: change.stage == rust_members.MemberChangeStage.done
           ? AppIcons.users
           : AppIcons.cross,

@@ -696,6 +696,7 @@ class _Payments extends ConsumerWidget {
     final colors = context.colors;
     final items = movesAsOne(
       withChanges(
+        clock: clock,
         past: past,
         withLapsed(
           mergeActivity(

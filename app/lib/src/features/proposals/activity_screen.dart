@@ -140,6 +140,7 @@ List<ActivityItem> activityHistory(WidgetRef ref) {
       ref.watch(vaultProvider.select((v) => v.summary?.name)) ??
       'The vault';
   return withChanges(
+    clock: clock,
     withLapsed(
       mergeActivity(
         [

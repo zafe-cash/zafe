@@ -25,6 +25,7 @@ List<Override> _changing(members_api.MemberChangeStage stage) => [
         newThreshold: 3,
         moving: 11.0476,
         movesAt: tipHeight + 500,
+        doneAt: tipHeight - 4,
       ),
     ], const []),
   ),
@@ -151,6 +152,10 @@ void main() {
     final shown = shownText(tester);
     expect(shown, contains('At the new address'));
     expect(shown, contains('3 of 3 signers to send'));
+    expect(
+      shown,
+      contains(momentOf(clockAt().at(tipHeight - 4)).replaceAll('\u00a0', ' ')),
+    );
   });
 
   testWidgets('a move in many pieces is one row on Home', (tester) async {

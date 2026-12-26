@@ -519,6 +519,7 @@ class _Recent extends ConsumerWidget {
     final me = vault.myKeyHex;
     final items = movesAsOne(
       withChanges(
+        clock: clock,
         past: ref.watch(pastChangesProvider).value ?? const [],
         withLapsed(
           mergeActivity(
