@@ -849,6 +849,12 @@ Learned while studying it:
   don't count as stored: the plugin writes them before the first key, so a first launch cut short would
   never open. `scripts/keystore-test.sh` (CI) runs the plugin's own Java on a plain JVM against a fake
   Keystore (`app/keystore_test`); give it the path of an unpatched copy to see it fail.
+  **Verified on the emulator** (API 35, debug builds, 0afd4e55 over 358cffca): updated in place, the vault, its
+  address, every stored entry and the key pair stayed the same. With one stored value damaged, or
+  the Android key deleted, three launches showed "Can't open your saved keys", changed no entry and made no
+  new pair; the build before the patch made a new pair there and deleted every vault entry. Values written
+  by plugin 10.3.4 (a test app) read the same after an update to the patched one. To delete the key without
+  root: `run-as` the debug app and call `KeyStore.deleteEntry` through `app_process`.
 - **Strong unlock on Android** (2026-10-15, user's decision): `local_auth` always offers
   weak (class 2) biometrics such as camera face unlock, so Android uses
   `StrongDeviceAuthenticator` (`xyz.zafe/device_auth` in `MainActivity`): `BiometricPrompt`
