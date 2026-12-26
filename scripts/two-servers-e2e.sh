@@ -10,8 +10,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LAB=$(mktemp -d "$HOME/.cache/zafe-two-servers.XXXXXX")
 CADDY=$(sed -n 's/^ *image: \(caddy:.*\)/\1/p' "$ROOT/infra/relay/vps/compose.yml")
 STORE_IMAGE=motoserver/moto:5.1.0
-REPO=127.0.0.1:38500
-TLS=38443
+REPO=127.0.0.1:28500
+TLS=28443
 EDGE=$LAB/zafe-relay
 
 step() { printf '\n== %s\n' "$*"; }
@@ -138,10 +138,10 @@ printf '%s\n' '(to) {' '	reverse_proxy https://caddy {' '		header_up Host {args[
   '			tls_server_name {args[0]}' '			tls_insecure_skip_verify' '		}' '	}' '}' \
   ':8001 {' '	import to testnet.old.localhost' '}' ':8002 {' '	import to old.localhost' '}' \
   ':8003 {' '	import to testnet.new.localhost' '}' ':8004 {' '	import to new.localhost' '}' >"$LAB/shim"
-docker run -d --name zafelab-shim --network zafe-relay_relay -p 127.0.0.1:38001-38004:8001-8004 \
+docker run -d --name zafelab-shim --network zafe-relay_relay -p 127.0.0.1:28001-28004:8001-8004 \
   -v "$LAB/shim:/etc/caddy/Caddyfile:ro" "$CADDY" >/dev/null
-OLD_TEST=http://127.0.0.1:38001 OLD_MAIN=http://127.0.0.1:38002
-NEW_TEST=http://127.0.0.1:38003 NEW_MAIN=http://127.0.0.1:38004
+OLD_TEST=http://127.0.0.1:28001 OLD_MAIN=http://127.0.0.1:28002
+NEW_TEST=http://127.0.0.1:28003 NEW_MAIN=http://127.0.0.1:28004
 api() { curl -fsS --retry 20 --retry-delay 1 --retry-all-errors "$1/v1/info" 2>/dev/null | jq .versions.relay_api; }
 same "old testnet answers relay API" "$(api $OLD_TEST)" 2
 same "old mainnet answers relay API" "$(api $OLD_MAIN)" 2
@@ -419,12 +419,12 @@ takes_new >/dev/null && echo "without one it takes a new vault again"
 
 step "a new server whose whole disk is full"
 docker volume create --driver local -o type=tmpfs -o device=tmpfs -o o=size=3m,uid=10001,gid=10001 zafelab-small >/dev/null
-docker run -d --name zafelab-small --network zafe-relay_relay --user 10001:10001 -p 127.0.0.1:38005:8080 \
+docker run -d --name zafelab-small --network zafe-relay_relay --user 10001:10001 -p 127.0.0.1:28005:8080 \
   -v zafelab-small:/data "$NEW_IMAGE" >/dev/null
 sleep 2
 docker exec zafelab-small sh -c 'head -c 4m /dev/zero >/data/junk' 2>/dev/null || true
-refuses "full|storage|507" n xA http://127.0.0.1:38005 vault create --name Disk --threshold 2 --members 2
-curl -s -o /dev/null -w 'its /health answers %{http_code}\n' http://127.0.0.1:38005/health
+refuses "full|storage|507" n xA http://127.0.0.1:28005 vault create --name Disk --threshold 2 --members 2
+curl -s -o /dev/null -w 'its /health answers %{http_code}\n' http://127.0.0.1:28005/health
 old_works $OLD_MAIN mA
 
 step "switching the old testnet off, and on again"
