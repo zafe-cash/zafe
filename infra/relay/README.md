@@ -355,6 +355,23 @@ sudo zafe-bonsai mainnet start                 # the same image again: after `st
 `rollback` and `restore` lose what was written since the copy when they put one back. Members'
 phones hold the vault's history and can restore it, as below.
 
+**Create token: on for testing, off for launch.** While the server has one, only people who know it can
+create or restore a vault; joining and paying need none, and the limits for new vaults are off. It lives in
+one place, the secret `BONSAI_CREATE_TOKEN` of the GitHub environment (`bonsai-testnet` or
+`bonsai-mainnet`). Each deploy writes it to `server.env` on the server, and Compose hands that file to the
+relay. Don't add it to `compose.yml`: `environment` there beats `server.env`.
+
+- On: `token=$(openssl rand -hex 24); echo $token; gh secret set BONSAI_CREATE_TOKEN --env bonsai-testnet -b $token`,
+  then deploy: **Run workflow** on `bonsai-deploy.yml`, or `bonsai-mainnet.yml` with the digest it runs.
+  Testers enter `testnet.<name>#<token>` once, under New vault > More options > Server > Other address.
+- Off: `gh secret delete BONSAI_CREATE_TOKEN --env bonsai-mainnet`, then deploy the same way. Vaults made
+  meanwhile keep working.
+- Check: `curl -s https://<name>/v1/info` says `"create_token":true` or `false`.
+
+Launching with it off means anyone can create vaults, within the limits for new vaults above. With these
+database sizes that is 2.7 MiB (testnet) or 5.3 MiB (mainnet) for each month of a vault's age, and twice that
+a day from one address. Watch the log for `the database is 70% full`.
+
 **Limits** (`bonsai/testnet.env`, `bonsai/mainnet.env`; change them there, run `bootstrap.sh` again,
 then `start`):
 

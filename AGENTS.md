@@ -498,6 +498,7 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   (`Relay::allowance`; `restored_bytes` come on top) and an address, or a /48, has a daily budget for young ones
   (`charge_write`, after the quota checks, before the row): a new write path calls both.
   Never put `ZAFE_RELAY_CREATE_TOKEN` under `environment` in Compose: an empty default there beats `secrets.env`.
+  A test that work stays bounded counts database steps (`Relay::count_database_steps`), never time: load breaks a clock.
   IP limits need `into_make_service_with_connect_info`; IPv6 counts by /64 (one client owns 2^64 addresses).
   Clients read an inbox only through `RelayClient::inbox_pages` (40 pages at most, cursor must advance), and
   `exchange` refuses plain http except to this machine, whatever an invite, link or log entry names.

@@ -64,6 +64,10 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 10, server (2026-12-26): a new vault's room and an address's daily share (one address needs about 43 days to
       fill an open server, 43 addresses need a day: a create token is the real answer), waits per address, a restore left for an hour can be taken over,
       a warning from 70% of the database.
+- [x] The joined branch `bonsai-final` (2026-12-26): phone, computer and core together. A dead Zcash server is
+      named on Home and the computer's strip, with another one to pick, since creating and joining no longer ask it.
+- [ ] Before launch: delete the secret `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again (it is for
+      testing; [how](../infra/relay/README.md#the-new-server-bonsai)).
 - [ ] Known and left (review 10): "Get history again" stops when one member's note disagrees, true or not. Leaving
       out one odd note would also hide a fork that only one honest member saw, so a person decides (Follow the
       server instead). A server clock a year ahead deletes idle-looking vaults: phones put them back, and the

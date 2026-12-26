@@ -60,7 +60,7 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
    | both, secret | `RELAY_KNOWN_HOSTS` | as in the old environments |
    | both, variable | `RELAY_HOST` | the machine |
    | both, secret | `BONSAI_FCM_SERVICE_ACCOUNT_JSON` | a key of a new service account that may only send pushes, in the Firebase project the new app uses |
-   | both, secret, optional | `BONSAI_CREATE_TOKEN` | 16 to 128 letters and digits; while set, only people who have it can create or restore a vault |
+   | both, secret, optional | `BONSAI_CREATE_TOKEN` | 16 to 128 letters and digits; while set, only people who have it can create or restore a vault. Set it for testing, delete it before step 12 ([how](../infra/relay/README.md#the-new-server-bonsai)) |
    | mainnet | `BONSAI_LITESTREAM_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` (secrets), `_BUCKET`, `_ENDPOINT`, `_REGION` (variables) | a new bucket and a token that opens only it |
 
    Then delete the local keys. Rollback: delete the environments.
@@ -84,7 +84,7 @@ who can prepare a branch. Do the steps in order; each one can wait for days befo
     it, copy the replica once to another machine with `litestream restore` and check that the file opens in
     `sqlite3` (`PRAGMA integrity_check`).
     Rollback: `sudo zafe-bonsai mainnet rollback`, or `stop` for the first one.
-12. **Owner: release the new app.** *Live users: new vaults go to the new server. A phone that updates can't
+12. **Owner: release the new app.** First delete `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again, or nobody can create a vault. *Live users: new vaults go to the new server. A phone that updates can't
     pay from an old vault any more; it keeps the vault and can write a backup that 0.1.32 opens.* Rollback:
     halt the rollout in Play. Phones that updated stay updated.
 
