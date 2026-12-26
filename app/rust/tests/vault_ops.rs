@@ -115,7 +115,6 @@ fn a_server_that_goes_by_another_name_is_its_own_error() {
     let url = serve(&rt, zafe_relay::Relay::new().with_names([other]).router());
     let terms = zafe_core::node::Terms::new(
         &zafe_core::network::ZafeNetwork::from_name("regtest").unwrap(),
-        2,
     );
     let refused = rt
         .block_on(zafe_core::node::create_vault(
@@ -143,7 +142,6 @@ fn a_vault_from_another_network_is_refused_before_joining() {
     let me = zafe_proto::Identity::generate(&mut rand::rngs::OsRng);
     let terms = zafe_core::node::Terms::new(
         &zafe_core::network::ZafeNetwork::from_name("regtest").unwrap(),
-        2,
     );
     let invite = rt
         .block_on(zafe_core::node::create_vault(
@@ -159,12 +157,7 @@ fn a_vault_from_another_network_is_refused_before_joining() {
         .encode();
     let joiner = vault::generate_identity().seeds;
     assert_eq!(
-        kind(vault::join_vault(
-            NOBODY.into(),
-            "test".into(),
-            joiner,
-            invite
-        )),
+        kind(vault::join_vault("test".into(), joiner, invite)),
         ZafeErrorKind::InvalidInput
     );
 }

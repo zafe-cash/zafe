@@ -35,8 +35,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] Linked computers: drafts and the names synced to the computer are sealed to X25519 only
       (`LinkMessage::{Draft, Sync}`), so someone who records them now could read them with a quantum computer
       later. Seal them under ML-KEM like the link's material.
-- [ ] The computer's Receive page and its word pages need the round 8 facts: `addressLeftProvider`,
-      `hasStarted`, `crowd`.
+- [x] The computer's Receive page and its word pages show the round 8 facts (`addressLeftProvider`,
+      `hasStarted`, `crowd`).
 - [ ] An empty vault that changed signers leaves no trace on the chain, so an old backup on a server that
       hides the change still offers the old address.
 - [x] Screens for round 7 (2026-12-25): why a cancel hasn't gone out, how long an expired payment still counts
@@ -61,6 +61,20 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 8, the log (2026-12-25): records in the log are never replaced and a transaction ID names none of
       them; the chain's history is read in ranges and the old copy serves meanwhile.
       [log-records.md](log-records.md); tests in `tests/log_records/`.
+- [x] Review round 10, server (2026-12-26): a new vault's room and an address's daily share (one address needs about 43 days to
+      fill an open server, 43 addresses need a day: a create token is the real answer), waits per address, a restore left for an hour can be taken over,
+      a warning from 70% of the database.
+- [x] The joined branch `bonsai-final` (2026-12-26): phone, computer and core together. A dead Zcash server is
+      named on Home and the computer's strip, with another one to pick, since creating and joining no longer ask it.
+- [ ] Before launch: delete the secret `BONSAI_CREATE_TOKEN` in `bonsai-mainnet` and deploy again (it is for
+      testing; [how](../infra/relay/README.md#the-new-server-bonsai)).
+- [ ] Known and left (review 10): "Get history again" stops when one member's note disagrees, true or not. Leaving
+      out one odd note would also hide a fork that only one honest member saw, so a person decides (Follow the
+      server instead). A server clock a year ahead deletes idle-looking vaults: phones put them back, and the
+      nightly backup has them. A Zcash server that names a height too far ahead can hide what comes in
+      until the daily full check. A backup from before a server move, restored after the notices are gone
+      (30 days), opens the old server's history: nobody else is there, so nothing gets approved; ask a member
+      for the move link.
 - [x] Screens for rounds 8 and 9 (2026-12-26, phone and computer): "Read up to block X of Y" on Home, a payment and a
       change (`stillReadingProvider` from `ChainClockInfo`); a refused change names both blocks and offers another
       Zcash server, as does a first read; a payment past its height is "Can't tell yet", never "Expired" and never
@@ -98,8 +112,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       relay lack is `ui3/CORE-NEEDS.md` 12-14.
 - [ ] *(idea)* An alarm for due payments: decided against (`spec.md`, "Sending when the delay ends").
       Reopen if a real phone misses the two-day window.
-- [ ] Changing members, left open: no screens yet; new errors arrive as `Other` with their text; nothing sends the new log key again to a
-      stayer whose sealed copy is bad; one phone holds one pending new vault at a time; the room mailbox is
+- [ ] Changing members, left open: one phone holds one pending new vault at a time; the room mailbox is
       never deleted.
 - [x] A member can decline a change of signers or of the limit (2026-12-26, core, CLI, bridge): others see who and
       when, nothing is blocked ([member-changes.md](member-changes.md)). Tests: `tests/log_records/declined.rs`.
@@ -137,7 +150,7 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       (2026-12-24, `payments::last_seen`, `last_seen_provider.dart`).
 - [x] Emulator run 2 (2026-12-25), its 11 findings: Activity and Home keep what was sent, cancelled and moved
       before a change of signers (`sent_before_member_changes`, `sent_before_provider.dart`), safety words stay
-      while they are confirmed, and a copied backup ends with **Done**.
+      while they are confirmed, and a copied backup ends with **I saved it** (a copy alone never counts as backed up).
 - [ ] After a change of signers, earlier payments that never reached the chain (declined, expired) have no row,
       and offline a cancelled one shows without its amount (`ui3/CORE-NEEDS.md` 27, 28).
 - [x] Computer pages for the new vaults (2026-12-25): Home, a payment in every state, New payment, the spending limit,
@@ -197,15 +210,14 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       unlink says it failed, a list that couldn't load says so, removing a vault says which computers stay linked.
 - [ ] Idea: a linked computer could send a payment that already has its approvals. Not now: it only watches
       ([why](desktop/linking-bonsai.md#what-it-does-and-doesnt-do)).
-- [ ] UI for the policy, a delayed payment and replacing a signer (branch `bonsai-ui`).
+- [x] UI for the policy, a delayed payment and replacing a signer (2026-12-26, phone and computer).
 - [x] What a person must weigh is on screen before the button that commits money or signers works (2026-12-25,
       phone): AGENTS.md "Seen before commit", `test/seen_before_commit_test.dart`.
 - [x] Second fresh review of the phone screens, 37 findings (2026-12-25, branch `bonsai-ui`). Quiet signers: a
       card while something waits; otherwise a line that can be put away, only once the silence is as long as the
       vault's wait (`quietNews`), because a server that hides a payment shows nothing else.
 - [x] Fourth review of the phone screens, 14 problems (2026-12-25, branch `bonsai-phone4`). Left for the core:
-  - [ ] No log event says no to a signer or limit change: the page says to call whoever asked. Needs a new event
-        (appended, version bump, gate).
+  - [x] A log event says no to a signer or limit change (`ChangeDecline`, `PolicyDecline`).
   - [ ] Nothing in a signer change says "new phone for the same person" (`ChangeTerms` is hashed): only the
         phone that proposes knows, the others are asked to check by the words.
   - [ ] Names don't cross during setup, so codes can only be named on this phone.
@@ -269,7 +281,7 @@ Ship order (relays decode envelope kinds, so an old relay rejects move messages)
       100%), in review. Managed publishing is off, so it goes live once Google approves it.
 - [x] Restore: **Paste** says when the clipboard is empty or holds something that isn't a
       backup (and never pastes that into the field); it used to do nothing (2026-10-27).
-- [x] Backup **Copy as text** and **Copy words** show "On the clipboard for 42 s", then "No
+- [x] Backup **Copy as text** and **Copy words** show "Clears in 42 s if Zafe is open" (computer: "On the clipboard for 42 s"), then "No
       longer on the clipboard" (`ClipboardCountdown`, 2026-10-27).
 - [x] Menus (`AppMenu`) place themselves: hang from the anchor's trailing edge, inside 16 px
       margins on any screen and text size (MenuAnchor ran past the margin, or off a small

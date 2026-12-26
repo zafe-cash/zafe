@@ -267,7 +267,6 @@ class NineVaultState extends FakeVaultState {
     network: 'main',
     threshold: 5,
     members: [me, ...eightOthers],
-    birthdayHeight: 2,
   );
 }
 
@@ -275,6 +274,7 @@ List<Override> deskWith({
   List<rust.ProposalInfo> items = const [],
   List<String>? calls,
   VaultState? vault,
+  FakeVault Function()? notifier,
   List<members.MemberChangeInfo> changes = const [],
   List<members.LateCoinsInfo> late = const [],
   rust.PolicyInfo? policy,
@@ -305,6 +305,7 @@ List<Override> deskWith({
       items: items,
       calls: log,
       vault: vault,
+      notifier: notifier,
       policy: policy,
       review: review,
       quote: quote,

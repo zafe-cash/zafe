@@ -12,7 +12,7 @@ pub mod chain;
 pub mod relay_vault;
 
 pub fn regtest_terms() -> Terms {
-    Terms::new(&ZafeNetwork::from_name("regtest").unwrap(), 2)
+    Terms::new(&ZafeNetwork::from_name("regtest").unwrap())
 }
 
 pub fn descriptor(

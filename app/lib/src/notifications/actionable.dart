@@ -1,5 +1,6 @@
 import '../features/link/on_the_phone.dart' show changeWaitsOnPhone;
 import '../features/proposals/proposal_status.dart' show needsMyAction;
+import '../features/signers/change_model.dart' show changeHoldsPayments;
 import '../rust/api/members.dart' as rust_members;
 import '../rust/api/vault_ops.dart' as rust;
 
@@ -37,7 +38,15 @@ int actionableCount(
         ? changeStepsWaiting(changes, me: me)
         : changes.where((c) => changeWaitsOnPhone(c, phoneOf)).length) +
     proposals
-        .where((p) => !p.isAtTheOldAddress && needsMyAction(p, height: height))
+        .where(
+          (p) =>
+              !p.isAtTheOldAddress &&
+              needsMyAction(
+                p,
+                height: height,
+                isMoving: changes.any(changeHoldsPayments),
+              ),
+        )
         .length +
     (policy?.changes
             .where(

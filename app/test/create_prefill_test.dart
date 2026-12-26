@@ -4,10 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/app_button.dart';
 import 'package:zafe/src/core/widgets/app_switch.dart';
-import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
 import 'package:zafe/src/features/policy/spending_policy_screen.dart';
-import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/vault.dart' show SpendingPolicy;
+import 'package:zafe/src/features/onboarding/create_vault_screen.dart';
+import 'package:zafe/src/providers/vault_provider.dart';
 
 import 'support/fakes.dart';
 
@@ -44,6 +44,29 @@ Future<ProviderContainer> _pump(
 
 void main() {
   setUpAll(mockBridge);
+
+  testWidgets('the whole spending limit row turns the limit on', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.text('Spending limit'));
+    await tester.pump();
+    expect(tester.widget<AppSwitch>(find.byType(AppSwitch)).value, isTrue);
+  });
+
+  testWidgets('the steppers say what they change', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester);
+    for (final label in [
+      'Fewer signers',
+      'More signers',
+      'Fewer approvals',
+      'More approvals',
+    ]) {
+      expect(find.semantics.byLabel(label), findsOne, reason: label);
+    }
+    handle.dispose();
+  });
 
   testWidgets('signers stop at what a vault can hold', (tester) async {
     await _pump(tester);

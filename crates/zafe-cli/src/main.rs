@@ -149,7 +149,9 @@ async fn main() -> Result<()> {
             zafe_core::relay_client::set_relay_alias(from, to);
         }
     }
-    let relay = RelayClient::new(&cli.relay).with_create_token(cli.create_token.as_deref());
+    let relay = RelayClient::new(&cli.relay)
+        .at(&cli.relay)
+        .with_create_token(cli.create_token.as_deref());
     let relay = match home.material() {
         Ok(m) => followed(&home, &relay, m).await?,
         Err(_) => relay,
@@ -165,7 +167,7 @@ async fn main() -> Result<()> {
             fs::write(home.path(IDENTITY_FILE), id.seeds().to_bytes())?;
             println!("identity {}", hex::encode(id.public().sig_pk));
         }
-        Command::Vault(cmd) => Box::pin(vault(cmd, &home, &relay, &cli.server, &mut rng)).await?,
+        Command::Vault(cmd) => Box::pin(vault(cmd, &home, &relay, &mut rng)).await?,
         Command::Pay(cmd) => {
             Box::pin(pay::run(cmd, &home, &relay, &cli.server, &mut rng)).await?;
         }
@@ -281,13 +283,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-async fn vault(
-    cmd: VaultCmd,
-    home: &Home,
-    relay: &RelayClient,
-    server: &str,
-    rng: &mut OsRng,
-) -> Result<()> {
+async fn vault(cmd: VaultCmd, home: &Home, relay: &RelayClient, rng: &mut OsRng) -> Result<()> {
     match cmd {
         VaultCmd::Create {
             name,
@@ -297,13 +293,12 @@ async fn vault(
             policy,
         } => {
             let size = (name.as_str(), threshold, members);
-            let invite = pay::create(home, relay, server, &network, policy, size, rng).await?;
+            let invite = pay::create(home, relay, &network, policy, size, rng).await?;
             fs::write(home.path(INVITE_FILE), invite.encode())?;
             println!("{}", invite.encode());
         }
         VaultCmd::Join { invite } => {
             let parsed = Invite::decode(&invite)?;
-            pay::check_invite(&parsed, server).await?;
             node::join_vault(relay, &home.identity()?, &parsed).await?;
             fs::write(home.path(INVITE_FILE), parsed.encode())?;
             println!("joined vault {}", parsed.name);
@@ -373,7 +368,6 @@ async fn vault(
                 m.descriptor.threshold,
                 m.descriptor.members.len()
             );
-            println!("birthday {}", m.descriptor.birthday_height);
             println!("vault id {}", hex::encode(m.descriptor.vault_id));
             println!("relay label {}", hex::encode(m.label()));
             println!("relay {}", m.relay.url);

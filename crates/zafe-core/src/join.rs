@@ -76,6 +76,7 @@ impl JoinInvite {
         if ZafeNetwork::from_name(&invite.network).is_none() {
             return Err(NodeError::BadTerms("unknown network".into()));
         }
+        crate::node::check_vault_name(&invite.name)?;
         Ok(invite)
     }
 

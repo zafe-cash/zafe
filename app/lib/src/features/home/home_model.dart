@@ -1,3 +1,4 @@
+import '../../core/formatting/quoted_message.dart';
 import '../../notifications/actionable.dart' show isDeclinedBy;
 import '../../core/config/network_config.dart';
 import '../../core/errors/sync_failure.dart'
@@ -9,7 +10,8 @@ import '../../core/privacy/amount_display.dart';
 import '../../core/security/desktop_secrets.dart' show thisDevice;
 import '../../core/storage/member_names.dart';
 import '../../core/widgets/app_icon.dart';
-import '../../rust/api/members.dart' show LateCoinsInfo;
+import '../../rust/api/members.dart'
+    show LateCoinsInfo, MemberChangeInfo, MemberChangeStage;
 import '../../rust/api/vault_ops.dart' as rust;
 import '../payments/payment_page_model.dart';
 import '../policy/policy_words.dart';
@@ -61,9 +63,14 @@ class HomeNotice {
   final String proposalId;
 }
 
-String? heldLine(rust.Balance? balance, List<rust.ProposalInfo> payments) {
+String? heldLine(
+  rust.Balance? balance,
+  List<rust.ProposalInfo> payments, {
+  bool isMoving = false,
+}) {
   if (balance == null || balance.heldZat <= BigInt.zero) return null;
   String amount(BigInt zat) => ZecAmount.fromZatoshi(zat).activity.amountText;
+  if (isMoving) return '${amount(balance.heldZat)} moves to the new address.';
   final holding = [
     for (final p in payments)
       if (_canHold(p.stage) && p.holdsZat > BigInt.zero) p,
@@ -89,15 +96,14 @@ String payeeLine(rust.ProposalInfo p) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return 'To ${p.payments.length} recipients';
   final payment = p.payments.first;
-  final to = 'To ${compactAddress(payment.address)}';
-  return payment.memo.isEmpty ? to : '$to · "${payment.memo}"';
+  return withMessage('To ${compactAddress(payment.address)}', payment.memo);
 }
 
 String? memoBefore(rust.ProposalInfo p, List<rust.ProposalInfo> items) {
   final at = recentTime(p);
   if (at == null ||
       p.payments.length != 1 ||
-      p.payments.first.memo.isNotEmpty) {
+      quotedMessage(p.payments.first.memo) != null) {
     return null;
   }
   final address = p.payments.first.address;
@@ -106,7 +112,7 @@ String? memoBefore(rust.ProposalInfo p, List<rust.ProposalInfo> items) {
       if (x.stage == rust.ProposalStage.sent &&
           x.payments.length == 1 &&
           x.payments.first.address == address &&
-          x.payments.first.memo.isNotEmpty)
+          quotedMessage(x.payments.first.memo) != null)
         if (recentTime(x) case final sent? when sent < at)
           (sent, x.payments.first.memo),
   ]..sort((a, b) => b.$1.compareTo(a.$1));
@@ -116,18 +122,17 @@ String? memoBefore(rust.ProposalInfo p, List<rust.ProposalInfo> items) {
 String rowLabel(rust.ProposalInfo p, {String? before}) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return '${p.payments.length} recipients';
-  final payment = p.payments.first;
-  return payment.memo.isNotEmpty
-      ? payment.memo
-      : [
-          'To ${compactAddress(payment.address)}',
-          if (before != null) '"$before" before',
-        ].join(' · ');
+  return [
+    payeeLine(p),
+    if (quotedMessage(before) case final said?) '$said before',
+  ].join(' · ');
 }
 
-bool needsMe(rust.ProposalInfo p, ChainClock? clock) =>
+bool needsMe(rust.ProposalInfo p, ChainClock? clock, {bool isMoving = false}) =>
     !pastExpiry(p, clock) &&
-    ((p.stage == rust.ProposalStage.open && p.myVote == rust.MyVote.none) ||
+    ((p.stage == rust.ProposalStage.open &&
+            p.myVote == rust.MyVote.none &&
+            !isMoving) ||
         p.stage == rust.ProposalStage.approved);
 
 String askWho(
@@ -191,6 +196,7 @@ List<ProgressItem> inProgress(
   required ChainClock? clock,
   rust.PolicyInfo? policy,
   String? me,
+  bool isMoving = false,
 }) {
   final items = <ProgressItem>[];
   for (final p in proposals) {
@@ -208,6 +214,16 @@ List<ProgressItem> inProgress(
         ? ''
         : clock.day(p.sendsAtHeight!);
     switch (p.stage) {
+      case rust.ProposalStage.open when isMoving:
+        items.add(
+          ProgressItem(
+            key: 'p:${p.id}',
+            title: kNotWhileMoving,
+            detail: label,
+            amountZat: p.payments.isEmpty ? null : p.totalZat,
+            proposalId: p.id,
+          ),
+        );
       case rust.ProposalStage.open when p.myVote != rust.MyVote.none:
         final missing = p.threshold - p.approvals.length;
         final by = clock == null || p.approveByHeight == null
@@ -219,8 +235,8 @@ List<ProgressItem> inProgress(
             title: 'Needs $missing more approval${missing == 1 ? '' : 's'}',
             detail: [
               label,
-              if (by.isNotEmpty && out.isNotEmpty) 'by $by, would go out $out',
-            ].join(' · '),
+              if (by.isNotEmpty && out.isNotEmpty) 'By $by, would go out $out',
+            ].join('\n'),
             ring: clock == null || p.approveByHeight == null
                 ? null
                 : clock.share(clock.heightAt(p.createdAt), p.approveByHeight!),
@@ -250,8 +266,8 @@ List<ProgressItem> inProgress(
             detail: p.approvals.length < p.threshold
                 ? label
                 : out.isEmpty
-                ? '$label · can still go out'
-                : '$label · can still go out $out',
+                ? '$label\nCan still go out'
+                : '$label\nCan still go out $out',
             icon: AppIcons.renew,
             amountZat: p.payments.isEmpty ? null : p.totalZat,
             proposalId: p.id,
@@ -387,11 +403,10 @@ BigInt? recentTime(rust.ProposalInfo p) {
 
 String recentDetail(rust.ProposalInfo p, {String? before}) {
   final at = recentTime(p);
-  final hasMessage = p.payments.length == 1 && p.payments.first.memo.isNotEmpty;
   return [
     rowLabel(p, before: before),
     if (at != null) momentOfSeconds(at),
-  ].join(hasMessage ? ' · ' : '\n');
+  ].join('\n');
 }
 
 String heldUntil(rust.StillHeld held, ChainClock clock, {required bool hide}) =>
@@ -439,6 +454,23 @@ const kNoConnection = 'No connection';
 const kNoNewPayments = 'No new payments until the vault has moved';
 const kBackUpTitle = 'Back up this vault';
 const kAtNewAddress = 'At the new address';
+const kMovingAddress = 'Moving to the new address';
+const kNotWhileMoving = 'Can\'t be approved now';
+
+typedef MovedMoney = ({BigInt zat, String label, int threshold, int members});
+
+MovedMoney? movedMoney(MemberChangeInfo? change, rust.Balance? balance) {
+  if (change == null || change.movingZat <= BigInt.zero) return null;
+  final isDone = change.stage == MemberChangeStage.done;
+  if (!isDone && balance?.totalZat != BigInt.zero) return null;
+  return (
+    zat: change.movingZat,
+    label: isDone ? kAtNewAddress : kMovingAddress,
+    threshold: change.newThreshold,
+    members: change.newMembers,
+  );
+}
+
 const kVaultBalance = 'Vault balance';
 const kReceiveFirst = 'Receive your first $kZcashDefaultCurrencyTicker';
 const kUpdateZafe = 'Update Zafe';
@@ -453,9 +485,13 @@ String backUpBody(Object? historyError) => isHistoryDamaged(historyError)
 String offlineBody(
   DateTime? syncedAt, {
   required bool canCancel,
+  bool waitsForZcashServer = false,
   String? stillGoesOut,
 }) => [
-  if (syncedAt != null) 'Shown as of ${momentOf(syncedAt)}.',
+  if (syncedAt != null)
+    'Shown as of ${momentOf(syncedAt)}.'
+  else if (waitsForZcashServer)
+    'The balance shows once it answers.',
   canCancel
       ? 'Nothing can be approved.'
       : 'Nothing can be approved or cancelled.',

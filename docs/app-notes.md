@@ -763,8 +763,9 @@ Learned while studying it:
   `Server`) into `WalletError::Remote { failure }` / `RelayClientError::Transport
   { failure }`; `wallet::check_server` (run by `sync_vault`) turns `GetLightdInfo` into
   `WrongNetwork` (mainnet vs not only: test networks report names inconsistently) or
-  `ServerBehind` (tip + 3 < wallet's known chain tip); `VaultWallet::create` reports a
-  birthday above the server tip + 1 as `ServerBehind`. The bridge maps them to
+  `ServerBehind` (tip + 3 < wallet's known chain tip). Creating and joining a
+  vault ask no Zcash server, so a dead one first shows on Home: `SyncFailure.needsAnotherZcashServer` names
+  it and offers another, on phone and computer (`test/zcash_server_down_test.dart`). The bridge maps them to
   `ZafeErrorKind::{Network, Tls, NetworkTimeout, ServerBehind, WrongNetwork,
   WalletDatabase}` plus `ZafeError.endpoint` (`Relay`/`Lightwalletd`/`None`). The relay
   client now has a 10 s connect / 60 s request timeout (it had none).
@@ -987,6 +988,19 @@ Learned while studying it:
   member list and the safety words catch an intruder). Copy says to share it only with
   co-signers over a trusted channel. Links never join by themselves: they open Join
   prefilled, and the safety words follow.
+- **One open Zafe**: `MainActivity` is `singleTask`. With `singleTop`, a link tapped inside a
+  chat app (a `URLSpan` starts it without `NEW_TASK`) opened a second `MainActivity` in the
+  chat's task: two Flutter engines in one process, each with its own idea of the vault
+  (seen on the emulator, 2026-12-26; `adb am start` always adds `NEW_TASK`, so it never
+  shows this). Pinned by `test/android_manifest_test.dart`.
+- **An unlock always answers** (`MainActivity.unlock`): `BiometricPrompt.authenticate` returns with no
+  callback once the activity's state is saved (screen off while Zafe starts), which left **Unlock** dead
+  until a restart. That case answers `systemCanceled`, and `AppLockGate` asks once Zafe is in front.
+- **Emulator, second user**: `am switch-user` from an unlocked user 0 crashes Android ("Keyguard is not
+  shown in 20000 ms"). Turn the screen off and on first (`input keyevent 223`, then `224`).
+- **Clearing the clipboard**: Android lets only the focused app read or clear it, so a copy
+  made just before leaving Zafe is cleared when Zafe is next in front
+  (`MainActivity.clearWhenFocused`), and the countdown says so.
 - **Deep links**: `app_links` 7.2.2, with Flutter's own deep
   linking **off** (`flutter_deeplinking_enabled` meta-data / `FlutterDeepLinkingEnabled`),
   otherwise go_router receives `zafe://join` itself. **App Links**: a second, `autoVerify`

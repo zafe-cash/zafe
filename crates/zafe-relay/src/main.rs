@@ -3,7 +3,7 @@ use std::{net::SocketAddr, path::Path, time::Duration};
 use zafe_proto::relay::ServerName;
 use zafe_relay::{
     expiry::Expiry,
-    limits::{DailyRate, Limits, Rate},
+    limits::{DailyRate, Limits, Rate, MIB},
     quota::Quotas,
 };
 
@@ -50,21 +50,23 @@ async fn main() -> std::io::Result<()> {
 
     let limits = limits_from_env(|name| std::env::var(name).ok());
     tracing::info!(
-        "limits: per key {:?}, per IP {:?}, creations per IP {:?}, client IP from {}",
+        "limits: per key {:?}, per IP {:?}, creations per IP {:?}, new vaults' bytes per IP {:?}, client IP from {}",
         limits.per_key,
         limits.per_ip,
         limits.creates_per_ip,
+        limits.young_bytes_per_ip,
         limits.client_ip_header.as_deref().unwrap_or("the TCP peer")
     );
     let quotas = quotas_from_env(|name| std::env::var(name).ok());
     tracing::info!(
-        "quotas: envelopes per pair {:?}, pair bytes {:?}, delivery bytes {:?}, log bytes {:?}, vaults per key {:?}, database bytes {:?}",
+        "quotas: envelopes per pair {:?}, pair bytes {:?}, delivery bytes {:?}, log bytes {:?}, vaults per key {:?}, database bytes {:?}, bytes for each month of a vault's age {:?}",
         quotas.envelopes_per_pair,
         quotas.pair_bytes,
         quotas.delivery_bytes,
         quotas.log_bytes,
         quotas.mailboxes_per_key,
-        quotas.db_bytes
+        quotas.db_bytes,
+        quotas.young_bytes
     );
     let expiry = expiry_from_env(|name| std::env::var(name).ok());
     tracing::info!(
@@ -109,6 +111,26 @@ async fn main() -> std::io::Result<()> {
                 Err(e) => tracing::warn!("expiry failed: {e}"),
             }
             tokio::time::sleep(Duration::from_secs(3600)).await;
+        }
+    });
+
+    let watcher = relay.clone();
+    tokio::spawn(async move {
+        let mut last = None;
+        loop {
+            match watcher.filling_up() {
+                Ok(percent) => {
+                    if let Some(percent) = percent.filter(|_| percent > last) {
+                        tracing::warn!(
+                            "the database is {percent}% full: at {}% new vaults stop working",
+                            zafe_relay::NEARLY_FULL_PERCENT
+                        );
+                    }
+                    last = percent;
+                }
+                Err(e) => tracing::warn!("reading the database's size failed: {e}"),
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
 
@@ -159,6 +181,14 @@ fn limits_from_env(var: impl Fn(&str) -> Option<String>) -> Limits {
         Some(Ok(n)) => Some(DailyRate::new(n, (n / 2).max(1))),
         _ => limits.creates_per_ip,
     };
+    limits.young_bytes_per_ip =
+        match var("ZAFE_RELAY_NEW_VAULT_MB_PER_DAY").map(|v| v.trim().parse::<u32>()) {
+            Some(Ok(0)) => None,
+            Some(Ok(n)) => Some(DailyRate::whole(n.saturating_mul(MIB))),
+            _ => quotas_from_env(&var)
+                .young_bytes
+                .map(|bytes| DailyRate::whole(u32::try_from(2 * bytes).unwrap_or(u32::MAX))),
+        };
     limits.client_ip_header = var("ZAFE_RELAY_CLIENT_IP_HEADER")
         .map(|h| h.trim().to_ascii_lowercase())
         .filter(|h| !h.is_empty());
@@ -181,7 +211,8 @@ fn quotas_from_env(var: impl Fn(&str) -> Option<String>) -> Quotas {
     quotas.delivery_bytes = value("ZAFE_RELAY_MAX_DELIVERY_MB", 1 << 20, quotas.delivery_bytes);
     quotas.log_bytes = value("ZAFE_RELAY_MAX_LOG_MB", 1 << 20, quotas.log_bytes);
     quotas.mailboxes_per_key = value("ZAFE_RELAY_MAX_VAULTS_PER_KEY", 1, quotas.mailboxes_per_key);
-    quotas.db_bytes = value("ZAFE_RELAY_MAX_DB_MB", 1 << 20, quotas.db_bytes);
+    let mut quotas = quotas.within(value("ZAFE_RELAY_MAX_DB_MB", 1 << 20, quotas.db_bytes));
+    quotas.young_bytes = value("ZAFE_RELAY_NEW_VAULT_MB", 1 << 20, quotas.young_bytes);
     quotas
 }
 
@@ -257,14 +288,26 @@ mod tests {
             ("ZAFE_RELAY_MAX_LOG_MB", "2"),
             ("ZAFE_RELAY_MAX_VAULTS_PER_KEY", "3"),
             ("ZAFE_RELAY_MAX_DB_MB", "4096"),
+            ("ZAFE_RELAY_NEW_VAULT_MB", "4"),
         ]));
         assert_eq!(q.envelopes_per_pair, Some(50));
         assert_eq!(q.delivery_bytes, None);
         assert_eq!(q.log_bytes, Some(2 * 1024 * 1024));
         assert_eq!(q.mailboxes_per_key, Some(3));
         assert_eq!(q.db_bytes, Some(4096 * 1024 * 1024));
+        assert_eq!(q.young_bytes, Some(4 * 1024 * 1024));
         let q = quotas_from_env(env(&[("ZAFE_RELAY_MAX_INBOX", "lots")]));
         assert_eq!(q, Quotas::hosted(), "unparsable values keep the default");
+    }
+
+    #[test]
+    fn a_new_vaults_share_follows_the_size_of_the_database() {
+        const DATABASE: [(&str, &str); 1] = [("ZAFE_RELAY_MAX_DB_MB", "192")];
+        assert_eq!(quotas_from_env(env(&DATABASE)).young_bytes, Some(2 << 20));
+        assert_eq!(
+            limits_from_env(env(&DATABASE)).young_bytes_per_ip,
+            Some(DailyRate::whole(4 << 20))
+        );
     }
 
     #[test]
@@ -309,10 +352,15 @@ mod tests {
             ("ZAFE_RELAY_IP_RATE", "0"),
             ("ZAFE_RELAY_CLIENT_IP_HEADER", "Fly-Client-IP"),
             ("ZAFE_RELAY_CREATES_PER_DAY", "6"),
+            ("ZAFE_RELAY_NEW_VAULT_MB_PER_DAY", "2"),
         ]));
         assert_eq!(l.per_key, Some(Rate::new(100, 50)));
         assert_eq!(l.per_ip, None);
         assert_eq!(l.creates_per_ip, Some(DailyRate::new(6, 3)));
+        assert_eq!(
+            l.young_bytes_per_ip,
+            Some(DailyRate::whole(2 * 1024 * 1024))
+        );
         assert_eq!(l.client_ip_header.as_deref(), Some("fly-client-ip"));
     }
 

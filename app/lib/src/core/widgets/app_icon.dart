@@ -108,6 +108,7 @@ class AppIcon extends StatelessWidget {
           height: size,
           colorFilter: ColorFilter.mode(resolved, BlendMode.srcIn),
           semanticsLabel: semanticLabel,
+          excludeFromSemantics: semanticLabel == null,
         );
       }
       final fill = patina ?? _defaultPatina(context.colors, resolved);
@@ -120,6 +121,7 @@ class AppIcon extends StatelessWidget {
           fill: fill.withValues(alpha: fill.a * kPatinaFillOpacity),
         ),
         semanticsLabel: semanticLabel,
+        excludeFromSemantics: semanticLabel == null,
       );
     }
     return SvgPicture.asset(
@@ -128,6 +130,7 @@ class AppIcon extends StatelessWidget {
       height: size,
       colorFilter: ColorFilter.mode(resolved, BlendMode.srcIn),
       semanticsLabel: semanticLabel,
+      excludeFromSemantics: semanticLabel == null,
     );
   }
 }

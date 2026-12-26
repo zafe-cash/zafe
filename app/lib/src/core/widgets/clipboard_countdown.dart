@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../platform/sensitive_clipboard.dart';
+import '../security/desktop_secrets.dart' show isDesktopPlatform;
 import '../theme/app_theme.dart';
 
 class ClipboardCountdown extends StatefulWidget {
@@ -56,7 +57,9 @@ class _ClipboardCountdownState extends State<ClipboardCountdown> {
     final seconds = (left.inMilliseconds / 1000).ceil();
     return Text(
       seconds > 0
-          ? 'On the clipboard for $seconds s'
+          ? isDesktopPlatform
+                ? 'On the clipboard for $seconds s'
+                : 'Clears in $seconds s if Zafe is open'
           : 'No longer on the clipboard',
       textAlign: TextAlign.center,
       style: AppTypography.bodySmall.copyWith(

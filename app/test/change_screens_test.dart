@@ -53,6 +53,7 @@ Future<List<String>> _open(
   bool followed = true,
   rust.MemberChangePreview Function(List<String>, int, int)? previewOf,
   bool isBackedUp = true,
+  Set<String> keptBackups = const {},
   bool inEffect = true,
   List<String> over = const [],
   PastChangeStore? past,
@@ -83,6 +84,7 @@ Future<List<String>> _open(
         followed: followed,
         previewOf: previewOf,
         isBackedUp: isBackedUp,
+        keptBackups: keptBackups,
         past: past,
         next: next,
       ),
@@ -164,10 +166,15 @@ void main() {
   testWidgets('plan: a clear preview says nothing extra and can be proposed', (
     tester,
   ) async {
+    final handle = tester.ensureSemantics();
     final calls = await _open(tester, '/signers/change?leave=$ravi');
     final shown = shownText(tester);
     expect(shown, isNot(contains('Every payment will need')));
     expect(shown, contains('The money moves when 2 of 3 approve'));
+    for (final label in ['Fewer approvals', 'More approvals']) {
+      expect(find.semantics.byLabel(label), findsOne, reason: label);
+    }
+    handle.dispose();
     await tester.tap(find.text('Propose'));
     await settleTaps(tester);
     expect(calls, ['unlock', 'propose leave=1 join=0 k=2']);
@@ -443,6 +450,29 @@ void main() {
     await tester.tap(find.text('SAVE BACKUP'));
     await settleTaps(tester);
     expect(calls, ['save next', 'ready']);
+  });
+
+  testWidgets('back up: a saved backup is remembered when the page reopens', (
+    tester,
+  ) async {
+    final c = change(
+      'c1',
+      proposer: maya,
+      action: rust.MemberChangeAction.saveAndBackUp,
+      joiners: [joiner(confirmed: true)],
+    );
+    final calls = await _open(
+      tester,
+      '/signers/change/c1',
+      changes: [c],
+      keptBackups: {'c1'},
+    );
+    expect(shownText(tester), contains('Backup saved'));
+    expect(shownText(tester), contains('Finish tells the other signers.'));
+    expect(find.text('Back up now'), findsNothing);
+    await tester.tap(find.text('Finish'));
+    await settleTaps(tester);
+    expect(calls, ['ready']);
   });
 
   testWidgets('back up: leaving the export without a backup signs nothing', (

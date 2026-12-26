@@ -40,7 +40,7 @@ class PageButton {
     this.enabled = true,
   });
 
-  bool get approves => act == PageAct.approve || act == PageAct.approveInstead;
+  bool get approves => act == PageAct.approve;
   final bool enabled;
   final PageAct act;
   final PageButtonStyle style;
@@ -431,6 +431,9 @@ PaymentPageModel _cantTellYet(rust.ProposalInfo p) => PaymentPageModel(
 
 const kCantTellTitle = 'Can\'t tell yet';
 
+bool _onlyIKnowOfTheCancel(PaymentPageInput input) =>
+    input.isServerDown && input.proposal.canceller == input.me;
+
 PageAlert cancelAlert(PaymentPageInput input, CancelFailure failed) {
   final p = input.proposal;
   return PageAlert(
@@ -440,7 +443,9 @@ PageAlert cancelAlert(PaymentPageInput input, CancelFailure failed) {
           ? input.day(p.sendsAtHeight)
           : '',
       others: nameSome(input.others(input.members)),
-      isLogged: p.stage == rust.ProposalStage.cancelling,
+      othersSeeIt:
+          p.stage == rust.ProposalStage.cancelling &&
+          !_onlyIKnowOfTheCancel(input),
     ),
     isFirst: true,
   );
@@ -681,7 +686,7 @@ PaymentPageModel _pageOf(PaymentPageInput input) {
         nextTitle: 'Not confirmed yet',
         nextBody: [
           _canStillGoOut(input),
-          if (input.isServerDown && p.canceller == input.me)
+          if (_onlyIKnowOfTheCancel(input))
             'The other signers see the cancel once the server is back.',
         ].join(' '),
         icon: AppIcons.renew,
@@ -1243,6 +1248,7 @@ RequestModel requestModel(
   SpendingPolicy? policy,
   BigInt? counted,
   bool isMoving = false,
+  bool isAuthorLeaving = false,
 }) {
   final p = input.proposal;
   final waits = paymentWaits(p) || (review?.waits ?? false);
@@ -1295,7 +1301,7 @@ RequestModel requestModel(
       RequestKind.over,
       pill: 'Can\'t be approved now',
       line:
-          'The vault is moving to a new address. After that, ${input.whoInline(p.author)} must propose it again.',
+          'The vault is moving to a new address. After that, ${isAuthorLeaving ? 'another signer' : input.whoInline(p.author)} must propose it again.',
     );
   }
   if (review == null) return of(RequestKind.checking);

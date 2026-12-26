@@ -100,7 +100,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('On the clipboard for 42 s'), findsOneWidget);
+    expect(find.text('Clears in 42 s if Zafe is open'), findsOneWidget);
     await tester.pumpWidget(
       _app(
         ClipboardCountdown(

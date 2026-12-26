@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/signers/words_block.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
@@ -87,7 +88,6 @@ class FakeVaultState extends VaultState {
     network: 'main',
     threshold: 2,
     members: members3,
-    birthdayHeight: 2,
   );
 
   @override
@@ -101,6 +101,62 @@ class FakeVaultState extends VaultState {
     heldZat: zat(held),
     totalZat: zat(total),
   );
+}
+
+const _fifth =
+    '7d10aa4be2c94f61835b0c6de7f8192a3b4c5d6e7f8091a2b3c4d5e6f7081929';
+
+class ThreeOfFiveState extends FakeVaultState {
+  @override
+  rust.VaultSummary get summary => const rust.VaultSummary(
+    vaultId: vaultId,
+    name: 'Grants',
+    network: 'main',
+    threshold: 3,
+    members: [me, maya, ravi, nina, _fifth],
+  );
+}
+
+class TwoVaultsState extends FakeVaultState {
+  TwoVaultsState({this.open = vaultId, this.keys = const [1]});
+  final String open;
+  final List<int> keys;
+
+  @override
+  String get activeId => open;
+
+  @override
+  List<StoredVault> get vaults => [
+    for (final (id, material) in [
+      (vaultId, keys),
+      ('other', const [2]),
+    ])
+      StoredVault(
+        id: id,
+        identity: Uint8List(32),
+        invite: 'zafe-v2:abc',
+        material: Uint8List.fromList(material),
+      ),
+  ];
+
+  @override
+  Uint8List? get material => active?.material;
+
+  @override
+  String? get invite => active?.invite;
+}
+
+class SwitchingVault extends FakeVault {
+  SwitchingVault() : super(TwoVaultsState());
+  final switched = <String>[];
+
+  void show(VaultState next) => state = next;
+
+  @override
+  Future<void> switchTo(String id) async {
+    switched.add(id);
+    state = TwoVaultsState(open: id);
+  }
 }
 
 class JoiningVaultState extends FakeVaultState {
@@ -487,6 +543,23 @@ class FakeApi implements RustLibApi {
       checks[address] ?? const payees_api.PayeeCheck(),
   ];
 
+  static const backupWords =
+      'abandon category disorder electric february general happy '
+      'industry journey kangaroo language mushroom';
+
+  static final held = <String, rust.HeldIds>{};
+
+  static rust.HeldIds heldBy(List<int> kept) =>
+      held[kept.join()] ?? const rust.HeldIds(current: vaultId, earlier: []);
+
+  @override
+  rust.HeldIds crateApiVaultHeldVaultIds({required List<int> material}) =>
+      heldBy(material);
+
+  @override
+  rust.HeldIds crateApiLinkedLinkedVaultIds({required List<int> view}) =>
+      heldBy(view);
+
   static var draftBytesLeft = 2048;
 
   @override
@@ -655,8 +728,7 @@ class FakeApi implements RustLibApi {
     if (name.contains('StopVaultWatch')) return null;
     if (name.contains('IdentityPublicKey')) return me;
     if (name.contains('SuggestBackupPassphrase')) {
-      return 'abandon category disorder electric february general happy '
-          'industry journey kangaroo language mushroom';
+      return backupWords;
     }
     if (name.contains('ExportVaultBackup')) {
       return Future.value(
@@ -795,6 +867,8 @@ members_api.MemberChangeInfo change(
   num stuck = 0,
   bool canTakeBack = false,
   int newThreshold = 2,
+  int oldThreshold = 2,
+  int oldMembers = 3,
   int? newMembers,
   int? joining,
   List<members_api.MemberChangeBlocker> blockers = const [],
@@ -819,8 +893,8 @@ members_api.MemberChangeInfo change(
       if (!leaving.contains(m)) m,
   ],
   joiners: joiners,
-  oldThreshold: 2,
-  oldMembers: 3,
+  oldThreshold: oldThreshold,
+  oldMembers: oldMembers,
   newThreshold: newThreshold,
   newMembers:
       newMembers ??
@@ -897,9 +971,11 @@ class RecordingChangeActions implements MemberChangeActions {
     this.declines = true,
     this.previewOf,
     this.isBackedUp = true,
+    Set<String> keptBackups = const {},
     PastChangeStore? past,
     this.ref,
-  }) : past = past ?? MemoryPastChanges();
+  }) : past = past ?? MemoryPastChanges(),
+       keptBackups = {...keptBackups};
   final Ref? ref;
   final PastChangeStore past;
   final members_api.MemberChangePreview Function(
@@ -1043,7 +1119,16 @@ class RecordingChangeActions implements MemberChangeActions {
   }
 
   @override
-  Future<bool> backedUp() async => isBackedUp;
+  Future<bool> backedUp(String changeId) async {
+    if (isBackedUp) keptBackups.add(changeId);
+    return isBackedUp;
+  }
+
+  final Set<String> keptBackups;
+
+  @override
+  Future<bool> hasNextBackup(String changeId) async =>
+      keptBackups.contains(changeId);
 }
 
 List<Override> changeOverrides({
@@ -1054,6 +1139,7 @@ List<Override> changeOverrides({
   bool followed = true,
   members_api.MemberChangePreview Function(List<String>, int, int)? previewOf,
   bool isBackedUp = true,
+  Set<String> keptBackups = const {},
   PastChangeStore? past,
   List<members_api.MemberChangeInfo>? next,
   bool isBusy = false,
@@ -1069,6 +1155,7 @@ List<Override> changeOverrides({
       followed: followed,
       previewOf: previewOf,
       isBackedUp: isBackedUp,
+      keptBackups: keptBackups,
       past: past,
       ref: ref,
     ),

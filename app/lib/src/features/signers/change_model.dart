@@ -112,9 +112,11 @@ class ChangeInput {
     required this.clock,
     this.vaultName = 'the vault',
     this.isWatching = false,
+    this.hasNextBackup = false,
   });
 
   final rust.MemberChangeInfo change;
+  final bool hasNextBackup;
   final String? me;
   final SignerNames names;
   final ChainClock? clock;
@@ -246,6 +248,17 @@ String sizeLine(rust.MemberChangeInfo c) =>
     c.newThreshold == c.oldThreshold && c.newMembers == c.oldMembers
     ? 'Still ${c.newThreshold} of ${c.newMembers} to send'
     : 'To send: ${c.oldThreshold} of ${c.oldMembers} → ${c.newThreshold} of ${c.newMembers}';
+
+String? fewerNeeded(rust.MemberChangeInfo c) {
+  final settled =
+      c.stage == rust.MemberChangeStage.done ||
+      c.stage == rust.MemberChangeStage.takenBack;
+  return settled ? null : fewerToSend(c.oldThreshold, c.newThreshold);
+}
+
+String? fewerToSend(int before, int after) => after >= before
+    ? null
+    : 'Only $after ${after == 1 ? 'signer' : 'signers'} will be needed to send, down from $before';
 
 String stillSigners(ChangeInput input) {
   final leaving = input.change.leaving;
@@ -646,7 +659,8 @@ rust.MemberChangeAction _actionSeen(ChangeInput input) {
       : rust.MemberChangeAction.waitForOthers;
 }
 
-ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
+ChangePageModel changePage(ChangeInput input) {
+  final backedUp = input.hasNextBackup;
   final c = input.change;
   final me = input.me;
   final iLeave = c.leaving.contains(me);
@@ -806,7 +820,7 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     case rust.MemberChangeAction.saveAndBackUp:
       title = backedUp ? 'Backup saved' : 'Save your new backup';
       body = backedUp
-          ? 'Telling the other signers.'
+          ? 'Finish tells the other signers.'
           : 'The vault gets new keys. This backup holds them.';
       icon = backedUp ? AppIcons.checkCircle : AppIcons.lock;
       primary = ChangeButton(
@@ -878,6 +892,9 @@ ChangePageModel changePage(ChangeInput input, {bool backedUp = false}) {
     headline: headline,
     sub: sub,
     whose: stillWhose,
+    cardTitle: primary?.act == ChangeAct.backUp && backedUp
+        ? 'Finish your new backup'
+        : null,
     stripTitle: title,
     stripBody: body,
     stripIcon: icon,
@@ -904,12 +921,19 @@ class ChangeCard {
     required this.detail,
     required this.needsMe,
     this.follows = false,
+    this.fewer,
   });
+  final String? fewer;
   final bool follows;
   final String id;
   final String title;
   final String detail;
   final bool needsMe;
+}
+
+String? changeBody(ChangeInput input) {
+  final card = changeCard(input);
+  return card == null ? null : [?card.fewer, card.title].join('\n');
 }
 
 ChangeCard? changeCard(ChangeInput input) {
@@ -918,6 +942,7 @@ ChangeCard? changeCard(ChangeInput input) {
   final model = changePage(input);
   return ChangeCard(
     id: c.id,
+    fewer: fewerNeeded(c),
     title: model.cardTitle ?? model.stripTitle,
     detail: model.cardDetail ?? model.headline,
     needsMe:

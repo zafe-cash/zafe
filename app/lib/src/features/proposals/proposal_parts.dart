@@ -1,3 +1,4 @@
+import '../../core/formatting/quoted_message.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -130,9 +131,9 @@ class RecipientsCard extends ConsumerWidget {
                               ),
                             ),
                           ),
-                          if (lines[i].memo.isNotEmpty)
+                          if (quotedMessage(lines[i].memo) case final said?)
                             Text(
-                              lines[i].memo,
+                              said,
                               maxLines: inFull ? null : 2,
                               overflow: inFull ? null : TextOverflow.ellipsis,
                               style: AppTypography.bodySmall.copyWith(

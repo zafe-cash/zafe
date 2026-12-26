@@ -335,7 +335,7 @@ async fn concurrent_waits_are_capped_per_key() {
 
 #[tokio::test]
 async fn waits_are_capped_in_total() {
-    let mut w = World::new(relay().with_wait_caps(2, 1)).await;
+    let mut w = World::new(relay().with_wait_caps(2, 1, 1)).await;
     let first = spawn_wait(&w.app, &w.ids[1], wait_req(0, 0, 20));
     settle().await;
     let (status, _) = signed(&w.app, "/v1/wait", &w.ids[2], wait_req(0, 0, 20)).await;

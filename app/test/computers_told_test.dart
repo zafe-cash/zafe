@@ -12,7 +12,7 @@ import 'package:zafe/src/features/vaults/vault_actions.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/link.dart' as rust_link;
-import 'package:zafe/src/rust/api/vault.dart' show VaultSummary;
+import 'package:zafe/src/rust/api/vault.dart' show HeldIds, VaultSummary;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import '../tool/screens/ui3_kit.dart' show me;
@@ -88,6 +88,10 @@ class _Api implements RustLibApi {
   ];
 
   @override
+  HeldIds crateApiVaultHeldVaultIds({required List<int> material}) =>
+      HeldIds(current: 'vault ${material.first}', earlier: const []);
+
+  @override
   VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
       VaultSummary(
         vaultId: 'vault ${material.first}',
@@ -95,7 +99,6 @@ class _Api implements RustLibApi {
         network: 'main',
         threshold: 2,
         members: members3,
-        birthdayHeight: 2,
       );
 
   @override

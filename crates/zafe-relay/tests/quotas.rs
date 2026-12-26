@@ -387,6 +387,8 @@ async fn a_schema_9_database_keeps_its_vaults_and_drops_the_key_move_tables() {
         conn.execute_batch(&format!("CREATE TABLE {table} (mailbox BLOB);"))
             .unwrap();
     }
+    conn.execute_batch("ALTER TABLE mailboxes DROP COLUMN restored_bytes;")
+        .unwrap();
     conn.pragma_update(None, "user_version", 9).unwrap();
     drop(conn);
 
@@ -416,7 +418,8 @@ async fn a_schema_10_database_gets_room_for_notes() {
     let mut rng = StdRng::seed_from_u64(9);
     let before = fill(&Relay::open(&path).unwrap(), &mut rng).await;
     let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch("DROP TABLE notes;").unwrap();
+    conn.execute_batch("DROP TABLE notes; ALTER TABLE mailboxes DROP COLUMN restored_bytes;")
+        .unwrap();
     conn.pragma_update(None, "user_version", 10).unwrap();
     drop(conn);
     let relay = Relay::open(&path).unwrap();
@@ -426,6 +429,14 @@ async fn a_schema_10_database_gets_room_for_notes() {
         .query_row("SELECT COUNT(*) FROM notes", [], |r| r.get(0))
         .unwrap();
     assert_eq!(left, 0);
+    let counts_as_restored: bool = conn
+        .query_row(
+            "SELECT restored_bytes = log_bytes AND log_bytes > 0 FROM mailboxes",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(counts_as_restored);
     std::fs::remove_dir_all(&dir).ok();
 }
 

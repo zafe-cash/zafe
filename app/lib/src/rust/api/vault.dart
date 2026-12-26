@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `runtime`, `server_height`, `summary_of`, `terms`, `vault_relay`
+// These functions are ignored because they are not marked as `pub`: `identity`, `invite_relay`, `material`, `network`, `of`, `runtime`, `summary_of`, `terms`, `vault_relay`
 
 IdentityInfo generateIdentity() =>
     RustLib.instance.api.crateApiVaultGenerateIdentity();
@@ -22,14 +22,12 @@ VaultSizes vaultSizes() => RustLib.instance.api.crateApiVaultVaultSizes();
 
 Future<String> createVault({
   required String relayUrl,
-  required String lightwalletdUrl,
   required List<int> seeds,
   required String name,
   required VaultTerms terms,
   String? createToken,
 }) => RustLib.instance.api.crateApiVaultCreateVault(
   relayUrl: relayUrl,
-  lightwalletdUrl: lightwalletdUrl,
   seeds: seeds,
   name: name,
   terms: terms,
@@ -37,12 +35,10 @@ Future<String> createVault({
 );
 
 Future<void> joinVault({
-  required String lightwalletdUrl,
   required String networkName,
   required List<int> seeds,
   required String invite,
 }) => RustLib.instance.api.crateApiVaultJoinVault(
-  lightwalletdUrl: lightwalletdUrl,
   networkName: networkName,
   seeds: seeds,
   invite: invite,
@@ -84,6 +80,9 @@ Future<bool> cancelSetup({required List<int> seeds, required String invite}) =>
 VaultSummary vaultSummary({required List<int> material}) =>
     RustLib.instance.api.crateApiVaultVaultSummary(material: material);
 
+HeldIds heldVaultIds({required List<int> material}) =>
+    RustLib.instance.api.crateApiVaultHeldVaultIds(material: material);
+
 int? nu7ActivationHeight({required String network}) =>
     RustLib.instance.api.crateApiVaultNu7ActivationHeight(network: network);
 
@@ -115,6 +114,26 @@ Uint8List setVaultCreateToken({required List<int> material, String? token}) =>
 
 RelayStatusInfo vaultRelayStatus({required String vaultId}) =>
     RustLib.instance.api.crateApiVaultVaultRelayStatus(vaultId: vaultId);
+
+class HeldIds {
+  final String current;
+  final List<String> earlier;
+  final String? next;
+
+  const HeldIds({required this.current, required this.earlier, this.next});
+
+  @override
+  int get hashCode => current.hashCode ^ earlier.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HeldIds &&
+          runtimeType == other.runtimeType &&
+          current == other.current &&
+          earlier == other.earlier &&
+          next == other.next;
+}
 
 class IdentityInfo {
   final Uint8List seeds;
@@ -321,7 +340,6 @@ class VaultSummary {
   final String network;
   final int threshold;
   final List<String> members;
-  final int birthdayHeight;
 
   const VaultSummary({
     required this.vaultId,
@@ -329,7 +347,6 @@ class VaultSummary {
     required this.network,
     required this.threshold,
     required this.members,
-    required this.birthdayHeight,
   });
 
   @override
@@ -338,8 +355,7 @@ class VaultSummary {
       name.hashCode ^
       network.hashCode ^
       threshold.hashCode ^
-      members.hashCode ^
-      birthdayHeight.hashCode;
+      members.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -350,8 +366,7 @@ class VaultSummary {
           name == other.name &&
           network == other.network &&
           threshold == other.threshold &&
-          members == other.members &&
-          birthdayHeight == other.birthdayHeight;
+          members == other.members;
 }
 
 class VaultTerms {

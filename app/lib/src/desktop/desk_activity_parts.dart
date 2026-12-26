@@ -1,3 +1,4 @@
+import '../core/formatting/quoted_message.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -106,9 +107,7 @@ String proposalLine(rust.ProposalInfo p) {
   if (p.payments.isEmpty) return 'Back to the vault';
   if (p.payments.length > 1) return 'To ${p.payments.length} recipients';
   final first = p.payments.first;
-  return first.memo.isNotEmpty
-      ? first.memo
-      : 'To ${shortAddress(first.address)}';
+  return withMessage('To ${shortAddress(first.address)}', first.memo);
 }
 
 class DeskDay extends StatelessWidget {
@@ -228,11 +227,7 @@ class DeskActivityRow extends ConsumerWidget {
       ),
       ReceivedActivity(:final received) => (
         DeskIcons.received,
-        received.memo.isNotEmpty
-            ? received.memo
-            : pending
-            ? 'Confirming'
-            : 'Confirmed',
+        withMessage(pending ? 'Confirming' : 'Confirmed', received.memo),
         received.amountZat,
         false,
       ),

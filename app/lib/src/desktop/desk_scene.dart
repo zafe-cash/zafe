@@ -12,6 +12,9 @@ const kDeskShort = 640.0;
 bool deskIsShort(BuildContext context) =>
     MediaQuery.sizeOf(context).height < kDeskShort;
 
+bool deskHasLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) > 13;
+
 class DeskVaultScene extends StatelessWidget {
   const DeskVaultScene({super.key, required this.child, this.top, this.foot});
 
@@ -176,7 +179,7 @@ class DeskArtScene extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = context.desk;
     final dark = context.appTheme == AppThemeData.dark;
-    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final large = deskHasLargeText(context);
     final picture = DeskRasterArt(
       asset: 'assets/illustrations/${art}_${dark ? 'dark' : 'light'}.svg',
       size: const Size(1080, 560),

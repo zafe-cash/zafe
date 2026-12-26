@@ -92,7 +92,7 @@ class DeclinedCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s),
       child: MustSee(
-        what: title,
+        what: words,
         child: isDesktopPlatform
             ? DeskNext(
                 title,

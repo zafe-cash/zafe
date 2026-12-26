@@ -198,7 +198,9 @@ PaymentPageInput inputOf(
   rust.UnapprovedSpendDetail? unapproved,
   bool hasLimit = false,
   List<PayeeCheck> payees = const [],
+  bool isServerDown = false,
 }) => PaymentPageInput(
+  isServerDown: isServerDown,
   hasLimit: hasLimit,
   proposal: p,
   me: me,

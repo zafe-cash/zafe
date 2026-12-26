@@ -171,16 +171,14 @@ pub struct Invite {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Terms {
     pub network: String,
-    pub birthday_height: u32,
     pub proposal_expiry_blocks: u32,
     pub policy: Option<PolicyTerms>,
 }
 
 impl Terms {
-    pub fn new(network: &ZafeNetwork, birthday_height: u32) -> Self {
+    pub fn new(network: &ZafeNetwork) -> Self {
         Self {
             network: network.name().to_owned(),
-            birthday_height,
             proposal_expiry_blocks: DEFAULT_EXPIRY_BLOCKS,
             policy: None,
         }
@@ -203,7 +201,6 @@ impl Terms {
 
 pub const DEFAULT_EXPIRY_BLOCKS: u32 = 7 * BLOCKS_PER_DAY;
 const EXPIRY_BLOCKS: core::ops::RangeInclusive<u32> = BLOCKS_PER_DAY..=30 * BLOCKS_PER_DAY;
-const BIRTHDAY_LEEWAY_BLOCKS: u32 = 100;
 
 impl Invite {
     const PREFIX: &'static str = "zafe-invite-v";
@@ -229,16 +226,8 @@ impl Invite {
         let invite: Self = postcard::from_bytes(&body).map_err(|_| NodeError::BadInvite)?;
         check_size(invite.threshold, invite.members)?;
         invite.terms.check()?;
+        check_vault_name(&invite.name)?;
         Ok(invite)
-    }
-
-    pub fn check_birthday(&self, tip: u32) -> Result<(), NodeError> {
-        if self.terms.birthday_height > tip.saturating_add(BIRTHDAY_LEEWAY_BLOCKS) {
-            return Err(NodeError::BadTerms(
-                "the vault claims to start after today's blocks".into(),
-            ));
-        }
-        Ok(())
     }
 
     pub fn agreed_bytes(&self) -> Result<Vec<u8>, NodeError> {
@@ -264,15 +253,29 @@ impl Invite {
 #[derive(Default)]
 pub struct SeqCounter(u64);
 
+const SEQ_STEP_MICROS: u64 = 110 * 1_000_000;
+const SEQ_TRIES: u32 = 5;
+
 static LAST_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl SeqCounter {
-    pub fn next_seq(&mut self) -> u64 {
-        use std::sync::atomic::Ordering;
-        let now = SystemTime::now()
+    fn now() -> u64 {
+        SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_micros() as u64)
-            .unwrap_or(0);
+            .unwrap_or(0)
+    }
+
+    fn step_ahead(&mut self) {
+        let furthest = Self::now().saturating_add(3 * SEQ_STEP_MICROS);
+        self.0 = self
+            .0
+            .max(self.0.saturating_add(SEQ_STEP_MICROS).min(furthest));
+    }
+
+    pub fn next_seq(&mut self) -> u64 {
+        use std::sync::atomic::Ordering;
+        let now = Self::now();
         let floor = self.0;
         let mut last = LAST_SEQ.load(Ordering::SeqCst);
         loop {
@@ -297,7 +300,12 @@ pub async fn send_fresh(
     let mut attempt = 0;
     loop {
         match relay.send(me, &seal(seq.next_seq())?).await {
-            Err(RelayClientError::Status { status: 409, .. }) if attempt < 3 => attempt += 1,
+            Err(RelayClientError::Status { status: 409, .. }) if attempt < SEQ_TRIES => {
+                attempt += 1;
+                if attempt > 1 {
+                    seq.step_ahead();
+                }
+            }
             result => return Ok(result?),
         }
     }
@@ -390,6 +398,15 @@ pub const MIN_MEMBERS: u16 = zafe_bonsai::vault::MIN_MEMBERS as u16;
 pub const MAX_MEMBERS: u16 = zafe_bonsai::vault::MAX_MEMBERS as u16;
 pub const MIN_THRESHOLD: u16 = 2;
 
+pub(crate) fn check_vault_name(name: &str) -> Result<(), NodeError> {
+    match crate::vault::valid_vault_name(name) {
+        true => Ok(()),
+        false => Err(NodeError::BadTerms(
+            "a vault's name is one short line".into(),
+        )),
+    }
+}
+
 pub fn check_size(threshold: u16, members: u16) -> Result<(), NodeError> {
     if !(MIN_MEMBERS..=MAX_MEMBERS).contains(&members)
         || !(MIN_THRESHOLD..=members).contains(&threshold)
@@ -419,6 +436,7 @@ pub async fn create_vault<R: RngCore + CryptoRng>(
     rng.fill_bytes(&mut join_token);
     check_size(threshold, members)?;
     terms.check()?;
+    check_vault_name(name)?;
     relay.info().await?;
     relay
         .create_mailbox(creator, label, &join_token, members)
@@ -1831,7 +1849,7 @@ mod tests {
             threshold: 2,
             members: 3,
             name: name.into(),
-            terms: Terms::new(&ZafeNetwork::Test, 4_800_000),
+            terms: Terms::new(&ZafeNetwork::Test),
         }
     }
 

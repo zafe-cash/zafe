@@ -258,7 +258,7 @@ async fn world(seed: u64, size: (u16, u16), policy: Option<PolicyTerms>) -> Worl
 }
 
 async fn testnet_world(seed: u64) -> World {
-    world_of(seed, (2, 3), Terms::new(&ZafeNetwork::Test, 2), None).await
+    world_of(seed, (2, 3), Terms::new(&ZafeNetwork::Test), None).await
 }
 
 async fn world_with(

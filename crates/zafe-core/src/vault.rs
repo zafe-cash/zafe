@@ -185,7 +185,6 @@ pub struct VaultDescriptor {
     pub network: String,
     pub threshold: u16,
     pub members: Vec<MemberInfo>,
-    pub birthday_height: u32,
     pub proposal_expiry_blocks: u32,
     pub epoch: u32,
     pub set: u32,
@@ -213,7 +212,6 @@ impl VaultDescriptor {
             network: terms.network.clone(),
             threshold,
             members,
-            birthday_height: terms.birthday_height,
             proposal_expiry_blocks: terms.proposal_expiry_blocks,
             epoch: 0,
             set: FIRST_SET,
@@ -788,6 +786,19 @@ pub fn valid_name(name: &str) -> bool {
     name.trim() == name
         && name.chars().count() <= MAX_NAME_CHARS
         && !name.chars().any(char::is_control)
+}
+
+pub const MAX_VAULT_NAME_CHARS: usize = 64;
+
+pub fn valid_vault_name(name: &str) -> bool {
+    let reorders_or_breaks =
+        |c: char| matches!(c, '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    name.trim() == name
+        && !name.is_empty()
+        && name.chars().count() <= MAX_VAULT_NAME_CHARS
+        && !name
+            .chars()
+            .any(|c| c.is_control() || reorders_or_breaks(c))
 }
 
 impl From<DecodeError> for VaultError {
@@ -1734,7 +1745,6 @@ impl VaultState {
             network: self.descriptor.network.clone(),
             threshold: terms.threshold,
             members,
-            birthday_height: self.descriptor.birthday_height,
             proposal_expiry_blocks: self.descriptor.proposal_expiry_blocks,
             epoch: self.descriptor.epoch.saturating_add(1),
             set: terms.set,

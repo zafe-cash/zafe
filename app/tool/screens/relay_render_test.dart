@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/rust/api/vault.dart' show InviteInfo;
 import 'package:zafe/src/core/config/relay_presets.dart';
 import 'package:zafe/src/core/layout/mobile/mobile_top_nav.dart';
 import 'package:zafe/src/core/layout/mobile/zafe_screen.dart';
@@ -140,17 +141,14 @@ List<(String, String?, Widget)> relayCases() => [
   (
     'join_fact',
     'Join a vault',
-    Builder(
-      builder: (context) => Text(
-        inviteFact(
-          name: 'Grants',
-          threshold: 2,
-          members: 3,
-          relayHost: 'relay.dao.org',
-        ),
-        style: AppTypography.bodyMedium.copyWith(
-          color: context.colors.text.accent,
-        ),
+    const InviteFacts(
+      InviteInfo(
+        vaultId: 'v',
+        name: 'Grants',
+        threshold: 2,
+        members: 3,
+        creatorHex: '',
+        relayUrl: 'https://relay.dao.org',
       ),
     ),
   ),

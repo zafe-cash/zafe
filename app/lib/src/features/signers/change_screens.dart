@@ -97,6 +97,13 @@ ChangeInput changeInputOf(
     vaultName:
         of(activeVaultNameProvider) ?? vault.summary?.name ?? 'the vault',
     isWatching: !vault.canSign,
+    hasNextBackup:
+        change.action == rust.MemberChangeAction.saveAndBackUp &&
+        ((read
+                    ? ref.read(nextBackupProvider(change.id))
+                    : ref.watch(nextBackupProvider(change.id)))
+                .value ??
+            false),
   );
 }
 
@@ -489,7 +496,7 @@ class Blockers extends ConsumerWidget {
                   line.act == BlockerAct.openPayment &&
                   proposals.byId(item.id) != null;
               final strip = MustSee(
-                what: line.title,
+                what: (line.title, line.body),
                 child: InfoStrip(
                   line.title,
                   body: line.body,
@@ -709,10 +716,13 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       : null;
 
   Future<void> _propose(int threshold) async {
+    final before = ref.read(vaultProvider).summary?.threshold ?? threshold;
+    final fewer = fewerToSend(before, threshold);
     if (!await confirmUnlock(
       context,
       ref,
-      reason: 'Propose this change of signers',
+      reason:
+          'Propose this change of signers${fewer == null ? '' : '. $fewer'}',
       action: 'Propose',
       act: _planAct(threshold),
     )) {
@@ -771,7 +781,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
       context.pushReplacement(
         done.invite == null
             ? '/signers/change/${done.id}'
-            : '/signers/change/${done.id}/invite?new=1${widget.samePerson ? '&phone=1' : ''}',
+            : '/signers/change/${done.id}/invite?new=1${widget.samePerson ? '&phone=1&leave=${widget.leaving.single}' : ''}',
       );
     }
 
@@ -790,12 +800,13 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         onDone: proposed,
       );
     }
-    Widget stepButton(String icon, VoidCallback? onTap) => AppButton(
-      size: AppButtonSize.medium,
-      variant: AppButtonVariant.secondary,
-      onPressed: onTap,
-      child: AppIcon(icon, size: 18),
-    );
+    Widget stepButton(String icon, String does, VoidCallback? onTap) =>
+        AppButton(
+          size: AppButtonSize.medium,
+          variant: AppButtonVariant.secondary,
+          onPressed: onTap,
+          child: Semantics(label: does, child: AppIcon(icon, size: 18)),
+        );
     return ZafeScreen(
       title: title,
       commits: true,
@@ -898,17 +909,23 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
                 ),
                 stepButton(
                   AppIcons.cancel,
+                  'Fewer approvals',
                   k > 2 ? () => setState(() => _threshold = k - 1) : null,
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 stepButton(
                   AppIcons.plus,
+                  'More approvals',
                   k < n ? () => setState(() => _threshold = k + 1) : null,
                 ),
               ],
             ),
           ),
         ),
+        if (fewerToSend(summary.threshold, k) case final fewer?) ...[
+          const SizedBox(height: AppSpacing.s),
+          AlertCard(fewer),
+        ],
         if (k != summary.threshold || n != summary.members.length) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -966,11 +983,14 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
         ],
         const SizedBox(height: AppSpacing.md),
         for (final (i, point) in points.indexed)
-          PointRow(
-            icon: point.icon,
-            title: point.title,
-            body: point.body,
-            last: i == points.length - 1,
+          MustSee(
+            what: point,
+            child: PointRow(
+              icon: point.icon,
+              title: point.title,
+              body: point.body,
+              last: i == points.length - 1,
+            ),
           ),
       ],
     );
@@ -1033,8 +1053,10 @@ class ChangeInviteScreen extends ConsumerWidget {
     required this.id,
     this.fresh = false,
     this.samePerson = false,
+    this.leaving,
   });
   final String id;
+  final String? leaving;
   final bool samePerson;
   final bool fresh;
 
@@ -1046,9 +1068,10 @@ class ChangeInviteScreen extends ConsumerWidget {
         ref.watch(vaultProvider).summary?.name ??
         'the vault';
     final change = ref.watch(memberChangesProvider).byId(id);
-    final leaver = samePerson && change != null && change.leaving.length == 1
+    final leavingKey = leaving ?? change?.leaving.singleOrNull;
+    final leaver = samePerson && leavingKey != null
         ? memberLabel(
-            change.leaving.single,
+            leavingKey,
             me: ref.watch(vaultProvider).myKeyHex,
             names: ref.watch(signerNamesProvider),
           )
@@ -1428,7 +1451,6 @@ class ChangeScreen extends ConsumerStatefulWidget {
 
 class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   String? _note;
-  bool _backedUp = false;
 
   @override
   void initState() {
@@ -1493,20 +1515,26 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
   }
 
   Future<void> _backUp() async {
-    if (!_backedUp) {
+    if (!await _actions.hasNextBackup(widget.id)) {
       await _actions.saveNext(widget.id);
       if (!mounted) return;
       await context.push('/export');
-      if (!await _actions.backedUp()) throw const ActionCancelled();
-      if (mounted) setState(() => _backedUp = true);
+      if (!await _actions.backedUp(widget.id)) throw const ActionCancelled();
+      if (mounted) ref.invalidate(nextBackupProvider(widget.id));
     }
     await _actions.ready(widget.id);
   }
 
+  String? _fewer(rust.MemberChangeInfo c, List<ChangeButton> buttons) =>
+      changeEnded(c) && !buttons.any((b) => b.act == ChangeAct.approve)
+      ? null
+      : fewerNeeded(c);
+
   Future<void> _approve(rust.MemberChangeInfo c) async {
     if (_note != null) setState(() => _note = null);
+    final fewer = fewerNeeded(c);
     if (!await _unlock(
-      'Approve this change of signers. ${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
+      'Approve this change of signers. ${fewer == null ? '' : '$fewer. '}${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
       'Approve',
       act: _approveAct(_inputNow()),
     )) {
@@ -1732,7 +1760,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
       );
     }
     final input = changeInputOf(ref, c);
-    final model = changePage(input, backedUp: _backedUp);
+    final model = changePage(input);
     final names = ref.watch(signerNamesProvider);
     final vault = ref.watch(vaultProvider);
     final me = vault.myKeyHex;
@@ -1842,6 +1870,10 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
+        if (_fewer(c, buttons) case final fewer?) ...[
+          AlertCard(fewer),
+          const SizedBox(height: AppSpacing.s),
+        ],
         if (buttons.any((b) => b.act == ChangeAct.approve))
           const ServerTrustCards(),
         if (changeOpen(c))

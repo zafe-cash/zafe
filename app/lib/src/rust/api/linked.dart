@@ -45,6 +45,9 @@ Future<void> abandonLink({
 VaultSummary linkedVaultSummary({required List<int> view}) =>
     RustLib.instance.api.crateApiLinkedLinkedVaultSummary(view: view);
 
+HeldIds linkedVaultIds({required List<int> view}) =>
+    RustLib.instance.api.crateApiLinkedLinkedVaultIds(view: view);
+
 LinkedVaultInfo linkedVaultInfo({required List<int> view}) =>
     RustLib.instance.api.crateApiLinkedLinkedVaultInfo(view: view);
 

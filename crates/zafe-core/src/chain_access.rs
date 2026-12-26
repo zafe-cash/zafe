@@ -884,7 +884,6 @@ pub async fn read_chain<S: ChainServer>(
     server: &mut S,
     network: ZafeNetwork,
     vaults: &[&Vault],
-    birthday: u32,
     files: &VaultFiles,
     now_secs: u64,
 ) -> Result<ChainView, ChainError> {
@@ -918,7 +917,9 @@ pub async fn read_chain<S: ChainServer>(
     let scope = Scope {
         vaults,
         addresses: &addresses,
-        first: birthday.min(told.height),
+        first: Chain::new(network, None)
+            .first_vault_height()
+            .min(told.height),
         told,
     };
     let may_save = clock.is_sure();
@@ -1082,5 +1083,147 @@ mod tests {
         }
         let gone = SendError::Server(unreachable("the Zcash server doesn't answer"));
         assert_eq!(gone.cause(), NotSentBecause::NoAnswer);
+    }
+
+    struct Quiet {
+        tip: Tip,
+        asked: Vec<(u32, u32)>,
+    }
+
+    impl ChainServer for Quiet {
+        fn name(&self) -> String {
+            "quiet".into()
+        }
+
+        async fn tip(&mut self) -> Result<ServerTip, ServerError> {
+            Ok(ServerTip {
+                tip: self.tip,
+                announced_upgrade: None,
+            })
+        }
+
+        async fn transactions(
+            &mut self,
+            _address: &str,
+            from: u32,
+            to: u32,
+        ) -> Result<Vec<(u64, Vec<u8>)>, ServerError> {
+            self.asked.push((from, to));
+            Ok(Vec::new())
+        }
+
+        async fn block_time(&mut self, _height: u32) -> Result<u64, ServerError> {
+            Ok(self.tip.time_secs)
+        }
+
+        async fn send(&mut self, _bytes: &[u8]) -> Result<(), SendError> {
+            Ok(())
+        }
+    }
+
+    const NOW: u64 = 1_800_000_000;
+    const HEIGHT: u32 = 6_000_000;
+
+    fn some_vault(network: ZafeNetwork) -> Vault {
+        use crate::{
+            member_keys::KeyRecord,
+            node::{Terms, FIRST_SET},
+            pq::PqKeys,
+            vault::{MemberInfo, VaultDescriptor},
+        };
+        use rand::{rngs::StdRng, SeedableRng};
+        use zcash_protocol::consensus::Parameters;
+        let mut rng = StdRng::seed_from_u64(10);
+        let members = (0..2)
+            .map(|_| {
+                let id = zafe_proto::Identity::generate(&mut rng);
+                MemberInfo {
+                    identity: *id.public(),
+                    name: "member".into(),
+                    keys: KeyRecord::of(&id, network.network_type(), FIRST_SET).unwrap(),
+                    pq_key: PqKeys::derive(id.seeds()).public().to_bytes(),
+                }
+            })
+            .collect();
+        VaultDescriptor::new([1; 16], "Grants", 2, &Terms::new(&network), members)
+            .unwrap()
+            .vault()
+            .unwrap()
+    }
+
+    async fn first_block_asked(network: ZafeNetwork, height: u32, files: &VaultFiles) -> u32 {
+        let vault = some_vault(network);
+        let mut server = Quiet {
+            tip: Tip {
+                height,
+                time_secs: NOW,
+            },
+            asked: Vec::new(),
+        };
+        read_chain(&mut server, network, &[&vault], files, NOW)
+            .await
+            .unwrap();
+        server.asked.iter().map(|(from, _)| *from).min().unwrap()
+    }
+
+    fn fresh_files(dir: &tempfile::TempDir) -> VaultFiles {
+        VaultFiles::new(dir.path(), FileKey::derive(&[1; 32], &[1; 16]))
+    }
+
+    #[tokio::test]
+    async fn the_first_read_starts_where_the_network_first_takes_vaults() {
+        for (name, start) in [("main", 3_685_000), ("test", 4_726_000), ("regtest", 1)] {
+            let network = ZafeNetwork::from_name(name).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let asked = first_block_asked(network, HEIGHT, &fresh_files(&dir)).await;
+            assert_eq!(asked, start, "{name}");
+            let chain = Chain::new(network, None);
+            assert!(chain.branch_at(start) == chain.branch_at(HEIGHT));
+            assert!(start == 1 || !chain.supports_vaults_at(start - 1));
+        }
+    }
+
+    fn written_by(files: &VaultFiles, version: u16, name: &str, value: &impl Serialize) {
+        let mut plain = version::encode(Format::ChainCopy, value).unwrap();
+        plain[..2].copy_from_slice(&version.to_le_bytes());
+        fs::write(files.dir.join(name), files.key.seal(name, &plain)).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_copy_or_a_check_that_may_have_started_too_late_is_read_again() {
+        let network = ZafeNetwork::Test;
+        let addresses = vec![some_vault(network).address()];
+        let copy = ChainCopy {
+            server: "quiet".into(),
+            addresses: addresses.clone(),
+            height: HEIGHT,
+            time_secs: NOW,
+            whole_at: NOW,
+            entries: Vec::new(),
+            times: BTreeMap::new(),
+        };
+        let check = ChainCheck {
+            server: "quiet".into(),
+            addresses,
+            next: HEIGHT - 5_000,
+            span: 1_000,
+            entries: Vec::new(),
+        };
+        let start = Chain::new(network, None).first_vault_height();
+        for (version, from_the_copy, from_the_check) in [
+            (version::CHAIN_COPY, HEIGHT - REREAD_BLOCKS, check.next),
+            (4, start, start),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let files = fresh_files(&dir);
+            written_by(&files, version, state_dir::CHAIN_COPY, &copy);
+            let asked = first_block_asked(network, HEIGHT, &files).await;
+            assert_eq!(asked, from_the_copy, "a copy of version {version}");
+            let dir = tempfile::tempdir().unwrap();
+            let files = fresh_files(&dir);
+            written_by(&files, version, state_dir::CHAIN_CHECK, &check);
+            let asked = first_block_asked(network, HEIGHT, &files).await;
+            assert_eq!(asked, from_the_check, "a check of version {version}");
+        }
     }
 }

@@ -341,9 +341,8 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
     final syncing = failure == null && (vault.syncing || _retrying);
     final firstSync = syncing && vault.firstSync;
     final downSince =
-        failure?.kind == SyncFailureKind.relayUnreachable &&
-            vault.activeId != null
-        ? relayUnreachableSince(vault.activeId!)
+        failure?.kind == SyncFailureKind.relayUnreachable && vault.hasVault
+        ? relayUnreachableSince(vault.summary!.vaultId)
         : null;
     final longOutage =
         downSince != null &&

@@ -302,7 +302,7 @@ List<(String, String?, Widget)> relayMoveCases() => [
           who: 'Move Grants to $_host',
           detail:
               'Treasurer Alice asked · 1 of 4 moved · your funds don\'t move',
-          action: 'Move',
+          action: 'Review',
           onTap: _noop,
           onDecline: _noop,
           declineLabel: 'Not now',
@@ -312,7 +312,7 @@ List<(String, String?, Widget)> relayMoveCases() => [
           tileKey: _key1,
           who: 'Grants moved to $_host',
           detail: 'Move to continue · your funds don\'t move',
-          action: 'Move',
+          action: 'Review',
           onTap: _noop,
         ),
       ],

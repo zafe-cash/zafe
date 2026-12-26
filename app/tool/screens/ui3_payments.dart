@@ -235,7 +235,7 @@ const collectingRow = StepRow(
   icon: AppIcons.users,
   leading: WaitRing(0.2),
   title: 'Needs 1 more approval',
-  detail: 'Q1 grants · by $approveByDay, would go out $goesOutDay',
+  detail: 'Q1 grants\nBy $approveByDay, would go out $goesOutDay',
   amount: '80',
 );
 

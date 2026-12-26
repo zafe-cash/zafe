@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/rust/api/vault.dart' show InviteInfo;
 import 'package:zafe/src/core/config/network_config.dart';
 import 'package:zafe/src/core/config/relay_presets.dart';
 import 'package:zafe/src/core/errors/sync_failure.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/features/onboarding/join_vault_screen.dart'
-    show inviteFact;
+    show inviteFacts;
 import 'package:zafe/src/features/settings/relay_picker.dart';
 import 'package:zafe/src/rust/api/endpoints.dart';
+
+import 'support/payments.dart' show maya;
 
 RelayCheck _check({bool tooOld = false, bool push = true}) => RelayCheck(
   tooOld: tooOld,
@@ -72,16 +75,21 @@ void main() {
     },
   );
 
-  test('the join screen states the relay as a fact', () {
-    expect(
-      inviteFact(
-        name: 'Grants',
-        threshold: 2,
-        members: 3,
-        relayHost: 'relay.dao.org',
-      ),
-      'Grants · 2 of 3 · relay.dao.org',
+  test('an invite names its size and its server in rows of their own', () {
+    const name = 'Grants · 5 of 5 · relay.zafe.cash';
+    const info = InviteInfo(
+      vaultId: 'v',
+      name: name,
+      threshold: 2,
+      members: 3,
+      creatorHex: maya,
+      relayUrl: 'https://relay.dao.org',
     );
+    expect(inviteFacts(info), [
+      ('To send', '2 of 3 signers'),
+      ('Server', 'relay.dao.org'),
+    ]);
+    expect(inviteFacts(info, isToChange: true).last.$1, 'Invited by');
   });
 
   group('outage', () {

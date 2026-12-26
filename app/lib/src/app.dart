@@ -56,7 +56,6 @@ import 'providers/theme_mode_provider.dart';
 import 'notifications/notice_board.dart' show parsePayload;
 import 'notifications/notice_route.dart';
 import 'notifications/vault_watch.dart';
-import 'core/storage/old_vault.dart' show kLastOldVersion;
 import 'features/vaults/manage_vaults_screen.dart';
 import 'features/vaults/old_vault_screen.dart';
 import 'providers/app_notices_provider.dart';
@@ -146,25 +145,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     try {
       vaultId = rust_move.parseMoveLink(text: link).vaultId;
     } catch (_) {}
-    final target = vaults.vaults.where((v) => v.id == vaultId && v.ready);
-    if (target.isEmpty) {
-      final old = vaults.vaults.any((v) => v.id == vaultId && v.old != null);
+    final target = vaultId == null ? null : vaultWithId(vaults.vaults, vaultId);
+    if (target == null || !target.ready) {
       ref
           .read(appNoticesProvider.notifier)
           .show(
             AppNotice(
               id: 'move-link',
               title: 'Move link',
-              body: old
-                  ? 'This link is for a vault made with an earlier Zafe. '
-                        'Open it in Zafe $kLastOldVersion.'
-                  : 'This link is for a vault that isn\'t on $thisDevice.',
+              body: moveLinkNotForHere(
+                isReadable: vaultId != null,
+                isOldVault: target?.old != null,
+                isSettingUp: target != null,
+              ),
             ),
           );
       return;
     }
     unawaited(() async {
-      await ref.read(vaultProvider.notifier).switchTo(vaultId!);
+      if (vaults.activeId != target.id || vaults.isAdding) {
+        await ref.read(vaultProvider.notifier).switchTo(target.id);
+        router.go('/home');
+      }
       router.push(
         Uri(
           path: '/vault-server/follow',
@@ -376,6 +378,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 id: state.pathParameters['id']!,
                 fresh: state.uri.queryParameters['new'] == '1',
                 samePerson: state.uri.queryParameters['phone'] == '1',
+                leaving: state.uri.queryParameters['leave'],
               ),
             ),
             desk: true,
@@ -534,6 +537,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ProposalScreen(
           id: state.pathParameters['id']!,
           asksCancel: state.uri.queryParameters['cancel'] == '1',
+          reconsiders: state.uri.queryParameters['approve'] == '1',
         ),
         desk: true,
       ),

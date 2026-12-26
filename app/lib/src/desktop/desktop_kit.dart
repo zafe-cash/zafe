@@ -781,10 +781,16 @@ class DeskActionButtonState extends State<DeskActionButton> {
 }
 
 class DeskWordCard extends StatelessWidget {
-  const DeskWordCard({super.key, required this.index, required this.word});
+  const DeskWordCard({
+    super.key,
+    required this.index,
+    required this.word,
+    this.isTight = false,
+  });
 
   final int index;
   final String word;
+  final bool isTight;
 
   @override
   Widget build(BuildContext context) {
@@ -792,7 +798,7 @@ class DeskWordCard extends StatelessWidget {
     final text = MediaQuery.textScalerOf(context);
     return Container(
       width: text.scale(180),
-      padding: EdgeInsets.symmetric(vertical: text.scale(22)),
+      padding: EdgeInsets.symmetric(vertical: text.scale(isTight ? 16 : 22)),
       decoration: BoxDecoration(
         color: d.surface,
         borderRadius: BorderRadius.circular(20),

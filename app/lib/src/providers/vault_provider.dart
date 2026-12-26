@@ -296,16 +296,28 @@ class VaultNotifier extends Notifier<VaultState> {
   Uint8List? _materialOf(String id) =>
       state.vaults.where((v) => v.id == id).firstOrNull?.material;
 
-  Future<void> replaceMaterial(String id, List<int> material) async {
+  Future<bool> replaceMaterial(
+    String id,
+    List<int> material, {
+    List<int>? madeFrom,
+  }) async {
+    var isReplaced = true;
     await _inMaterialTurn(() async {
       final old = _materialOf(id);
-      if (old != null && await _store.readMovedFrom(id) == null) {
-        await _store.writeMovedFrom(id, old);
+      if (madeFrom != null) {
+        final now = (await _store.read(id)).material;
+        isReplaced = listEquals(now, madeFrom);
       }
-      await _store.writeMaterial(id, material);
+      if (isReplaced) {
+        if (old != null && await _store.readMovedFrom(id) == null) {
+          await _store.writeMovedFrom(id, old);
+        }
+        await _store.writeMaterial(id, material);
+      }
       _show(id, await _store.readAll());
     });
-    unawaited(retryReadersMoved(id));
+    if (isReplaced) unawaited(retryReadersMoved(id));
+    return isReplaced;
   }
 
   Future<void> _forgetMovedFrom(String id, Uint8List? toldOf) =>
@@ -476,7 +488,6 @@ class VaultNotifier extends Notifier<VaultState> {
     final token = createToken?.trim();
     final invite = await rust.createVault(
       relayUrl: relayUrl ?? _endpoints.relayUrl,
-      lightwalletdUrl: _endpoints.lightwalletdUrl,
       seeds: id.seeds,
       name: name,
       terms: rust.VaultTerms(
@@ -570,13 +581,12 @@ class VaultNotifier extends Notifier<VaultState> {
       ref.read(relaunchGuardProvider).hold(RelaunchWait.settingUp, () async {
         final trimmed = invite.trim();
         final vaultId = rust.parseInvite(invite: trimmed).vaultId;
-        if (state.vaults.any((v) => v.id == vaultId)) {
-          await switchTo(vaultId);
+        if (vaultWithId(state.vaults, vaultId) case final here?) {
+          await switchTo(here.id);
           return;
         }
         final id = rust.generateIdentity();
         await rust.joinVault(
-          lightwalletdUrl: _endpoints.lightwalletdUrl,
           networkName: kZafeNetwork,
           seeds: id.seeds,
           invite: trimmed,
@@ -591,8 +601,8 @@ class VaultNotifier extends Notifier<VaultState> {
       ref.read(relaunchGuardProvider).hold(RelaunchWait.settingUp, () async {
         final trimmed = invite.trim();
         final vaultId = members_api.readJoinInvite(invite: trimmed).vaultId;
-        if (state.vaults.any((v) => v.id == vaultId)) {
-          await switchTo(vaultId);
+        if (vaultWithId(state.vaults, vaultId) case final here?) {
+          await switchTo(here.id);
           return;
         }
         final id = rust.generateIdentity();
@@ -607,12 +617,14 @@ class VaultNotifier extends Notifier<VaultState> {
     required List<int> identity,
     required List<int> view,
   }) => ref.read(relaunchGuardProvider).hold(RelaunchWait.linking, () async {
-    if (state.vaults.any((v) => v.id == vaultId && v.ready)) {
+    final here = vaultWithId(state.vaults, vaultId);
+    if (here != null && here.ready) {
       throw StateError('this computer is already a member of this vault');
     }
-    await _store.addLinked(id: vaultId, identity: identity, view: view);
+    final id = here != null && here.linked ? here.id : vaultId;
+    await _store.addLinked(id: id, identity: identity, view: view);
     state = state.copyWith(clearReturnTo: true);
-    await _reload(activeId: vaultId);
+    await _reload(activeId: id);
     unawaited(sync());
   });
 
@@ -622,7 +634,7 @@ class VaultNotifier extends Notifier<VaultState> {
     required List<int> material,
     required String invite,
   }) => ref.read(relaunchGuardProvider).hold(RelaunchWait.settingUp, () async {
-    if (state.vaults.any((v) => v.id == vaultId)) {
+    if (vaultWithId(state.vaults, vaultId) != null) {
       throw StateError('already on this device');
     }
     await _store.add(id: vaultId, identity: identity, invite: invite);
@@ -735,10 +747,23 @@ class VaultNotifier extends Notifier<VaultState> {
     if (!leaveComputers) await unlinkEveryComputer(id);
     await forgetNotices(id);
     await JoinWords.write(id, null);
+    final others = [
+      for (final v in state.vaults)
+        if (v.id != id) v,
+    ];
+    final ids = {
+      for (final v in state.vaults)
+        if (v.id == id) ..._readableIds(v),
+    };
     await _store.remove(id);
     ref.read(lastSeenProvider.notifier).forget(id);
     await forgetVaultPrefs(id);
-    await (await ZafePaths.get()).deleteVault(id);
+    await (await ZafePaths.get()).deleteVault(
+      id,
+      ids: ids,
+      homes: {for (final v in others) v.id},
+      stillUsed: idsStillUsed(others),
+    );
     await _afterRemoval(id);
   }
 
@@ -935,6 +960,52 @@ rust.VaultSummary? storedSummary(StoredVault v) => v.material != null
     : v.view != null
     ? linked_api.linkedVaultSummary(view: v.view!)
     : null;
+
+rust.HeldIds? heldIds(StoredVault v) => v.material != null
+    ? rust.heldVaultIds(material: v.material!)
+    : v.view != null
+    ? linked_api.linkedVaultIds(view: v.view!)
+    : null;
+
+Set<String> vaultIdsOf(StoredVault v) {
+  final held = heldIds(v);
+  return {
+    v.id,
+    if (held != null) ...{held.current, ...held.earlier, ?held.next},
+  };
+}
+
+bool _holds(StoredVault v, String vaultId) {
+  if (v.id == vaultId) return true;
+  try {
+    return vaultIdsOf(v).contains(vaultId);
+  } catch (_) {
+    return false;
+  }
+}
+
+StoredVault? vaultWithId(List<StoredVault> vaults, String vaultId) =>
+    vaults.where((v) => _holds(v, vaultId)).firstOrNull;
+
+List<String> everyVaultId(List<StoredVault> vaults) => [
+  for (final v in vaults) ...{v.id, ..._readableIds(v)},
+];
+
+Set<String> _readableIds(StoredVault v) {
+  try {
+    return vaultIdsOf(v);
+  } catch (_) {
+    return {v.id};
+  }
+}
+
+Set<String>? idsStillUsed(List<StoredVault> vaults) {
+  try {
+    return {for (final v in vaults) ...vaultIdsOf(v)};
+  } catch (_) {
+    return null;
+  }
+}
 
 final canSignProvider = Provider<bool>(
   (ref) => ref.watch(vaultProvider.select((v) => v.canSign)),

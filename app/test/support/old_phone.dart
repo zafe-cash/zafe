@@ -50,6 +50,8 @@ class OldPhoneApi extends FakeApi {
   List<ops.ProposalInfo> proposals = const [];
   List<ops.UnapprovedSpendDetail> unapproved = const [];
   List<ops.MoneyOut> moneyOut = const [];
+  Uint8List? updatedMaterial;
+  void Function(String key)? afterRead;
   Object? logError;
   Object? overviewError;
   Object? chainError;
@@ -66,7 +68,11 @@ class OldPhoneApi extends FakeApi {
   @override
   Future<String?> crateApiDesktopStoreDesktopStoreRead({
     required String key,
-  }) async => store[key];
+  }) async {
+    final value = store[key];
+    afterRead?.call(key);
+    return value;
+  }
 
   @override
   Future<List<DesktopStoreEntry>>
@@ -113,7 +119,6 @@ class OldPhoneApi extends FakeApi {
       threshold: 2,
       members: [],
       network: 'main',
-      birthdayHeight: 2,
     );
   }
 
@@ -130,11 +135,12 @@ class OldPhoneApi extends FakeApi {
   }) async {
     checked.add(material);
     if (logError case final error?) throw error;
-    return const VaultLog(
+    return VaultLog(
       newerVersionEntries: 0,
-      sharedNames: [],
-      backedUp: [],
-      moves: [],
+      sharedNames: const [],
+      backedUp: const [],
+      moves: const [],
+      updatedMaterial: updatedMaterial,
     );
   }
 
@@ -187,7 +193,6 @@ class OldPhoneApi extends FakeApi {
     threshold: 2,
     members: [],
     network: 'main',
-    birthdayHeight: 2,
   );
 
   @override

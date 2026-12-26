@@ -31,6 +31,7 @@ import '../../providers/endpoints_provider.dart';
 import '../../rust/api/backup.dart' as rust;
 import '../../rust/api/old_vault.dart' as old_rust;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -46,6 +47,9 @@ part '../../desktop/desk_export.dart';
 
 const kKeepApart =
     'Keep the file and the words in different places. Anyone with both can sign for you.';
+
+const kDidYouSave = 'Did you save the backup?';
+const kSavedIt = 'I saved it';
 
 class ExportScreen extends ConsumerStatefulWidget {
   const ExportScreen({super.key, this.thenHome = false});
@@ -73,6 +77,23 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   final _answers = [for (var i = 0; i < 3; i++) TextEditingController()];
   final _focus = [for (var i = 0; i < 3; i++) FocusNode()];
   final _deskCreate = GlobalKey<DeskActionButtonState>();
+
+  late VaultState _opened = ref.read(vaultProvider);
+  late String? _name = ref.read(activeVaultNameProvider);
+
+  VaultState get _vault {
+    final now = ref.read(vaultProvider);
+    return now.activeId == _opened.activeId ? _opened = now : _opened;
+  }
+
+  Uint8List? get _keysNow {
+    final id = _opened.activeId;
+    final listed = ref.read(vaultProvider).vaults.where((v) => v.id == id);
+    return listed.firstOrNull?.material ?? _vault.material;
+  }
+
+  Uint8List? _keysInBackup;
+  bool _asksIfSaved = false;
 
   bool _showWords = true;
   rust.ExportedBackup? _done;
@@ -147,7 +168,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   }
 
   Future<void> _write() async {
-    final vault = ref.read(vaultProvider);
+    final vault = _vault;
+    final keys = _keysNow;
     final names = MemberNames.toSigners(
       await MemberNames.read(vault.activeId!),
     );
@@ -163,16 +185,20 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           )
         : await rust.exportVaultBackup(
             seeds: vault.identity!,
-            material: vault.material!,
+            material: keys!,
             invite: vault.invite!,
             names: names,
             passphrase: _words.join(' '),
           );
-    if (mounted) setState(() => _done = backup);
+    if (!mounted) return;
+    setState(() {
+      _done = backup;
+      _keysInBackup = keys;
+    });
   }
 
   String get _fileName {
-    final name = ref.read(activeVaultNameProvider) ?? 'vault';
+    final name = _name ?? 'vault';
     final safe = name.replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '-');
     final d = DateTime.now();
     String two(int n) => n.toString().padLeft(2, '0');
@@ -180,8 +206,13 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   }
 
   Future<void> _saved() async {
+    if (!listEquals(_keysNow, _keysInBackup)) {
+      throw const UserFacingError(
+        'The vault changed after this backup was made. Back it up again.',
+      );
+    }
     await VaultSummaries.write(
-      ref.read(vaultProvider).activeId!,
+      _opened.activeId!,
       backedUp: true,
       backedUpAt: DateTime.now(),
     );
@@ -199,9 +230,11 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     if (_done != null && !_isKept) {
       final leaves = await showCancelConfirm(
         context,
-        title: 'Leave without the file?',
-        body:
-            'The 12 words open nothing without it. You\'d start again with new words.',
+        title: 'Leave without the backup?',
+        body: [
+          'The 12 words open nothing without it. You\'d start again with new words.',
+          if (_asksIfSaved) 'If you saved it, tap Stay, then $kSavedIt.',
+        ].join(' '),
         confirmLabel: 'Leave',
         keepLabel: 'Stay',
       );
@@ -225,22 +258,42 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$_fileName');
     await file.writeAsBytes(backup.bytes, flush: true);
-    final result = await SharePlus.instance.share(
-      ShareParams(files: [XFile(file.path)], fileNameOverrides: [_fileName]),
-    );
-    if (result.status != ShareResultStatus.dismissed) {
-      await _saved();
-      if (mounted) _leave();
-    }
+    final ShareResultStatus status;
     try {
-      await file.delete();
-    } catch (_) {}
+      final result = await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path)], fileNameOverrides: [_fileName]),
+      );
+      status = result.status;
+    } finally {
+      unawaited(file.delete().then<void>((_) {}, onError: (_) {}));
+    }
+    if (status == ShareResultStatus.success) return _savedAndLeave();
+    if (mounted && status == ShareResultStatus.unavailable) {
+      setState(() => _asksIfSaved = true);
+    }
+    throw const ActionCancelled();
+  }
+
+  Future<void> _savedAndLeave() async {
+    await _saved();
+    if (mounted) _leave();
   }
 
   Future<void> _copyText() async {
     await copySecret(_done!.text);
-    if (mounted) setState(() => _textCopiedAt = DateTime.now());
-    await _saved();
+    if (!mounted) return;
+    setState(() {
+      _textCopiedAt = DateTime.now();
+      _asksIfSaved = true;
+    });
+  }
+
+  String _nameNow() {
+    final now = ref.watch(activeVaultNameProvider);
+    if (now != null && ref.read(vaultProvider).activeId == _opened.activeId) {
+      _name = now;
+    }
+    return _name ?? 'this vault';
   }
 
   void _deskSet(VoidCallback change) => setState(change);
@@ -252,36 +305,47 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   Widget _phone(BuildContext context) {
     final colors = context.colors;
-    final name = ref.watch(activeVaultNameProvider) ?? 'this vault';
+    final name = _nameNow();
     if (_done != null) {
       return ZafeScreen(
+        key: const ValueKey('Backup ready'),
         title: 'Backup ready',
         onBack: _back,
-        bottom: _isKept
-            ? AppButton(
-                expand: true,
-                onPressed: _leave,
-                child: const Text('Done'),
+        bottom: _asksIfSaved
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    kDidYouSave,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.labelLarge.copyWith(
+                      color: colors.text.accent,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s),
+                  ActionButton(label: kSavedIt, onPressed: _savedAndLeave),
+                ],
               )
             : null,
         children: [
           _Note(
             icon: AppIcons.checkCircle,
             iconColor: colors.icon.value,
-            text: ref.watch(vaultProvider).old == null
+            text: _opened.old == null
                 ? kKeepApart
                 : '$kKeepApart Keep both away from this phone. '
                       'It opens only in Zafe $kLastOldVersion.',
           ),
           const SizedBox(height: AppSpacing.md),
-          AppButton(
-            expand: true,
-            variant: _isKept
+          ActionButton(
+            label: 'Save or share the file',
+            icon: AppIcons.share,
+            resetAfterDone: true,
+            variant: _asksIfSaved
                 ? AppButtonVariant.secondary
                 : AppButtonVariant.primary,
-            leading: const AppIcon(AppIcons.share, size: 20),
             onPressed: _shareFile,
-            child: const Text('Save or share the file'),
           ),
           const SizedBox(height: AppSpacing.s),
           ActionButton(
@@ -302,6 +366,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
     if (_needsHistory) {
       return ZafeScreen(
+        key: const ValueKey('Back up vault'),
         title: 'Back up vault',
         bottom: Column(
           mainAxisSize: MainAxisSize.min,
@@ -336,6 +401,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
     if (_showWords) {
       return ZafeScreen(
+        key: const ValueKey('Back up vault'),
         title: 'Back up vault',
         bottom: AppButton(
           expand: true,
@@ -379,6 +445,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     }
 
     return ZafeScreen(
+      key: const ValueKey('Check your words'),
       title: 'Check your words',
       bottom: ActionButton(
         label: 'Create backup',

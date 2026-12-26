@@ -286,6 +286,27 @@ void main() {
     );
   });
 
+  test('a cancel the others cannot see yet asks them to cancel too', () {
+    final m = paymentPage(
+      inputOf(
+        pay(
+          'a',
+          approvals: [maya, me],
+          stage: rust.ProposalStage.cancelling,
+          canceller: me,
+          cancelSigners: [me, maya],
+        ),
+        cancelFailed: const CancelFailure(why: 'No answer.'),
+        isServerDown: true,
+      ),
+    );
+    expect(m.nextBody, contains('once the server is back'));
+    expect(
+      m.alert!.body,
+      'No answer. Try another Zcash server, or ask Maya or Ravi to cancel it.',
+    );
+  });
+
   test('money that may have moved is never called moved', () {
     final m = paymentPage(
       inputOf(
@@ -841,6 +862,20 @@ void main() {
     expect(
       model.firstLine,
       '1 of 2 is a first payment. Ask Maya if the payee confirmed it on a call.',
+    );
+  });
+
+  test('a payment held by the move names who can still propose it', () {
+    String? line({required bool isAuthorLeaving}) => requestModel(
+      inputOf(pay('a')),
+      review: reviewOk(),
+      isMoving: true,
+      isAuthorLeaving: isAuthorLeaving,
+    ).line;
+    expect(line(isAuthorLeaving: false), contains('After that, Maya must'));
+    expect(
+      line(isAuthorLeaving: true),
+      contains('After that, another signer must propose it again.'),
     );
   });
 

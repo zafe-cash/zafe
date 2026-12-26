@@ -268,10 +268,11 @@ class ProposalsNotifier extends Notifier<ProposalsState> {
       );
       if (view != null) return;
       final id = vault.activeId!;
-      if (log.updatedMaterial case final updated?
-          when listEquals(_vault.material, vault.material)) {
-        await ref.read(vaultProvider.notifier).replaceMaterial(id, updated);
-        unawaited(reregisterPush());
+      if (log.updatedMaterial case final updated?) {
+        final isReplaced = await ref
+            .read(vaultProvider.notifier)
+            .replaceMaterial(id, updated, madeFrom: vault.material);
+        if (isReplaced) unawaited(reregisterPush());
       }
       if (!log.backedUp.contains(vault.myKeyHex)) {
         unawaited(_attestIfBackedUp(id));

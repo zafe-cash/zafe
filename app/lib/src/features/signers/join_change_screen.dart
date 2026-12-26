@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'safety_words.dart';
+import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 
 import '../../desktop/desk_rows.dart';
 import '../../desktop/desktop_kit.dart';
@@ -719,16 +720,16 @@ class JoinBackupCard extends ConsumerStatefulWidget {
 }
 
 class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
-  bool _backedUp = false;
+  Future<bool> _isBackedUp() async {
+    final id = ref.read(vaultProvider).activeId;
+    return id != null && (await VaultSummaries.read(id)).backedUp;
+  }
 
   Future<void> _backUp() async {
-    if (!_backedUp) {
+    if (!await _isBackedUp()) {
+      if (!mounted) return;
       await context.push('/export');
-      final id = ref.read(vaultProvider).activeId;
-      if (id == null || !(await VaultSummaries.read(id)).backedUp) {
-        throw const ActionCancelled();
-      }
-      if (mounted) setState(() => _backedUp = true);
+      if (!await _isBackedUp()) throw const ActionCancelled();
     }
     await ref.read(joinActionsProvider).ready();
   }
@@ -738,11 +739,12 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
     if (!(ref.watch(joinPendingProvider).value ?? false)) {
       return const SizedBox.shrink();
     }
-    final title = _backedUp
+    final backedUp = ref.watch(backupStatusProvider).value ?? false;
+    final title = backedUp
         ? 'Backup saved'
         : 'Save your backup to finish joining';
-    final body = _backedUp
-        ? 'Telling the signers.'
+    final body = backedUp
+        ? 'Finish tells the signers.'
         : 'The signers can\'t approve before you have.';
     if (isDesktopPlatform) {
       return DeskNextCard(
@@ -751,7 +753,7 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
         lines: [body],
         actions: [
           DeskActionButton(
-            label: _backedUp ? 'Finish' : 'Back up now',
+            label: backedUp ? 'Finish' : 'Back up now',
             doneLabel: 'Saved',
             onPressed: _backUp,
             onDone: () {
@@ -771,11 +773,11 @@ class _JoinBackupCardState extends ConsumerState<JoinBackupCard> {
             InfoStrip(
               title,
               body: body,
-              icon: _backedUp ? AppIcons.checkCircle : AppIcons.lock,
+              icon: backedUp ? AppIcons.checkCircle : AppIcons.lock,
             ),
             const SizedBox(height: AppSpacing.s),
             ActionButton(
-              label: _backedUp ? 'Finish' : 'Back up now',
+              label: backedUp ? 'Finish' : 'Back up now',
               icon: AppIcons.lock,
               doneLabel: 'Saved',
               onPressed: _backUp,

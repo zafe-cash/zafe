@@ -5,6 +5,22 @@ import 'package:zafe/src/core/diagnostics/crash_log.dart';
 import 'package:zafe/src/core/diagnostics/scrub.dart';
 
 void main() {
+  test('a public address of any network is taken out', () {
+    for (final address in [
+      't1Hsc1LR8yKnbbe3twRp88p6vFfC5t7DLbs',
+      't3Vz22vK5z2LcKEdg16Yv4FFneEL1zg9ojd',
+      'tmEZhbWHTpdKMw5it8YDspUXSMGQyFwovpU',
+      't2UNzUUx8mWBCRYPRezvA363EYXyEpHokyi',
+      'tn7QN5bGR5vMnTLJLwMxJmqoYvkVfRXJxq9',
+    ]) {
+      expect(
+        scrubDiagnostics('to $address x'),
+        isNot(contains(address)),
+        reason: address,
+      );
+    }
+  });
+
   group('scrubDiagnostics', () {
     test('removes addresses, keys, links, amounts and ids', () {
       const hex =

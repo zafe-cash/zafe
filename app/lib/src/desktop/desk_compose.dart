@@ -1092,11 +1092,11 @@ class _DeskPaidBeforeState extends State<_DeskPaidBefore> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              shortAddress(k.address),
+              'To ${shortAddress(k.address)}',
               style: DesktopType.monoShort.copyWith(color: d.ink),
             ),
             Text(
-              [if (k.memo.isNotEmpty) k.memo, k.line].join(' · '),
+              [?quotedMessage(k.memo), k.line].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: DesktopType.body.copyWith(color: d.muted),
@@ -1163,9 +1163,9 @@ class _DeskAddedRow extends StatelessWidget {
                           color: d.inkSecondary,
                         ),
                       ),
-                      if (payment.memo.isNotEmpty)
+                      if (quotedMessage(payment.memo) case final said?)
                         Text(
-                          payment.memo,
+                          said,
                           style: DesktopType.body.copyWith(color: d.muted),
                         ),
                       if (problem case final problem?)

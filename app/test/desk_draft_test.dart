@@ -179,7 +179,7 @@ void main() {
     await compose(tester, calls: calls);
     await tap(tester, 'Import CSV');
     expect(find.byType(GroupedAddress), findsNothing);
-    await tester.tap(find.text('Invoice 3'));
+    await tester.tap(find.textContaining('"Invoice 3"'));
     await settleDesk(tester);
     expect(
       tester.widget<GroupedAddress>(find.byType(GroupedAddress)).address,
@@ -189,7 +189,7 @@ void main() {
     await tester.enterText(find.byType(EditableText).first, '30');
     await settleDesk(tester);
     expect(find.text('4 recipients · 41.00 TAZ'), findsOneWidget);
-    await tester.tap(find.text('Invoice 5'));
+    await tester.tap(find.textContaining('"Invoice 5"'));
     await settleDesk(tester);
     expect(find.text('Recipient 4'), findsOneWidget);
     expect(find.text('4 recipients · 41.00 TAZ'), findsOneWidget);

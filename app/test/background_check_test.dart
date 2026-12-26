@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
@@ -78,6 +80,28 @@ void main() {
     expect(phone.notified, [
       'New fund: a payment was sent without approval in Zafe',
     ]);
+  });
+
+  test('a check never writes keys, so the app\'s newer ones stay', () async {
+    await phone.updatedFrom0131(vaults: [], active: 'new', alsoNew: true);
+    const key = 'zafe_vault_${newVaultId}_material';
+    final before = phone.api.store[key]!;
+    final newer = base64Encode([4, 9]);
+    phone.api
+      ..checked.clear()
+      ..updatedMaterial = Uint8List.fromList([4, 1])
+      ..afterRead = (read) {
+        if (read != key || phone.api.checked.isEmpty) return;
+        phone.api.store[key] = newer;
+      };
+    addTearDown(() {
+      phone.api
+        ..updatedMaterial = null
+        ..afterRead = null;
+    });
+    await check();
+    expect(phone.api.checked, isNotEmpty);
+    expect(phone.api.store[key], anyOf(before, newer));
   });
 
   test('the system log never names a vault', () async {

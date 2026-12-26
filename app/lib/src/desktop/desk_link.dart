@@ -17,6 +17,7 @@ import '../providers/proposals_provider.dart';
 import '../providers/vault_provider.dart';
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
 import '../rust/api/linked.dart' as linked_api;
+import 'desk_scene.dart' show deskHasLargeText;
 import 'desk_onboarding.dart';
 import 'desk_unlinked.dart';
 import 'desktop_kit.dart';
@@ -221,6 +222,41 @@ class DeskLinkView extends StatelessWidget {
   Widget _words(BuildContext context) {
     final d = context.desk;
     final waiting = phase == DeskLinkPhase.waiting;
+    final large = deskHasLargeText(context);
+    final answer = waiting
+        ? Semantics(
+            liveRegion: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const DeskPulse(),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Waiting for your phone',
+                    style: DesktopType.body.copyWith(color: d.muted),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              DeskButton(
+                label: kDontMatch,
+                kind: DeskButtonKind.ghost,
+                onPressed: onMismatch,
+              ),
+              DeskButton(
+                label: kComparedAndMatch,
+                large: true,
+                onPressed: onMatch,
+              ),
+            ],
+          );
     return Focus(
       autofocus: true,
       skipTraversal: true,
@@ -248,70 +284,55 @@ class DeskLinkView extends StatelessWidget {
               ),
             ),
             Positioned.fill(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 80, 24, 40),
-                  child: Column(
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          'Same words on your phone?',
-                          textAlign: TextAlign.center,
-                          style: DesktopType.wordsTitle.copyWith(color: d.ink),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          large ? 64 : 80,
+                          24,
+                          large ? 24 : 40,
                         ),
-                      ),
-                      const SizedBox(height: 60),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 14,
-                        runSpacing: 14,
-                        children: [
-                          for (var i = 0; i < words.length; i++)
-                            DeskWordCard(index: i + 1, word: words[i]),
-                        ],
-                      ),
-                      const SizedBox(height: 34),
-                      if (waiting)
-                        Semantics(
-                          liveRegion: true,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const DeskPulse(),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Waiting for your phone',
-                                  style: DesktopType.body.copyWith(
-                                    color: d.muted,
-                                  ),
+                        child: Column(
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Same words on your phone?',
+                                textAlign: TextAlign.center,
+                                style: DesktopType.wordsTitle.copyWith(
+                                  color: d.ink,
                                 ),
                               ),
-                            ],
-                          ),
-                        )
-                      else
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: [
-                            DeskButton(
-                              label: kDontMatch,
-                              kind: DeskButtonKind.ghost,
-                              onPressed: onMismatch,
                             ),
-                            DeskButton(
-                              label: kComparedAndMatch,
-                              large: true,
-                              onPressed: onMatch,
+                            SizedBox(height: large ? 24 : 60),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 14,
+                              runSpacing: 14,
+                              children: [
+                                for (var i = 0; i < words.length; i++)
+                                  DeskWordCard(
+                                    index: i + 1,
+                                    word: words[i],
+                                    isTight: large,
+                                  ),
+                              ],
                             ),
+                            if (!large) ...[const SizedBox(height: 34), answer],
                           ],
                         ),
-                    ],
+                      ),
+                    ),
                   ),
-                ),
+                  if (large)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                      child: answer,
+                    ),
+                ],
               ),
             ),
             Positioned(
@@ -519,10 +540,11 @@ class _DeskLinkScreenState extends ConsumerState<DeskLinkScreen> {
   Future<void> _finish(linked_api.PendingLinkInfo info, Uint8List view) async {
     final String id;
     try {
-      id = linked_api.linkedVaultSummary(view: view).vaultId;
+      final linked = linked_api.linkedVaultSummary(view: view).vaultId;
       await ref
           .read(vaultProvider.notifier)
-          .addLinkedVault(vaultId: id, identity: info.seeds, view: view);
+          .addLinkedVault(vaultId: linked, identity: info.seeds, view: view);
+      id = ref.read(vaultProvider).activeId ?? linked;
     } on StateError {
       _fail('This computer is already a signer of that vault.');
       return;

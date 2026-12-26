@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/errors/sync_failure.dart';
 import 'package:zafe/src/core/network/tor_setting.dart';
+import 'package:zafe/src/core/theme/app_theme.dart';
+import 'package:zafe/src/features/settings/tor_setting_row.dart';
 import 'package:zafe/src/providers/tor_provider.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/rust/api/error.dart';
@@ -244,5 +247,26 @@ void main() {
       expect(failed.isTransient, isFalse);
       expect(failed.suggestsSettings, isTrue);
     });
+  });
+
+  testWidgets('the whole Use Tor row turns Tor on', (tester) async {
+    final runtime = FakeTorRuntime();
+    final c = container(runtime);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          home: AppTheme(
+            data: AppThemeData.light,
+            child: const Scaffold(
+              body: TorSettingRow(rowStyle: TextStyle(fontSize: 16)),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Use Tor'));
+    await tester.pump();
+    expect(c.read(torProvider).enabled, isTrue);
   });
 }

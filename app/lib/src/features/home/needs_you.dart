@@ -1,3 +1,4 @@
+import '../../core/formatting/quoted_message.dart';
 import '../../providers/member_changes_provider.dart';
 import '../signers/change_model.dart';
 import '../signers/change_screens.dart' show changeInputOf;
@@ -92,27 +93,14 @@ Future<void> sendNow(
   }
 }
 
-Future<bool> followRelay(
-  BuildContext context,
-  WidgetRef ref, {
-  required String link,
-  required String vaultName,
-  required String host,
-}) async {
-  if (!await confirmUnlock(
-    context,
-    ref,
-    reason: 'Move $vaultName to $host',
-    action: 'Move',
-    act: UnlockAct(title: 'Move $vaultName to $host', line: kFundsStay),
-  )) {
-    return false;
-  }
-  await ref.read(relayMoveProvider.notifier).follow(link);
-  return true;
-}
-
-const kFundsStay = 'Your funds don\'t move.';
+void openMove(BuildContext context, String link) => unawaited(
+  context.push(
+    Uri(
+      path: '/vault-server/follow',
+      queryParameters: {'link': link},
+    ).toString(),
+  ),
+);
 
 String moveDetail(MoveRequest move) => move.moved
     ? 'Move to continue · your funds don\'t move'
@@ -160,39 +148,6 @@ class NeedsYou extends ConsumerStatefulWidget {
 class _NeedsYouState extends ConsumerState<NeedsYou> {
   bool _open = false;
 
-  bool _following = false;
-  String? _followError;
-
-  Future<void> _follow(String link, String vaultName, String host) async {
-    if (_following) return;
-    if (!await confirmUnlock(
-      context,
-      ref,
-      reason: 'Move $vaultName to $host',
-      action: 'Move',
-    )) {
-      return;
-    }
-    setState(() {
-      _following = true;
-      _followError = null;
-    });
-    try {
-      await ref.read(relayMoveProvider.notifier).follow(link);
-    } catch (e) {
-      if (mounted) {
-        setState(
-          () => _followError = zafeErrorMessage(
-            e,
-            fallback: 'Couldn\'t move. Try again.',
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _following = false);
-    }
-  }
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -226,6 +181,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
       for (final d in ref.watch(linkDraftsProvider))
         if (draftLive(d, now)) d,
     ];
+    final isMoving = changes.changes.any(changeHoldsPayments);
     final lateHere = lateWithoutMove(changes.lateHere, proposals.items);
     final waiting =
         (move == null ? 0 : 1) +
@@ -234,7 +190,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             .where(
               (p) =>
                   !p.isAtTheOldAddress &&
-                  needsMyAction(p, height: height) &&
+                  needsMyAction(p, height: height, isMoving: isMoving) &&
                   !declines.pending.contains(p.id),
             )
             .length +
@@ -298,9 +254,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
               ? 'This draft can\'t be paid'
               : payments.length > 1
               ? 'To ${payments.length} recipients'
-              : first.memo.isNotEmpty
-              ? first.memo
-              : 'To ${compactAddress(first.address)}';
+              : withMessage('To ${compactAddress(first.address)}', first.memo);
           void review() => context.push(
             '/payment-request',
             extra: PendingPaymentLink(
@@ -341,7 +295,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
         }(),
       for (final p in proposals.items)
         if (!p.isAtTheOldAddress &&
-            needsMyAction(p, height: height) &&
+            needsMyAction(p, height: height, isMoving: isMoving) &&
             !declines.pending.contains(p.id))
           RequestCard(
             key: ValueKey('p:${p.id}'),
@@ -368,7 +322,7 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
             key: ValueKey('change:${card.id}'),
             tileKey: changes.byId(card.id)!.proposer,
             who: card.detail,
-            detail: card.title,
+            detail: [?card.fewer, card.title].join('\n'),
             action: 'Review',
             isQuiet: isQuiet,
             onTap: tap(() => context.push('/signers/change/${card.id}')),
@@ -400,21 +354,13 @@ class _NeedsYouState extends ConsumerState<NeedsYou> {
               ? null
               : '${memberLabel(move.moverHex, me: me, names: names)} asked',
           detail: moveDetail(move),
-          action: _following ? 'Moving...' : 'Move',
-          onTap: tap(
-            () => context.push(
-              Uri(
-                path: '/vault-server/follow',
-                queryParameters: {'link': move.link},
-              ).toString(),
-            ),
-          ),
-          onAction: () => _follow(move.link, vaultName, move.host),
+          action: 'Review',
+          onTap: tap(() => openMove(context, move.link)),
+          onAction: () => openMove(context, move.link),
           onDecline: move.moved
               ? null
               : () => ref.read(relayMoveProvider.notifier).notNow(move.link),
           declineLabel: 'Not now',
-          error: _followError,
         ),
     ];
     return AnimatedSize(

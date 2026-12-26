@@ -1,3 +1,4 @@
+import '../../core/formatting/quoted_message.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/security/unlock_act.dart';
@@ -94,8 +95,9 @@ UnlockAct namedPayment(rust.ProposalInfo p, {bool hide = false}) => paymentAct(
   hide: hide,
   title: '',
   facts: [
-    if (p.payments.length == 1 && p.payments.single.memo.isNotEmpty)
-      ('Message', p.payments.single.memo),
+    if (p.payments.length == 1)
+      if (quotedMessage(p.payments.single.memo) case final said?)
+        ('Message', said),
   ],
 );
 

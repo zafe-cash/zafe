@@ -15,6 +15,7 @@ UnlockAct? _changeAct(
 UnlockAct? _approveAct(ChangeInput? input) {
   if (input == null) return null;
   final c = input.change;
+  final fewer = fewerNeeded(c);
   return UnlockAct(
     title: 'Approve this change of signers',
     amount: _amountOf(c.movingZat),
@@ -25,7 +26,7 @@ UnlockAct? _approveAct(ChangeInput? input) {
         ('Gets stuck', zecText(c.stuckAtOldZat)),
     ],
     line:
-        '${handover(input, isAsked: true)} ${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
+        '${fewer == null ? '' : '$fewer. '}${handover(input, isAsked: true)} ${c.waitSecs > BigInt.zero ? kApprovalStands : kNoUndo}',
   );
 }
 
@@ -102,7 +103,7 @@ extension _DeskChange on _ChangeScreenState {
       );
     }
     final input = changeInputOf(ref, c);
-    final model = changePage(input, backedUp: _backedUp);
+    final model = changePage(input);
     final canSign = ref.watch(vaultProvider).canSign;
     final blocked = c.blockers.isNotEmpty && changeOpen(c);
     final stopping = stoppingOf(c, ref.watch(proposalsProvider).items);
@@ -120,6 +121,13 @@ extension _DeskChange on _ChangeScreenState {
       seats.staying.length + seats.leaving.length + seats.joining.length,
     );
     final gap = deskIsShort(context) ? 12.0 : 20.0;
+    final peopleLast = deskHasLargeText(context);
+    final people = DeskSeats(
+      staying: seats.staying,
+      leaving: seats.leaving,
+      joining: seats.joining,
+      swaps: !changeEnded(c),
+    );
     return SeenGate(
       child: DeskPushedPage(
         title: 'Signers',
@@ -140,13 +148,8 @@ extension _DeskChange on _ChangeScreenState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const ChangeWatch(),
-              DeskSeats(
-                staying: seats.staying,
-                leaving: seats.leaving,
-                joining: seats.joining,
-                swaps: !changeEnded(c),
-              ),
-              SizedBox(height: gap),
+              if (!peopleLast) people,
+              SizedBox(height: peopleLast ? 24 : gap),
               if (!hasLeft(c, input.me))
                 Text(
                   askedLine(input),
@@ -171,6 +174,15 @@ extension _DeskChange on _ChangeScreenState {
                 style: DesktopType.lede.copyWith(color: d.inkSecondary),
               ),
               SizedBox(height: gap),
+              if (_fewer(c, buttons) case final fewer?) ...[
+                DeskNext(
+                  fewer,
+                  icon: DeskIcons.warn,
+                  tone: DeskTone.warn,
+                  lifted: true,
+                ),
+                SizedBox(height: gap),
+              ],
               if (buttons.any(_approves)) const DeskTrustStrips(lifted: true),
               if (changeOpen(c))
                 ReadingLine(offersServer: buttons.any(_approves)),
@@ -230,6 +242,7 @@ extension _DeskChange on _ChangeScreenState {
                 if (risky) const SizedBox(height: 10),
                 _strip(input, model),
               ],
+              if (peopleLast) ...[SizedBox(height: gap), people],
               if (model.whose case final line?) ...[
                 const SizedBox(height: 10),
                 MustSee(

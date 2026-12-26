@@ -170,7 +170,6 @@ class _Api extends FakeApi {
         network: 'main',
         threshold: 2,
         members: members3,
-        birthdayHeight: 2,
       );
 
   @override
@@ -821,8 +820,16 @@ void main() {
   test('a new key without a backup asks for one by itself', () async {
     await VaultSummaries.write(vaultId, backedUp: true);
     final c = await open();
+    await settled(() => c.read(backupStatusProvider).hasValue);
     expect(c.read(backupStatusProvider).value, isTrue);
+    final saysSaved = <bool>[];
+    c.listen(vaultProvider.select((v) => v.material?.first), (_, key) {
+      if (key != 2) return;
+      final kept = File('${support.path}/vaults/$vaultId/summary.json');
+      saysSaved.add(kept.readAsStringSync().contains('"backedUp":true'));
+    });
     await follow(c);
+    expect(saysSaved, [false], reason: 'never the new key as backed up');
     await until(c, about(2));
     expect(c.read(backupStatusProvider).value, isFalse);
   });
