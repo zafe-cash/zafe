@@ -67,7 +67,7 @@ A member who lost both phone and backup is replaced (§7). More than n − k suc
 ## 5. Payments
 
 1. **Propose.** The app builds a v7 PCZT with the vault's coins, payees, change to the same address, the
-   exact ZIP 317 fee, and an expiry of 7 days or the vault's setting.
+   exact ZIP 317 fee, and an expiry of 3 days or the vault's setting.
 2. **Check.** Every app checks it on its own before signing, and refuses otherwise:
    - this network, v7, the current branch ID, no other transparent inputs, no Sapling or Orchard part,
      no real Ironwood spends

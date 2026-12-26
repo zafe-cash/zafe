@@ -63,7 +63,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
   int _threshold = 2;
   bool _busy = false;
 
-  int _expiryDays = 7;
+  int _expiryDays = 3;
   static const _expiryChoices = [1, 3, 7, 14];
 
   bool _more = false;
