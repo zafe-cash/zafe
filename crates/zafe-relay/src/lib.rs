@@ -650,10 +650,9 @@ impl Relay {
         if let Some(b) = &self.creates_per_ip {
             b.prune(self.now());
         }
-        for b in [&self.young_bytes_per_ip, &self.young_bytes_per_site] {
-            if let Some(b) = b {
-                b.prune(self.now());
-            }
+        let young = [&self.young_bytes_per_ip, &self.young_bytes_per_site];
+        for buckets in young.into_iter().flatten() {
+            buckets.prune(self.now());
         }
         let cutoff = self.now().saturating_sub(DELIVERY_RETENTION_SECS) as i64;
         let mut deleted = 0;

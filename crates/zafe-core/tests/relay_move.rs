@@ -669,7 +669,7 @@ async fn an_envelope_from_the_old_relay_is_dropped_by_the_new_one() {
         &w.ids[0],
         w.ids[1].public(),
         w.material[0].label(),
-        u64::MAX / 2,
+        zafe_core::node::SeqCounter::default().next_seq(),
         Kind::Arrival,
         b"replayed",
         &mut StdRng::seed_from_u64(1),

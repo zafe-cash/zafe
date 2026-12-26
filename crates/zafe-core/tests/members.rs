@@ -6087,7 +6087,7 @@ async fn review4_strangers_in_the_room_dont_make_a_change_look_done() {
         let envelope = zafe_proto::Envelope::public(
             &stranger.id,
             invite.room,
-            u64::MAX / 4,
+            zafe_core::node::SeqCounter::default().next_seq(),
             zafe_proto::Kind::Change,
             &plain,
         )
