@@ -202,7 +202,7 @@ this one or has the approval of someone other than its proposer, declined or not
 - While an approved payment may only look expired, because of a height the app can't prove, it keeps counting
   and holding its coins. After a real expiry that lasts about 3 to 4 hours. Paying the same person again, or
   a payment that needs those coins, replaces it.
-- What a server can still do: show the phones that sign no trace of a payment that was mined, until it is past
+- What a server can still do: answer, but leave out a payment that was mined, until it is past
   its expiry. If the period is longer than the vault's window, that payment then no longer counts. Another
   server shows it.
 - The period is the one of the policy in force at the tip, also for payments made under an earlier policy.
@@ -259,6 +259,12 @@ more than 3% of the time passed, so a lie moves it by 43 minutes a day at most, 
   checking the work of every block before it, about 5 MB a day.
 - The network enforces the wait itself. A wrong height can only make an app agree to a lock that is too
   early, or refuse.
+- A server can give its height and fail to give the vault's transactions. What happened is known only up to the
+  last block that was read: up to there a payment can be expired, a coin deep, a change done. After it the app
+  says it can't tell yet, and it neither proposes nor approves a change of members
+  ([the table](docs/bonsai-spec.md#two-heights)).
+- A server that answers but leaves a deposit out can't be noticed by one app. It matters in a change that keeps
+  fewer than k old members ([member-changes.md](docs/member-changes.md#weaknesses-that-remain)).
 - An app keeps what it read from a server only while the height fits. What it kept, and a server with a wrong
   time, never prove that something is over: only the lowest height the app's own line allows does.
 

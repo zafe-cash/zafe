@@ -116,6 +116,14 @@ void main() {
       ),
       page('20-sent', sentTwo.first),
       page('21-expired', expired),
+      DeskShot(
+        '21b-cant-tell',
+        path: '/proposal/u',
+        () => deskWith(
+          items: [cantTell],
+          serverClock: readUntil(3543000, 3543405),
+        ),
+      ),
       page('22-declined', declinedByAll),
       page('23-not-approved', notApproved),
       page('24-lost', lost, more: [sentTwo.first]),

@@ -97,7 +97,7 @@ impl Reading {
             .saturating_sub(self.facts.view.surely_reached);
         self.facts
             .may_have_run_out(payment)
-            .then(|| self.facts.tip().saturating_add(after_the_line))
+            .then(|| self.facts.height().saturating_add(after_the_line))
     }
 
     pub(crate) async fn open<S: ChainServer>(

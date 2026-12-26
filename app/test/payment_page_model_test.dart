@@ -477,7 +477,7 @@ void main() {
     expect(m.buttons, isEmpty);
   });
 
-  test('expired, by stage or by height', () {
+  test('only the vault says a payment expired, never the height alone', () {
     final byStage = paymentPage(
       inputOf(pay('a', stage: rust.ProposalStage.expired)),
     );
@@ -486,8 +486,21 @@ void main() {
     expect(byStage.nextBody, 'Expired $until.');
     expect(byStage.struck, isTrue);
     final late = clockAt(expires.add(const Duration(hours: 1)));
-    final byHeight = paymentPage(inputOf(pay('a'), clock: late));
-    expect(byHeight.title, 'Expired');
+    for (final p in [
+      pay('a', approvals: [maya, me]),
+      pay('a', approvals: [maya, me], stage: rust.ProposalStage.approved),
+      pay('a', approvals: [maya, me], stage: rust.ProposalStage.cantTellYet),
+    ]) {
+      final m = paymentPage(inputOf(p, clock: late));
+      expect(m.title, 'Can\'t tell yet');
+      expect(m.nextTitle, 'It may have gone out');
+      expect(m.struck, isFalse);
+      expect([for (final b in m.buttons) b.act], [PageAct.pickServer]);
+    }
+    final short = paymentPage(
+      inputOf(pay('a', stage: rust.ProposalStage.cantTellYet), clock: late),
+    );
+    expect(short.nextTitle, 'Its time is over');
   });
 
   test('an expired payment says for how long it counts to the limit', () {

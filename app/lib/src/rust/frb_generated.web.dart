@@ -111,6 +111,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PaymentQuote dco_decode_box_autoadd_payment_quote(dynamic raw);
 
   @protected
+  ReadProgress dco_decode_box_autoadd_read_progress(dynamic raw);
+
+  @protected
   RefusalDetail dco_decode_box_autoadd_refusal_detail(dynamic raw);
 
   @protected
@@ -136,6 +139,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UncheckedInfo dco_decode_box_autoadd_unchecked_info(dynamic raw);
 
   @protected
   UpdateOffer dco_decode_box_autoadd_update_offer(dynamic raw);
@@ -428,6 +434,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OldVaultFacts? dco_decode_opt_box_autoadd_old_vault_facts(dynamic raw);
 
   @protected
+  ReadProgress? dco_decode_opt_box_autoadd_read_progress(dynamic raw);
+
+  @protected
   RefusalDetail? dco_decode_opt_box_autoadd_refusal_detail(dynamic raw);
 
   @protected
@@ -453,6 +462,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  UncheckedInfo? dco_decode_opt_box_autoadd_unchecked_info(dynamic raw);
 
   @protected
   UpdateOffer? dco_decode_opt_box_autoadd_update_offer(dynamic raw);
@@ -516,6 +528,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProposalStepInfo dco_decode_proposal_step_info(dynamic raw);
+
+  @protected
+  ReadProgress dco_decode_read_progress(dynamic raw);
 
   @protected
   ReceivedInfo dco_decode_received_info(dynamic raw);
@@ -612,6 +627,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UnapprovedSpendInfo dco_decode_unapproved_spend_info(dynamic raw);
+
+  @protected
+  UncheckedInfo dco_decode_unchecked_info(dynamic raw);
 
   @protected
   void dco_decode_unit(dynamic raw);
@@ -743,6 +761,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReadProgress sse_decode_box_autoadd_read_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RefusalDetail sse_decode_box_autoadd_refusal_detail(
     SseDeserializer deserializer,
   );
@@ -778,6 +801,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UncheckedInfo sse_decode_box_autoadd_unchecked_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UpdateOffer sse_decode_box_autoadd_update_offer(SseDeserializer deserializer);
@@ -1142,6 +1170,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReadProgress? sse_decode_opt_box_autoadd_read_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RefusalDetail? sse_decode_opt_box_autoadd_refusal_detail(
     SseDeserializer deserializer,
   );
@@ -1181,6 +1214,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  UncheckedInfo? sse_decode_opt_box_autoadd_unchecked_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UpdateOffer? sse_decode_opt_box_autoadd_update_offer(
@@ -1252,6 +1290,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProposalStepInfo sse_decode_proposal_step_info(SseDeserializer deserializer);
+
+  @protected
+  ReadProgress sse_decode_read_progress(SseDeserializer deserializer);
 
   @protected
   ReceivedInfo sse_decode_received_info(SseDeserializer deserializer);
@@ -1352,6 +1393,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UnapprovedSpendInfo sse_decode_unapproved_spend_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  UncheckedInfo sse_decode_unchecked_info(SseDeserializer deserializer);
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
@@ -1511,6 +1555,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_read_progress(
+    ReadProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_refusal_detail(
     RefusalDetail self,
     SseSerializer serializer,
@@ -1557,6 +1607,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_unchecked_info(
+    UncheckedInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_update_offer(
@@ -2030,6 +2086,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_read_progress(
+    ReadProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_refusal_detail(
     RefusalDetail? self,
     SseSerializer serializer,
@@ -2076,6 +2138,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_unchecked_info(
+    UncheckedInfo? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_update_offer(
@@ -2166,6 +2234,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ProposalStepInfo self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_read_progress(ReadProgress self, SseSerializer serializer);
 
   @protected
   void sse_encode_received_info(ReceivedInfo self, SseSerializer serializer);
@@ -2295,6 +2366,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     UnapprovedSpendInfo self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_unchecked_info(UncheckedInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);

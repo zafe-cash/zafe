@@ -293,8 +293,13 @@ void main() {
             path: path,
             size: const Size(1200, 2600),
             overrides: [
-              ...deskWith(items: [asked], changes: [changeApprove]),
-              stillReadingProvider.overrideWithValue(reading),
+              ...deskWith(
+                items: [asked],
+                changes: [changeApprove],
+                serverClock: reading == null
+                    ? null
+                    : readUntil(reading.readTo, reading.height),
+              ),
             ],
           );
           final isOn = reading != null;

@@ -164,6 +164,12 @@ either. The ones that lose money when broken:
   new wait counts from `wait_from`, never from the tip**; anything dated by a height needs
   `ChainView::is_sure` (a copy is never sure). Cancels never ask the clock. Only `confirm_height` (two servers) moves the line at once.
   Regtest is exempt (`NotChecked`).
+- **Two heights, a type each** (`Facts::height`/`Tip`, `Facts::known_to`/`KnownTo`; table in
+  docs/bonsai-spec.md "Two heights"): `height` builds transactions; whatever says what happened (deep, unspent,
+  expired, over, settled) uses `known_to`, never the server's height. A change of members also needs
+  `has_read_everything` before it is previewed, proposed or approved: an unread deposit would be stranded.
+- **Text a member wrote is shown through `message::shown_message`** (hidden characters, blank lines); what is
+  signed and compared stays the raw bytes.
 - **A history of any size only takes time** (`read_chain`, docs/log-records.md "The chain's history"): blocks
   are read in ranges that are halved when they are too large, only what the vault needs of a transaction is
   kept, and the old copy serves until a new read is complete and adds up. The whole history is checked again

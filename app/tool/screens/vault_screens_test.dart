@@ -1466,6 +1466,22 @@ List<_Case> _cases() => [
   ),
   _Case('home-reading', '/home', reading: (readTo: 3543000, height: 3543405)),
   _Case(
+    'pay-cant-tell',
+    '/proposal/a',
+    items: [
+      pay(
+        'a',
+        amount: 20,
+        author: me,
+        approvals: [me, maya],
+        waits: false,
+        stage: rust.ProposalStage.cantTellYet,
+        steps: _mine,
+      ),
+    ],
+    reading: (readTo: 3543000, height: 3543405),
+  ),
+  _Case(
     'left-unread',
     '/unapproved',
     offline: true,
@@ -2860,7 +2876,10 @@ void main() {
             failCancel: c.failCancel,
             after: c.onCall,
             again: c.again,
-            serverClock: c.serverClock,
+            serverClock: switch (c.reading) {
+              final r? => readUntil(r.readTo, r.height),
+              null => c.serverClock,
+            },
             contact: c.contact,
             backups: c.backups,
             names: c.isNine ? _nineNames : null,
@@ -2868,7 +2887,6 @@ void main() {
             clockNow: c.clockNow,
           ),
           ...homeOverrides(unapproved: c.unapproved),
-          stillReadingProvider.overrideWithValue(c.reading),
           serverToCheckWithProvider.overrideWithValue(
             kMainnetLightwalletdPresets.firstWhere(
               (p) => p.operator == 'Fastz',

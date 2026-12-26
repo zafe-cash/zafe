@@ -15,6 +15,22 @@ class UserFacingError implements Exception {
 bool needsBackup(Object? error) =>
     error is ZafeError && error.kind == ZafeErrorKind.backupFirst;
 
+bool isStillReading(Object? error) =>
+    error is ZafeError && error.kind == ZafeErrorKind.stillReading;
+
+const kCantTellYet =
+    'Zafe hasn\'t read the newest blocks yet. If it doesn\'t catch up, pick another Zcash server.';
+
+String readUpToBlock(int readTo, int height) =>
+    'Read up to block $readTo of $height.';
+
+String _stillReading(ReadProgress? reading) => [
+  'Zafe is still reading the vault\'s history.',
+  if (reading != null)
+    readUpToBlock(reading.readToHeight, reading.serverHeight),
+  'Try again in a moment, or pick another Zcash server.',
+].join(' ');
+
 String zafeErrorMessage(
   Object error, {
   String fallback = 'Something went wrong. Try again.',
@@ -73,6 +89,7 @@ String zafeErrorMessage(
     ZafeErrorKind.serverBehind =>
       'The Zcash server is behind this wallet. Wait a moment, or pick another '
           'one in Settings.',
+    ZafeErrorKind.stillReading => _stillReading(error.reading),
     ZafeErrorKind.wrongNetwork =>
       'The Zcash server is on another network. Pick another one in Settings.',
     ZafeErrorKind.torConnecting =>

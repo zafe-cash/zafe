@@ -9,6 +9,20 @@ use crate::{
 };
 
 pub const REORG_MARGIN_BLOCKS: u32 = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct KnownTo(pub u32);
+
+impl KnownTo {
+    pub fn covers(self, height: u32) -> bool {
+        self.0 >= height
+    }
+
+    pub fn is_deep(self, height: u32) -> bool {
+        height.saturating_add(REORG_MARGIN_BLOCKS) <= self.0
+    }
+}
+
 const LONGEST_WAIT_BLOCKS: u32 = APPROVAL_BLOCKS + Delay::SevenDays.blocks() + SEND_BLOCKS;
 const EXACT_GROUP_LIMIT: usize = 20;
 
@@ -47,14 +61,14 @@ impl Live {
             .any(|approver| *approver != self.proposer)
     }
 
-    pub fn can_be_mined(&self, tip: u32) -> bool {
-        u64::from(tip) <= u64::from(self.expiry) + u64::from(REORG_MARGIN_BLOCKS)
+    pub fn can_be_mined(&self, known_to: KnownTo) -> bool {
+        u64::from(known_to.0) <= u64::from(self.expiry) + u64::from(REORG_MARGIN_BLOCKS)
     }
 
-    pub fn is_possible(&self, received: &[Coin], tip: u32, window: u32) -> bool {
+    pub fn is_possible(&self, received: &[Coin], height: u32, window: u32) -> bool {
         let longest = window.max(LONGEST_WAIT_BLOCKS);
         let expires_in_time = u64::from(self.expiry)
-            <= u64::from(tip)
+            <= u64::from(height)
                 + u64::from(TIP_LEAD_BLOCKS)
                 + u64::from(HALT_BLOCKS)
                 + u64::from(longest);
@@ -82,18 +96,18 @@ impl Live {
         self.approvers.len() >= usize::from(required) || self.stays_out_of_moves
     }
 
-    pub fn counts_for(&self, me: &MemberId, order: u64, tip: u32) -> bool {
-        self.holds_for(me, tip) || (self.order < order && self.can_be_mined(tip))
+    pub fn counts_for(&self, me: &MemberId, order: u64, known_to: KnownTo) -> bool {
+        self.holds_for(me, known_to) || (self.order < order && self.can_be_mined(known_to))
     }
 
-    pub fn holds_for(&self, me: &MemberId, tip: u32) -> bool {
-        (self.approved_by_another() || self.approvers.contains(me)) && self.can_be_mined(tip)
+    pub fn holds_for(&self, me: &MemberId, known_to: KnownTo) -> bool {
+        (self.approved_by_another() || self.approvers.contains(me)) && self.can_be_mined(known_to)
     }
 }
 
-pub fn possible(live: &[Live], received: &[Coin], tip: u32, window: u32) -> Vec<Live> {
+pub fn possible(live: &[Live], received: &[Coin], height: u32, window: u32) -> Vec<Live> {
     live.iter()
-        .filter(|payment| payment.is_possible(received, tip, window))
+        .filter(|payment| payment.is_possible(received, height, window))
         .cloned()
         .collect()
 }
@@ -116,7 +130,7 @@ pub fn outflow(spent: u64, returned: u64, pays_others: bool) -> u64 {
 pub struct Holds<'a> {
     pub live: &'a [Live],
     pub me: &'a MemberId,
-    pub tip: u32,
+    pub known_to: KnownTo,
 }
 
 impl Holds<'_> {
@@ -126,7 +140,7 @@ impl Holds<'_> {
             .filter(|coin| {
                 !self.live.iter().any(|payment| {
                     !replaces.contains(&payment.id)
-                        && payment.holds_for(self.me, self.tip)
+                        && payment.holds_for(self.me, self.known_to)
                         && payment.coins.contains(&coin.id)
                 })
             })
@@ -140,7 +154,7 @@ impl Holds<'_> {
             .filter(|coin| {
                 self.live.iter().any(|payment| {
                     payment.approved_by_another()
-                        && payment.can_be_mined(self.tip)
+                        && payment.can_be_mined(self.known_to)
                         && payment.coins.contains(&coin.id)
                 })
             })
@@ -160,18 +174,18 @@ pub fn period_total(
     live: &[Live],
     this: &ThisPayment<'_>,
     me: &MemberId,
-    tip: u32,
+    (height, known_to): (u32, KnownTo),
     period: Period,
 ) -> u64 {
     let gone = left
         .iter()
         .filter(|entry| !entry.waited)
-        .filter(|entry| u64::from(entry.height) + u64::from(period.blocks()) > u64::from(tip))
+        .filter(|entry| u64::from(entry.height) + u64::from(period.blocks()) > u64::from(height))
         .fold(0u64, |sum, entry| sum.saturating_add(entry.amount));
     let mut payments: Vec<(&[CoinId], u64)> = live
         .iter()
         .filter(|payment| !payment.waits && payment.id != this.id)
-        .filter(|payment| payment.counts_for(me, this.order, tip))
+        .filter(|payment| payment.counts_for(me, this.order, known_to))
         .map(|payment| (&payment.coins[..], payment.outflow))
         .collect();
     payments.push((this.coins, this.outflow));

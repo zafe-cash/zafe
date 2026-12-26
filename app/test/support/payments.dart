@@ -2,6 +2,7 @@ import 'package:zafe/src/core/formatting/chain_day.dart';
 import 'package:zafe/src/core/storage/member_names.dart';
 import 'package:zafe/src/features/payments/cancel_words.dart';
 import 'package:zafe/src/features/payments/payment_page_model.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/rust/api/payees.dart' show PayeeCheck;
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
@@ -234,6 +235,22 @@ rust.ChainClockInfo serverClock(rust.HeightCheck check) => rust.ChainClockInfo(
   serverHeight: tipHeight + 90000,
   height: tipHeight + 40,
   waitsFromHeight: tipHeight,
+  readToHeight: tipHeight + 90000,
+);
+
+rust.ChainClockInfo readUntil(int readTo, int height) => rust.ChainClockInfo(
+  check: rust.HeightCheck.fits,
+  serverHeight: height,
+  height: height,
+  waitsFromHeight: height,
+  readToHeight: readTo,
+);
+
+const stillReading = ZafeError(
+  kind: ZafeErrorKind.stillReading,
+  message: '',
+  endpoint: ZafeEndpoint.lightwalletd,
+  reading: ReadProgress(readToHeight: 3543000, serverHeight: 3543405),
 );
 
 rust.ContactInfo contactWith({

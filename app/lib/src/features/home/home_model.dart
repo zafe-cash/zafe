@@ -355,7 +355,7 @@ String recentTitle(
   if (p.isAtTheOldAddress && p.stage == rust.ProposalStage.open) {
     return 'Not approved';
   }
-  if (pastExpiry(p, clock)) return 'Expired';
+  if (pastExpiry(p, clock)) return kCantTellTitle;
   return switch (p.stage) {
     rust.ProposalStage.sent => p.sentAnyway ? 'Sent anyway' : 'Sent',
     rust.ProposalStage.sending => 'Sending',
@@ -370,6 +370,7 @@ String recentTitle(
     rust.ProposalStage.stopped => 'Taken back',
     rust.ProposalStage.lost => 'Not sent',
     rust.ProposalStage.expired => 'Expired',
+    rust.ProposalStage.cantTellYet => kCantTellTitle,
     rust.ProposalStage.open => 'Proposed',
     rust.ProposalStage.waiting => 'Waiting',
     rust.ProposalStage.approved => 'Ready to send',

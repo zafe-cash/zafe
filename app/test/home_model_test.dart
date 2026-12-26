@@ -252,6 +252,9 @@ void main() {
       ),
       'Taken back',
     );
+    final unread = pay('u', stage: rust.ProposalStage.cantTellYet);
+    expect(recentTitle(unread, me: me, names: names), 'Can\'t tell yet');
+    expect(inRecent(unread, clockAt()), isTrue);
     expect(inRecent(waiting, clockAt()), isFalse);
     expect(inRecent(cancelled, clockAt()), isTrue);
   });

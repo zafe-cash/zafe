@@ -665,6 +665,9 @@ List<PlanPoint> planPoints({
   ),
 ];
 
+void _readAgain(WidgetRef ref) =>
+    ref.read(proposalsProvider.notifier).refreshSoon();
+
 class ChangePlanScreen extends ConsumerStatefulWidget {
   const ChangePlanScreen({
     super.key,
@@ -724,6 +727,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             threshold: threshold,
           );
     } on ZafeError catch (e) {
+      if (isStillReading(e)) _readAgain(ref);
       if (e.kind != ZafeErrorKind.paymentsInTheWay) rethrow;
       ref.invalidate(changePreviewProvider(_plan(threshold)));
       throw const ActionCancelled();
@@ -914,6 +918,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             ),
           ),
         ],
+        if (preview != null) const ReadingLine(offersServer: true),
         if (found.hasError && preview == null) ...[
           const SizedBox(height: AppSpacing.xs),
           PageNote(
@@ -929,6 +934,7 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
             onPressed: () => ref.invalidate(changePreviewProvider(_plan(k))),
             child: const Text('Try again'),
           ),
+          if (isStillReading(found.error)) const PickZcashServer(),
         ],
         if (preview != null) ...[
           if (blocked) ...[
@@ -1509,6 +1515,7 @@ class _ChangeScreenState extends ConsumerState<ChangeScreen> {
     try {
       await _actions.approve(widget.id, stuckSeen: c.stuckAtOldZat);
     } on ZafeError catch (e) {
+      if (isStillReading(e)) _readAgain(ref);
       final grew = e.kind == ZafeErrorKind.stuckAmountChanged;
       if (!grew && e.kind != ZafeErrorKind.paymentsInTheWay) rethrow;
       final now = grew ? BigInt.tryParse(e.message) : null;

@@ -24,6 +24,12 @@ pub struct Tip {
     pub time_secs: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unread {
+    pub read_to: u32,
+    pub server_height: u32,
+}
+
 impl Tip {
     pub fn is_fresh(&self, now_secs: u64) -> bool {
         self.time_secs.abs_diff(now_secs) <= TIP_CLOCK_SECS

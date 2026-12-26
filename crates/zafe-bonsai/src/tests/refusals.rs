@@ -16,7 +16,7 @@ use zcash_protocol::{
 
 use super::support::*;
 use crate::{
-    chain::{Chain, BLOCKS_PER_DAY, HALT_BLOCKS, TIP_LEAD_BLOCKS},
+    chain::{Chain, Unread, BLOCKS_PER_DAY, HALT_BLOCKS, TIP_LEAD_BLOCKS},
     check::{check, check_move, Intent, Refusal, View},
     members::{KeysAhead, NextSet},
     payment::{
@@ -24,6 +24,7 @@ use crate::{
         MOST_MOVED_COINS, WAITING_SEQUENCE,
     },
     rules::{Delay, Period, Rules, APPROVAL_BLOCKS},
+    spending::KnownTo,
 };
 
 fn payees() -> Vec<crate::payment::Payee> {
@@ -104,6 +105,8 @@ fn another_network() {
         chain: &chain,
         tip: world.tip,
         wait_from: world.tip.height,
+        known_to: KnownTo(world.tip.height),
+        unread: None,
         now_secs: world.now_secs,
         vault: &world.vault,
         me: world.me,
@@ -793,6 +796,29 @@ fn a_move_from_an_old_address() {
     assert_eq!(
         check_move(&world.view(), &pczts, &next, &[], TIP).unwrap_err(),
         [Refusal::NotTheCurrentAddress]
+    );
+}
+
+#[test]
+fn a_move_waits_until_every_block_is_read() {
+    let mut world = World::with_rules();
+    let next = next_set(&world);
+    world.coins.clear();
+    assert!(check_move(&world.view(), &[], &next, &[], TIP).is_ok());
+    let unread = Unread {
+        read_to: TIP - 1,
+        server_height: TIP,
+    };
+    world.unread = Some(unread);
+    assert_eq!(
+        check_move(&world.view(), &[], &next, &[], TIP).unwrap_err(),
+        [Refusal::StillReading(unread)]
+    );
+    world.unread = None;
+    world.tip.time_secs = NOW - 3600;
+    assert_eq!(
+        check_move(&world.view(), &[], &next, &[], TIP).unwrap_err(),
+        [Refusal::StaleTip]
     );
 }
 

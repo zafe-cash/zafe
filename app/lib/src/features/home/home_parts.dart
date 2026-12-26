@@ -19,6 +19,7 @@ import '../../providers/member_changes_provider.dart' show pastChangesProvider;
 import '../../providers/received_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/vault_ops.dart' as rust;
+import '../payments/payment_page_model.dart' show cantTellYet;
 import '../payments/payment_widgets.dart';
 import '../proposals/past_words.dart';
 import 'home_model.dart';
@@ -420,14 +421,19 @@ class PaymentRow extends ConsumerWidget {
     final sent =
         p.stage == rust.ProposalStage.sent ||
         p.stage == rust.ProposalStage.sending;
+    final unsure = cantTellYet(p, clock);
     return StatusRow(
       title: title,
       detail: recentDetail(
         p,
         before: memoBefore(p, ref.watch(proposalsProvider).items),
       ),
-      icon: sent ? AppIcons.checkCircle : AppIcons.cross,
-      faded: !sent,
+      icon: sent
+          ? AppIcons.checkCircle
+          : unsure
+          ? AppIcons.time
+          : AppIcons.cross,
+      faded: !sent && !unsure,
       amount: p.payments.isEmpty
           ? null
           : rowAmount(p.totalZat, hide: hideAmount),

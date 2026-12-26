@@ -14,7 +14,7 @@ use zcash_protocol::{
 
 use crate::{
     approve::{approve, Approval, ProofKeys},
-    chain::{Chain, Tip, BLOCKS_PER_DAY},
+    chain::{Chain, Tip, Unread, BLOCKS_PER_DAY},
     check::{check, Checked, Intent, Refusal, View},
     keys::{MemberKey, MemberSeed},
     payment::{
@@ -22,7 +22,7 @@ use crate::{
         Shape, Timing, WAITING_SEQUENCE,
     },
     rules::{self, Delay, Period, RuleBook, Rules},
-    spending::{CoinId, Left, Live},
+    spending::{CoinId, KnownTo, Left, Live},
     vault::Vault,
 };
 
@@ -159,6 +159,7 @@ pub struct World {
     pub me: MemberKey,
     pub tip: Tip,
     pub wait_from: Option<u32>,
+    pub unread: Option<Unread>,
     pub now_secs: u64,
     pub coins: Vec<Coin>,
     pub current: Option<Vault>,
@@ -178,6 +179,7 @@ impl World {
             me: member(1, 0),
             tip: tip(),
             wait_from: None,
+            unread: None,
             now_secs: NOW,
             coins: vec![coin(1, COIN), coin(2, COIN)],
             current: None,
@@ -202,6 +204,8 @@ impl World {
             chain: &self.chain,
             tip: self.tip,
             wait_from: self.wait_from.unwrap_or(self.tip.height),
+            known_to: KnownTo(self.tip.height),
+            unread: self.unread,
             now_secs: self.now_secs,
             vault: &self.vault,
             me: self.me,

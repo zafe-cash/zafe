@@ -35,6 +35,7 @@ List<Override> signersWith({
   List<LateCoinsInfo> late = const [],
   List<rust.ProposalInfo> items = const [],
   MemberChangePreview? preview,
+  Object? previewFails,
   Object? fails,
   List<String>? calls,
   VaultState? vault,
@@ -94,7 +95,9 @@ List<Override> signersWith({
       calls: log,
       failWith: fails,
       isBackedUp: isBackedUp,
-      previewOf: preview == null ? null : (_, _, _) => preview,
+      previewOf: preview == null && previewFails == null
+          ? null
+          : (_, _, _) => preview ?? (throw previewFails!),
       past: past ?? MemoryPastChanges(),
       isBusy: isServerBusy(relayError),
     ),
