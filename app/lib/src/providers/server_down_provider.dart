@@ -9,6 +9,11 @@ import 'endpoints_provider.dart';
 
 const kServerDownFor = Duration(minutes: 30);
 
+DateTime? fromMillis(String text) => switch (int.tryParse(text)) {
+  final millis? => DateTime.fromMillisecondsSinceEpoch(millis),
+  null => null,
+};
+
 String serverDownKey(String vaultId) => 'zafe_server_down_$vaultId';
 
 DateTime? relayLastReached(String? vaultId) {
@@ -58,6 +63,7 @@ class ServerDownNotifier extends Notifier<Map<String, ServerDown>> {
   Map<String, ServerDown> build() => const {};
 
   Future<void> compareWithZcash(String vaultId, {DateTime? at}) async {
+    if (relayUnreachableSince(vaultId) == null) return;
     try {
       await rust.chainTip(
         lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
@@ -74,10 +80,11 @@ class ServerDownNotifier extends Notifier<Map<String, ServerDown>> {
     final first = switch (saved) {
       [final from, final first]
           when from == '${since.millisecondsSinceEpoch}' =>
-        DateTime.fromMillisecondsSinceEpoch(int.tryParse(first) ?? 0),
+        fromMillis(first),
       _ => null,
     };
-    final isKept = first != null && !first.isAfter(now);
+    final isKept =
+        first != null && !first.isBefore(since) && !first.isAfter(now);
     if (!isKept) {
       await prefs.setStringList(serverDownKey(vaultId), [
         '${since.millisecondsSinceEpoch}',

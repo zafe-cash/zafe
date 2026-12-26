@@ -9,7 +9,7 @@ use super::{
     LinkMessage, MaterialBody, CODE_LIFETIME_SECS,
 };
 use crate::{
-    node::{load_log, read_log_verified, save_copy, NodeError, VaultIds},
+    node::{load_log, read_log_verified, record_reach, save_copy, NodeError, VaultIds},
     pq::PqKeys,
     relay_client::{RelayClient, RelayClientError},
     vault::VaultState,
@@ -379,6 +379,16 @@ pub async fn follow_moved(
 }
 
 pub async fn load_view(
+    relay: &RelayClient,
+    me: &Identity,
+    view: &ViewMaterial,
+) -> Result<(Chain, VaultState), NodeError> {
+    let result = Box::pin(load_view_inner(relay, me, view)).await;
+    record_reach(relay, view.descriptor.vault_id, &result);
+    result
+}
+
+async fn load_view_inner(
     relay: &RelayClient,
     me: &Identity,
     view: &ViewMaterial,

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Size, SizedBox;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zafe/src/core/errors/sync_failure.dart';
 import 'package:zafe/src/features/home/sync_status_screen.dart';
 import 'package:zafe/src/features/settings/vault_server_screen.dart';
@@ -172,6 +173,18 @@ void main() {
         expect(await failsAt(start(), 600), isFalse);
       },
     );
+
+    test('a saved time that makes no sense starts again', () async {
+      for (final first in ['soon', '0']) {
+        await (await SharedPreferences.getInstance()).setStringList(
+          serverDownKey(vaultId),
+          ['${_start.millisecondsSinceEpoch}', first],
+        );
+        final c = start();
+        expect(await failsAt(c, 40), isFalse, reason: first);
+        expect(await failsAt(c, 70), isTrue, reason: first);
+      }
+    });
 
     test('a server that came back in between starts again', () async {
       final c = start();

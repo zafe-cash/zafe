@@ -1369,7 +1369,11 @@ pub async fn load_state(
     result
 }
 
-fn record_reach<T>(relay: &RelayClient, vault: MailboxId, result: &Result<T, NodeError>) {
+pub(crate) fn record_reach<T>(
+    relay: &RelayClient,
+    vault: MailboxId,
+    result: &Result<T, NodeError>,
+) {
     let Some(cache) = relay.log_cache() else {
         return;
     };
