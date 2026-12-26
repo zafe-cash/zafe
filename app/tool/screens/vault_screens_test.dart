@@ -480,15 +480,39 @@ Future<void> _makeBackup(WidgetTester tester) async {
   await _tap(tester, 'I saved them');
   await settleTaps(tester);
   final words = FakeApi.backupWords.split(' ');
-  final fields = find.byType(EditableText);
-  for (var i = 0; i < 3; i++) {
-    final shown = shownText(tester);
-    final asked = RegExp(r'Word (\d+)').allMatches(shown).toList();
-    await tester.enterText(
-      fields.at(i),
-      words[int.parse(asked[i].group(1)!) - 1],
+  final asked = RegExp(r'^Word (\d+)$');
+  final typed = <String>{};
+  for (var step = 0; step < 20 && typed.length < 3; step++) {
+    final next = find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          asked.hasMatch(widget.data ?? '') &&
+          !typed.contains(widget.data),
     );
+    if (next.evaluate().isEmpty) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -80));
+      await tester.pump();
+      continue;
+    }
+    final label = tester.widget<Text>(next.first).data!;
+    await Scrollable.ensureVisible(next.evaluate().first);
+    await tester.pump();
+    final top = tester.getTopLeft(find.text(label)).dy;
+    final field = find
+        .byType(EditableText)
+        .evaluate()
+        .firstWhere(
+          (one) =>
+              (one.renderObject! as RenderBox).localToGlobal(Offset.zero).dy >
+              top,
+        );
+    await tester.enterText(
+      find.byWidget(field.widget),
+      words[int.parse(asked.firstMatch(label)!.group(1)!) - 1],
+    );
+    typed.add(label);
   }
+  expect(typed, hasLength(3));
   await settleTaps(tester);
   await _tap(tester, 'Create backup');
   await _settleDisk(tester);
