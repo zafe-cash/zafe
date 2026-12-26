@@ -241,6 +241,20 @@ const kCancelUsually = 'usually takes a minute or two';
 const kCancelTakes = 'It $kCancelUsually, and needs a connection.';
 const kFromBeforeCanCancel = 'Any signer from before the change can cancel.';
 
+String _whyItComesFirst(PaymentPageInput input, String rival) {
+  final ended = switch (input.find(rival)?.stage) {
+    rust.ProposalStage.stopped => 'It was taken back',
+    rust.ProposalStage.rejected => 'It was declined',
+    rust.ProposalStage.notApproved => 'It wasn\'t approved in time',
+    _ => null,
+  };
+  return switch (ended) {
+    final ended? =>
+      '${input.describe(rival)} uses the same money. $ended, but could still go out.',
+    null => '${input.describe(rival)} was approved first.',
+  };
+}
+
 String? _approvalsWorkUntil(PaymentPageInput input) {
   final p = input.proposal;
   if (p.approvals.isEmpty || p.threshold - p.approvals.length > 1) return null;
@@ -1506,7 +1520,7 @@ RequestModel requestModel(
         pill: 'Can\'t be approved',
         line: switch (review.detail) {
           rust.RefusalDetail.rival when review.rival != null =>
-            '${input.describe(review.rival!)} was approved first. $again',
+            '${_whyItComesFirst(input, review.rival!)} $again',
           rust.RefusalDetail.overTheLimit => 'It is over the limit now. $again',
           rust.RefusalDetail.policyChanged => 'The limit changed. $again',
           rust.RefusalDetail.tooLate =>

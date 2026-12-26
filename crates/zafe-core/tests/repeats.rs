@@ -576,3 +576,172 @@ async fn a_payment_to_somebody_else_isnt_shown_as_the_same_one_proposed_again() 
         .await;
     assert_eq!(shown, None);
 }
+
+fn over(limit: u64) -> PolicyTerms {
+    PolicyTerms {
+        limit,
+        period_days: 7,
+        delay_days: 1,
+    }
+}
+
+async fn pczt_of(member: &mut Member, id: TxId) -> (Vec<u8>, Option<Vec<u8>>) {
+    member
+        .at(async |desk| {
+            let payment = desk.state().payment(&id).unwrap();
+            let cancel = payment.cancel.as_ref().map(|cancel| cancel.pczt.clone());
+            (payment.pczt.clone(), cancel)
+        })
+        .await
+}
+
+async fn log_payment(
+    member: &mut Member,
+    pczt: &[u8],
+    purpose: Purpose,
+    replaces: Vec<TxId>,
+    cancel: Option<Vec<u8>>,
+) -> RecordId {
+    let event = VaultEvent::Payment {
+        pczt: pczt.to_vec(),
+        purpose,
+        replaces: replaces.iter().map(|id| *id.as_ref()).collect(),
+        cancel,
+        at: member.now,
+    };
+    member.log(&event).await;
+    let pk = member.id.public().sig_pk;
+    member
+        .at(async |desk| {
+            let records = desk.state().payments.values();
+            let mine = records.filter(|one| one.author == pk);
+            mine.max_by_key(|one| one.index).unwrap().record
+        })
+        .await
+}
+
+async fn take_back(member: &mut Member, id: TxId) {
+    let answer = member
+        .at(async |desk| desk.cancel(&id, &mut rng()).await)
+        .await;
+    assert_eq!(answer.unwrap(), Cancelled::TakenBack);
+}
+
+async fn a_stop_nobody_asked_for(is_relabelled: bool, seed: u64) -> Result<usize, PayError> {
+    let (mut members, chain) = members_of((2, 3), seed, Some(over(10 * ZEC)), &[30 * ZEC]).await;
+    let theirs = members[1]
+        .at(async |desk| desk.draft_payment(terms_for(address_of(THIRD), ZEC)))
+        .await
+        .unwrap();
+    let waiting = members[0].pay(address_of(SHOP), 12 * ZEC).await.unwrap();
+    members[2].approve(waiting).await;
+    let status = members[0].status(waiting).await;
+    assert!(
+        matches!(status, PaymentStatus::Waiting { .. }),
+        "{status:?}"
+    );
+    let address = members[0].material.descriptor.vault().unwrap().address();
+    chain.fund(&address, &[30 * ZEC; 3]);
+    chain.mine(1);
+    let to_third = Purpose::Pay(terms_for(address_of(THIRD), ZEC));
+    let record = log_payment(&mut members[1], &theirs, to_third, Vec::new(), None).await;
+    let bait = members[1]
+        .at(async |desk| desk.state().payments[&record].live.id)
+        .await;
+    if is_relabelled {
+        let (pczt, cancel) = pczt_of(&mut members[1], waiting).await;
+        let false_purpose = Purpose::ToOurselves;
+        log_payment(&mut members[1], &pczt, false_purpose, vec![bait], cancel).await;
+    }
+    members[2].quote(address_of(THIRD), ZEC).await
+}
+
+#[tokio::test]
+async fn control_a_bait_alone_blocks_nobody() {
+    let quote = a_stop_nobody_asked_for(false, 1504).await;
+    assert!(quote.is_ok(), "{quote:?}");
+}
+
+#[tokio::test]
+async fn a_waiting_payment_called_a_cancel_blocks_nobody() {
+    let quote = a_stop_nobody_asked_for(true, 1505).await;
+    assert!(quote.is_ok(), "{quote:?}");
+}
+
+async fn approved_after_a_take_back(
+    limit: Option<u64>,
+    is_taken_back: bool,
+    (proposer, approver): (usize, usize),
+    seed: u64,
+) -> Result<(), PayError> {
+    let (mut members, _chain) = members_of((2, 3), seed, limit.map(over), &[30 * ZEC]).await;
+    if is_taken_back {
+        let first = members[0].pay(address_of(SHOP), ZEC).await.unwrap();
+        take_back(&mut members[0], first).await;
+    }
+    let other = members[proposer]
+        .pay(address_of(THIRD), 12 * ZEC)
+        .await
+        .unwrap();
+    members[approver]
+        .at(async |desk| desk.approve(&other, &mut rng()).await)
+        .await
+        .map(drop)
+}
+
+#[tokio::test]
+async fn the_signer_of_a_taken_back_payment_approves_one_sent_at_once() {
+    let approved = approved_after_a_take_back(None, true, (2, 0), 1509).await;
+    assert!(approved.is_ok(), "{approved:?}");
+}
+
+#[tokio::test]
+async fn the_signer_of_a_taken_back_payment_approves_a_waiting_one() {
+    let approved = approved_after_a_take_back(Some(10 * ZEC), true, (2, 0), 1510).await;
+    assert!(approved.is_ok(), "{approved:?}");
+}
+
+#[tokio::test]
+async fn control_a_large_payment_is_approved_when_nothing_was_taken_back() {
+    let approved = approved_after_a_take_back(Some(10 * ZEC), false, (2, 0), 1508).await;
+    assert!(approved.is_ok(), "{approved:?}");
+}
+
+#[tokio::test]
+async fn control_a_payment_sent_at_once_is_approved_when_nothing_was_taken_back() {
+    let approved = approved_after_a_take_back(None, false, (2, 0), 1511).await;
+    assert!(approved.is_ok(), "{approved:?}");
+}
+
+#[tokio::test]
+async fn control_another_member_approves_after_a_take_back() {
+    let approved = approved_after_a_take_back(None, true, (2, 1), 1512).await;
+    assert!(approved.is_ok(), "{approved:?}");
+}
+
+#[tokio::test]
+async fn control_the_signer_of_a_taken_back_payment_proposes_instead() {
+    let approved = approved_after_a_take_back(None, true, (0, 2), 1513).await;
+    assert!(approved.is_ok(), "{approved:?}");
+}
+
+#[tokio::test]
+async fn a_2_of_2_goes_on_after_a_payment_is_taken_back() {
+    for (seed, limit) in [(1514, None), (1515, Some(10 * ZEC))] {
+        let coins = [30 * ZEC];
+        let (mut members, chain) = members_of((2, 2), seed, limit.map(over), &coins).await;
+        for amount in [ZEC, 2 * ZEC] {
+            let first = members[0].pay(address_of(SHOP), amount).await.unwrap();
+            take_back(&mut members[0], first).await;
+        }
+        let other = members[1].pay(address_of(THIRD), 3 * ZEC).await.unwrap();
+        let named = members[1]
+            .at(async |desk| desk.state().payment(&other).unwrap().replaces.len())
+            .await;
+        assert_eq!(named, 2);
+        members[0].approve(other).await;
+        chain.mine(1);
+        let status = members[1].status(other).await;
+        assert!(matches!(status, PaymentStatus::Mined { .. }), "{status:?}");
+    }
+}

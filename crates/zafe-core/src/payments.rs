@@ -654,16 +654,26 @@ impl Facts {
         is_true && (payment.cancel.is_none() || self.can_be_cancelled(payment))
     }
 
+    fn named_in(state: &VaultState, record: &LoggedPayment) -> Vec<TxId> {
+        let shares_a_coin = |id: &TxId| {
+            let mut records = state.records_of(id);
+            records.any(|other| other.live.shares_a_coin(&record.live.coins))
+        };
+        match record.is_a_move() {
+            true => Vec::new(),
+            false => record
+                .replaces
+                .iter()
+                .copied()
+                .filter(|id| *id != record.live.id && shares_a_coin(id))
+                .collect(),
+        }
+    }
+
     pub(crate) fn replaced_by(&self, state: &VaultState, payment: &LoggedPayment) -> Vec<TxId> {
         let mut replaced: Vec<TxId> = state
             .records_of(&payment.live.id)
-            .filter(|record| !record.is_a_move())
-            .flat_map(|record| record.replaces.iter().copied())
-            .filter(|id| *id != payment.live.id)
-            .filter(|id| {
-                let mut records = state.records_of(id);
-                records.any(|other| other.live.shares_a_coin(&payment.live.coins))
-            })
+            .flat_map(|record| Self::named_in(state, record))
             .collect();
         replaced.sort_unstable();
         replaced.dedup();
@@ -1990,12 +2000,13 @@ impl Reading {
     fn cancels_asked_of_others(&self) -> Vec<Stop> {
         self.every_payment()
             .into_iter()
-            .filter(|payment| payment.any(|record| record.purpose == Purpose::ToOurselves))
             .filter(|payment| self.facts.is_live(&payment.shown().live))
-            .map(|payment| Stop {
-                id: payment.id(),
-                stopped: self.facts.replaced_by(&self.state, payment.shown()),
-                is_agreed: payment.any(LoggedPayment::is_fully_approved),
+            .flat_map(|payment| payment.records)
+            .filter(|record| record.purpose == Purpose::ToOurselves)
+            .map(|record| Stop {
+                id: record.live.id,
+                stopped: Facts::named_in(&self.state, record),
+                is_agreed: record.is_fully_approved(),
             })
             .filter(|stop| !stop.stopped.is_empty())
             .collect()
@@ -2006,11 +2017,15 @@ impl Reading {
             let known = self.facts.every_record(&self.state, id);
             known.is_some_and(|payment| payment.any(LoggedPayment::is_fully_approved))
         };
-        let mut open = self.cancels_asked_of_others();
-        open.retain(|stop| !stop.is_agreed && !stop.stopped.iter().any(is_agreed));
-        open.into_iter()
-            .flat_map(|stop| stop.stopped.into_iter().chain([stop.id]))
-            .collect()
+        let mut open = Vec::new();
+        for mut stop in self.cancels_asked_of_others() {
+            stop.stopped.retain(|id| !is_agreed(id));
+            if !is_agreed(&stop.id) && !stop.stopped.is_empty() {
+                open.append(&mut stop.stopped);
+                open.push(stop.id);
+            }
+        }
+        open
     }
 
     fn is_given_up(&self, payment: &EveryRecord) -> bool {
@@ -2203,7 +2218,44 @@ impl<S: ChainServer> Desk<'_, S> {
             let replaces = self.with_a_free_coin(&ids[..count])?;
             match self.draft(purpose, payees, &replaces) {
                 Err(PayError::Payment(PaymentError::TooLarge { .. })) if count > 0 => count -= 1,
-                drafted => return drafted.map(|draft| (draft, replaces)),
+                drafted => {
+                    return drafted
+                        .map(|draft| self.naming_all_it_ends(purpose, payees, draft, replaces))
+                }
+            }
+        }
+    }
+
+    fn naming_all_it_ends(
+        &self,
+        purpose: &Purpose,
+        payees: &[Payee],
+        mut draft: Draft,
+        mut replaces: Vec<TxId>,
+    ) -> (Draft, Vec<TxId>) {
+        let given_up: Vec<EveryRecord<'_>> = self
+            .every_payment()
+            .into_iter()
+            .filter(|payment| self.is_given_up(payment))
+            .collect();
+        loop {
+            let ended = given_up
+                .iter()
+                .filter(|payment| payment.shown().live.shares_a_coin(&draft.coins))
+                .map(EveryRecord::id)
+                .filter(|id| !replaces.contains(id));
+            let all: Vec<TxId> = replaces.iter().copied().chain(ended).collect();
+            let is_fine = all.len() == replaces.len()
+                || self
+                    .facts
+                    .check(&self.state, &self.seed, &draft.pczt, purpose, &all)
+                    .is_ok();
+            if is_fine {
+                return (draft, all);
+            }
+            match self.draft(purpose, payees, &all) {
+                Ok(next) => (draft, replaces) = (next, all),
+                Err(_) => return (draft, replaces),
             }
         }
     }
@@ -2367,6 +2419,7 @@ impl<S: ChainServer> Desk<'_, S> {
                 refused(&later)?;
                 Ok(Draft {
                     pczt: later.pczt,
+                    coins: later.coins,
                     waits: true,
                 })
             }
@@ -3503,6 +3556,7 @@ fn refusal(result: SendResult) -> Option<NotSent> {
 
 struct Draft {
     pczt: Vec<u8>,
+    coins: Vec<CoinId>,
     waits: bool,
 }
 
@@ -3510,6 +3564,7 @@ impl Draft {
     fn at_once(proposal: Proposal) -> Self {
         Self {
             pczt: proposal.pczt,
+            coins: proposal.coins,
             waits: false,
         }
     }

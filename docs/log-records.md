@@ -87,6 +87,7 @@ For each: can one more record of the same transaction (a) weaken a true one, (b)
 | `Facts::live`: limit, held coins, `rivals` | the union (5) | no: more only counts more | no: a false record isn't possible |
 | `status`, the list, `competing` | the shown record (6) | no | no |
 | `given_up`, `given_up_to`, `cancelling`, `cancelling_before`, `refused_here`, `Facts::ended`, `approved_before`, `may_land`, `meets_a_ready_cancel` | every record (`EveryRecord`): one that was taken back, approved here or cancelled is enough; payees come from the records found true, or from all if none is | no | no: a false record adds no payee while a true one is there |
+| `cancels_asked_of_others` (a cancel that others must sign, or that was agreed) | one and the same record: to ourselves, its own approvals, the names in it | no: calling a waiting payment a cancel gives a record without approvals (review 15) | no |
 | `proposed_again` | the shown record, and only if it is true | no | no |
 | `still_replaced`, what a payment replaces | every record's names that share a coin | no: they conflict on the chain | no: a name that shares none is dropped |
 | `may_still_land`, `blocker_of`, `in_the_way`, `busy`, `may_act` | the shown record (6) | no: k approvals make it the shown one | only through the one-member cancel |

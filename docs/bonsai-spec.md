@@ -89,9 +89,13 @@ still be mined. A payment that replaces others must spend a coin of each, so onl
 
 **Payments that ended early.** A payment that was taken back, declined by enough members, or not approved
 within 24 hours can still be finished by other software until it expires. In Zafe it is closed: nobody can
-approve it, not even a member who declined it. Its coins can be spent again. A new payment to the same payee always spends one coin of each such
-payment (at most 8), so the payee can't be paid twice. A payment to someone else does so only when it needs the
-coins or would otherwise wait. An approval still counts after the payment it replaced has expired.
+approve it, not even a member who declined it. Its coins can be spent again. A new payment to the same payee spends
+one coin of each such payment, so only one of them can be mined, with two exceptions today: beyond 8 such payments,
+and when a waiting payment holds its coins. Then the payee can be paid twice if a dishonest member finishes the old one,
+and nobody is warned yet (tracker, review 15, findings 1 and 3). A payment to someone else spends such a coin only
+when it needs the coins or would otherwise wait. Every ended payment whose coin a new one spends is named in
+`replaces`, or whoever signed the ended one couldn't approve (`Desk::naming_all_it_ends`). An approval still counts after the
+payment it replaced has expired.
 
 **Coins of open payments.** A new payment avoids coins that any open payment spends, if the others are enough.
 Otherwise two members proposing at the same moment would pick the same coin, and one payment would fail.

@@ -388,6 +388,38 @@ void main() {
     );
   });
 
+  testWidgets('a payment that was taken back wasn\'t approved first', (
+    tester,
+  ) async {
+    final rival = pay(
+      'rv',
+      amount: 15,
+      author: ravi,
+      approvals: [ravi],
+      waits: false,
+      stage: rust.ProposalStage.stopped,
+    );
+    await _open(
+      tester,
+      pay('r6', amount: 30, memo: 'Hosting', waits: false),
+      others: [rival],
+      review: reviewRefused(
+        rust.RefusalReason.over,
+        detail: rust.RefusalDetail.rival,
+        rival: 'rv',
+      ),
+    );
+    final shown = shownText(tester);
+    expect(shown, isNot(contains('was approved first')));
+    expect(
+      shown,
+      contains(
+        'uses the same money. It was taken back, but could still go out. '
+        'Nothing to do. Maya must propose it again.',
+      ),
+    );
+  });
+
   testWidgets('an unknown refusal gets a plain line, never core\'s text', (
     tester,
   ) async {

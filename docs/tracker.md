@@ -91,6 +91,20 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
       it, with coins of both (2026-12-26, [spec](bonsai-spec.md#a-payment-that-ended-because-another-was-mined)).
 - [x] Review 13a (2026-12-26): one stuck coin no longer blocks moving late money, payees are compared by receiver, and
       one signer's dead payments can't fill a payment (`tests/dead_payments.rs`, `tests/members.rs`).
+- [ ] **Before real money: a copy plus decoys gets a payee paid twice** (review 15, finding 1). One dishonest member of a
+      2-of-3 copies a payment its author took back, so the copy's author counts, and logs 9 larger ones to the same payee
+      that they take back. A new payment replaces at most 8, and the real one is cut off. The author's phone approves the
+      repeat without a word. Ideas: a place in the queue for the author of every record (`likeliest_first`), approvals
+      counted over all records, and a warning for what was cut off.
+- [ ] **Before real money: a taken-back payment whose coin a waiting payment holds isn't replaced, and nobody is told**
+      (review 15, finding 3; `with_a_free_coin` drops it). It can be finished later, and the payee is paid twice. Idea:
+      say so before paying, with the height after which it is safe; refuse only if this phone signed the old one.
+      Findings 1 and 3 get one design pass together, not another patch.
+- [ ] A damaged copy of an earlier log is never read again (review 15, finding 5): `fetch_missing_earlier_logs` counts
+      it as whole, `past_of` as unread, so the phone says "Earlier payments aren't read yet" for good. Read it again
+      from the server, as "Get history again" does for the current log.
+- [x] Review 15, findings 2 and 4 (2026-12-26): a waiting payment called a cancel blocks nobody, and the signer of a
+      taken-back payment can approve the next one that spends its coin.
 - [x] Review 14 (2026-12-26): safety rules read every record of a payment (`EveryRecord`), the optional returned coin is
       gone, a false "proposed again" isn't shown, a handled request is remembered by its message.
 - [ ] A restored phone reads the log of an earlier vault only from the server that vault used. If that server is gone (a
