@@ -267,7 +267,8 @@ extension _DeskStatus on _SyncStatusScreenState {
               ),
             if (_repaired != null) DeskNote(_repaired!),
             if (!canSign && _otherHistory) const DeskNote(relinkForHistory),
-            if (!canSign && isServerDown) const DeskNote(kLinkAgainAfterMove),
+            if (!canSign && (failure?.isVaultServerAway ?? false))
+              const DeskNote(kLinkAgainAfterMove),
             const SizedBox(height: 18),
             Wrap(
               spacing: 10,
@@ -305,7 +306,7 @@ extension _DeskStatus on _SyncStatusScreenState {
                     busy: _retrying,
                     onPressed: _retrying ? null : () => unawaited(_retry()),
                   ),
-                if (!canSign && isServerDown)
+                if (!canSign && (failure?.isVaultServerAway ?? false))
                   DeskButton(
                     label: 'Link again',
                     kind: DeskButtonKind.secondary,

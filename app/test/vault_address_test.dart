@@ -161,6 +161,10 @@ class _Api implements RustLibApi {
   }
 
   @override
+  RelayStatusInfo crateApiVaultVaultRelayStatus({required String vaultId}) =>
+      const RelayStatusInfo();
+
+  @override
   VaultSummary crateApiVaultVaultSummary({required List<int> material}) =>
       _summary(material.first);
 

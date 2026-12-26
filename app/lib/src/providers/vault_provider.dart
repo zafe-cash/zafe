@@ -12,7 +12,6 @@ import '../core/async/coalesced_run.dart';
 import '../core/config/endpoints.dart';
 import '../core/config/network_config.dart';
 import '../core/diagnostics/crash_log.dart';
-import '../core/errors/sync_failure.dart' show classifySyncFailure;
 import '../core/errors/zafe_error_copy.dart';
 import '../core/network/tor_setting.dart' show kUseTorKey;
 import '../rust/api/error.dart' show ZafeError, ZafeErrorKind;
@@ -1304,7 +1303,7 @@ class VaultNotifier extends Notifier<VaultState> {
         );
       }
       final signedId = _signedId();
-      if (signedId != null && classifySyncFailure(e).isVaultServerAway) {
+      if (signedId != null) {
         unawaited(
           ref.read(serverDownProvider.notifier).compareWithZcash(signedId),
         );

@@ -155,6 +155,19 @@ async fn a_computer_links_end_to_end_and_reads_the_vault() {
     assert_eq!(chain.head(), member_chain.head());
     assert_eq!(state.names[&ids[1].public().sig_pk], "Bob");
 
+    let status = || {
+        let copy = linked.computer.log_cache().unwrap();
+        copy.relay_status(&view.descriptor.vault_id)
+    };
+    assert!(status().last_reached.is_some());
+    assert_eq!(status().unreachable_since, None);
+    let dead = linked.computer.at("http://127.0.0.1:1");
+    assert!(computer::load_view(&dead, me, view).await.is_err());
+    assert!(
+        status().unreachable_since.is_some(),
+        "the computer knows since when its server is down"
+    );
+
     let listed = phone::linked(&relay, &ids[0], &materials[0]).await.unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].reader, *me.public());
