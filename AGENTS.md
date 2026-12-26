@@ -810,6 +810,9 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   … behind**) stays off the bar until then (`SeenGate.allSeenIn`, `DeskOnceSeen`), and how to object is a
   card in the page (`SayNoStrip`), never a note in the bar. `MustSee.what` carries the value: a new
   value must be seen again. Pages there build eagerly: a lazy list hides what it hasn't built.
+- **Expired comes only from the stage** (`ProposalStage.expired`). A payment past its height by the clock alone is
+  "Can't tell yet" (`pastExpiry`), without Propose again: it may have gone out. `Balance.height` is the chain's
+  height, never how far the vault was read (`ChainClockInfo.readToHeight`, `readingWordsProvider`).
 - `pubspec.yaml` has a single `flutter:` key; font names match it exactly.
 - Android themes keep `android:defaultFocusHighlightEnabled=false`: the FlutterView is
   focusable, so after any key press (keyboard, D-pad, `adb input`) Android leaves touch mode

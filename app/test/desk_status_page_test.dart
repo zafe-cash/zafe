@@ -48,13 +48,20 @@ void main() {
       path: '/status',
       overrides: deskWith(
         items: sentTwo,
-        serverClock: serverClock(rust.HeightCheck.ahead),
+        serverClock: readUntil(
+          3543000,
+          3543405,
+          lastFullCheck: DateTime(2026, 12, 18, 9, 5),
+        ),
       ),
     );
     final said = deskBlockHeights(
       tester.element(find.text('Diagnostic report')),
     );
-    expect(said, contains('Zcash server\'s newest block '));
+    expect(said, contains('Zcash server\'s newest block 3543405'));
     expect(said, contains('Expected '));
+    expect(said, contains('Read up to block 3543000'));
+    expect(said, isNot(contains('Synced to')));
+    expect(said, contains('History last checked in full Dec'));
   });
 }
