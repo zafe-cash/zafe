@@ -22,8 +22,8 @@ import 'relaunch_guard.dart';
 
 const kDesktopVersion = String.fromEnvironment('ZAFE_VERSION');
 
-const kDesktopUpdateSequenceKey = 'zafe_desktop_update_sequence';
-const kDesktopUpdateCheckedKey = 'zafe_desktop_update_checked';
+const kDesktopUpdateSequenceKey = 'zafe_desktop_update_sequence_$kZafeNetwork';
+const kDesktopUpdateCheckedKey = 'zafe_desktop_update_checked_$kZafeNetwork';
 
 const kUpdateTick = Duration(minutes: 1);
 const kMeteredWait = Duration(minutes: 30);

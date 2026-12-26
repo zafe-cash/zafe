@@ -683,6 +683,16 @@ Never checked on a real phone:
       test (click, UAC, refused UAC, relaunch, anchor kept); SignPath after the first unsigned release;
       winget; Sparkle once macOS is Developer ID signed (Settings links the release until
       then); zsync for the AppImage (full download today).
+- [ ] Desktop first release: the owner's steps are in
+      [desktop/release.md](desktop/release.md#the-owners-steps-in-order). Left before them: a
+      build with the 2026-12-27 fixes (Linux file dialogs, `libgles2`, the Visual C++ runtime in
+      the setup, password store on macOS), and a first run on Windows and a Mac.
+- [ ] Touch ID on macOS once the app is Developer ID signed (the Keychain refuses an ad-hoc build).
+- [ ] Linux: Zafe can't read the desktop portal's settings (it is undumpable from the start), so
+      dark mode probably follows GNOME's setting only (seen: the read is refused; KDE not tried).
+- [ ] Windows: testnet and mainnet share `%APPDATA%\Zafe\Zafe\shared_preferences.json` (the
+      product name is one for SignPath): theme, sounds, Tor, app lock. No keys; server addresses and
+      update records are kept per network.
 - [ ] Windows updates without an admin prompt, the owner's choice for later. Today each update
       asks once, because Zafe sits in Program Files. A per-user install would drop the prompt,
       but then any program the person runs could replace Zafe's files. MSIX drops it too and

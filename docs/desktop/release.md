@@ -1,9 +1,39 @@
 # Releasing desktop
 
-Status 2026-12-08: built, never run. `.github/workflows/desktop-release.yml` builds Windows,
+Status 2026-12-27: built, never run. `.github/workflows/desktop-release.yml` builds Windows,
 Linux and macOS for one network, signs what it has keys for, and leaves a **draft** GitHub
 release. Nothing goes out until a human publishes the draft. Phone releases are separate
 (`v*`, `mainnet-v*` in [../releasing.md](../releasing.md)); the desktop tags never match them.
+
+## The owner's steps, in order
+
+Everything here needs the owner; the rest is ready.
+
+1. **Try the files first.** With this file's workflow on `main` (older ones made a draft release
+   even in a dry run), run the dry run and download the three `release-*` files from it:
+   `gh workflow run desktop-release.yml --ref main -f network=testnet -f version=0.1.0 -f dry_run=true`.
+   It only builds: no key, no approval, nothing public but the run itself.
+2. **Install on Windows.** Open the setup. SmartScreen says "Windows protected your PC": More
+   info, Run anyway. Windows then asks for an admin; the publisher is unknown because the setup
+   isn't signed. On a PC that ran an earlier test build, first uninstall Zafe Testnet and
+   rename `%LOCALAPPDATA%\Zafe\cash.zafe.Zafe.Testnet`: the new app uses the same folder.
+3. **Install on a Mac** (Apple silicon only). Open the `.dmg`, drag Zafe to Applications, open it.
+   macOS blocks it once: System Settings, Privacy & Security, Open Anyway. Set a password, close
+   Zafe, open it again: the password must open it.
+4. **On each: create or join a test vault, back it up to a file, close, open, restore that file.**
+5. **Make the two keys** ([below](#one-time-keys)): the update key on an offline computer, and
+   the apt key. Commit the `FEED_KEYS` line and `app/desktop/zafe-archive-keyring.asc` before the
+   first release: an app built without the line can never update itself.
+6. **Create the `desktop-release` environment** on GitHub with yourself as reviewer, limited to
+   `desktop-*` tags, then add the two secrets ([below](#secrets-and-variables-to-create)).
+7. **Turn the site workflow back on** (`gh workflow enable site.yml`). It is off since 2026-12-26;
+   while it is off a published release reaches GitHub, but not the update check or apt.
+8. **Testnet release:** tag `desktop-v0.1.0`, approve, look at the draft, publish.
+9. **Mainnet release:** `server.zafe.cash` must be live; then tag `desktop-mainnet-v0.1.0` on the
+   same commit, approve, publish together with the Android app.
+
+Later, not for the first release: SignPath (removes the unknown publisher on Windows) and an
+Apple Developer ID (removes the block on a Mac, allows Touch ID and self-updates there).
 
 ## Order
 
@@ -14,8 +44,8 @@ release. Nothing goes out until a human publishes the draft. Phone releases are 
 3. Tag testnet: `git tag desktop-v<version> && git push origin desktop-v<version>`. Or run
    the workflow by hand (network, version): the tag is made when the draft is published. A
    tag run fails unless the update key, the apt key, the committed apt public key and
-   `FEED_KEYS` are all there; only a dispatch with **dry run** builds unsigned (no feed, no
-   apt repository).
+   `FEED_KEYS` are all there; only a dispatch with **dry run** goes on without them,
+   and it stops after the builds (files on the run for 7 days, no release).
 4. Approve the `desktop-release` environment, and each SignPath request when SignPath is on
    (three per release: our files, then the setup).
 5. Review the draft: the files, `SHA256SUMS`, `latest.json`. Install it on a clean machine.
@@ -23,7 +53,8 @@ release. Nothing goes out until a human publishes the draft. Phone releases are 
    newest published feed and apt repository to `zafe.cash/desktop/<main|test>/`. Installed
    apps see the update within six hours.
 7. Mainnet: tag `desktop-mainnet-v<version>` on the **same commit**; the workflow refuses a
-   commit without a `desktop-v*` tag and needs `relay.zafe.cash/health`.
+   commit without a `desktop-v*` tag and needs `server.zafe.cash` live with this commit's server API
+   (`scripts/check_server_name.py --release main`).
 
 ## What a release holds
 
@@ -46,8 +77,8 @@ Every file gets a GitHub build attestation (`gh attestation verify <file> -R zaf
 ## Secrets and variables to create
 
 **First create the `desktop-release` environment** (Settings, Environments), before any
-secret: required reviewers, and deployment branches and tags limited to `desktop-*` tags (plus
-the branch you dispatch dry runs from). Every secret below is an **environment secret**, never
+secret: required reviewers, and deployment branches and tags limited to `desktop-*` tags (a
+dry run doesn't use it). Every secret below is an **environment secret**, never
 a repository secret: a repository secret reaches any workflow on any branch.
 
 | Name | Kind | What | Without it |
@@ -61,8 +92,8 @@ a repository secret: a repository secret reaches any workflow on any branch.
 | `SIGNPATH_FILES_CONFIGURATION_SLUG` | variable | artifact configuration for a ZIP of `zafe.exe`, `rust_lib_zafe.dll`, `zafe-install-update.exe` and `uninst-*.e32` (all PE files: list `*.e32` as a PE file) | |
 | `SIGNPATH_SETUP_CONFIGURATION_SLUG` | variable | artifact configuration for a ZIP holding the setup `.exe` | |
 
-Repository variables already used by phone releases: `ZAFE_RELAY_URL`,
-`ZAFE_TESTNET_LINK_HOST`, `ZAFE_LINK_HOST`.
+Repository variables already set: `ZAFE_TESTNET_LINK_HOST`, `ZAFE_LINK_HOST`. The server comes
+from `infra/relay/bonsai/name.txt`, not from a variable.
 
 ## One-time keys
 
@@ -189,6 +220,20 @@ With a feed signed by a throwaway key, in a container under Xvfb: the AppImage a
 0.4.0 to 0.5.0, clicking the real line. Both opened at the password, then on the same vault.
 The old AppImage's mount stayed readable, file for file, after the rename. A lower sequence, a
 tampered feed, an older version, a corrupt download and a read-only folder changed nothing.
+
+## Seen on 2026-12-27 (CI files of ce8063f2, testnet server)
+
+- **Linux:** the .deb installs with apt on a clean Debian 13; password, a 2-of-2 vault with a CLI
+  member, the same address on both, restart. The AppImage opens, takes a password and reopens.
+  Two bugs found there and fixed after that build: no file dialog opened (backup, restore, CSV, QR
+  image), and the .deb didn't ask for `libgles2`, without which Zafe doesn't start.
+  With the dialog fix built into the same install, a backup saved to a file restored in a fresh profile.
+- **Windows:** the setup's files, name, version and server are right. It lacked the Visual C++
+  runtime, so Zafe wouldn't have started on a PC without it: added after that build. Not run.
+- **macOS:** the .dmg builds; its name, version and server are right. Not opened on a Mac. It has no
+  keychain entitlement (secrets moved to the password store after that build) and carried Xcode's
+  `get-task-allow`, which lets a debugger attach: turned off in `Release.xcconfig`, to be checked
+  in the next build (`codesign -d --entitlements - "/Applications/Zafe Testnet.app"`).
 
 ## Not run yet
 

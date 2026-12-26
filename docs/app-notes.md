@@ -1204,7 +1204,7 @@ Learned while studying it:
 
 - **Desktop builds under WSLg** (2026-12-09): `app/desktop/use-desktop-deps.sh on`, then
   `flutter build linux --release --dart-define=ZAFE_NETWORK=test
-  --dart-define=ZAFE_RELAY_URL=https://testnet.relay.zafe.cash
+  --dart-define=ZAFE_RELAY_URL=https://testnet.server.zafe.cash
   --dart-define=ZAFE_LINK_HOST=testnet.zafe.cash` (needs CI's apt list: `libgtk-3-dev`
   and friends, `.github/workflows/desktop-build.yml`); `use-desktop-deps.sh off` before
   any commit or Android build, then `git checkout -- app/pubspec.lock` (turning the

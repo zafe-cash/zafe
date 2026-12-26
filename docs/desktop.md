@@ -75,8 +75,9 @@ These came out of the research. The user still has to decide the items under "Op
 2. **A gate always exists.** `UnlockOutcome.noScreenLock` counts as allowed
    (`device_auth.dart:20`): on Windows without Hello, and on Linux where `local_auth` has no
    implementation, every gated action would run unasked. Secrets per OS:
-   - macOS: Keychain items that stay on the device and don't sync, unlocked with Touch ID or
-     the login password.
+   - macOS: an app passphrase, as on Windows and Linux. The Keychain (Touch ID) needs an app
+     signed with an Apple Developer ID; the first builds are ad-hoc signed, so it would refuse
+     to save.
    - Windows: DPAPI lets any process of the user decrypt, so an app passphrase (Argon2id, the
      backup parameters) wraps the seeds and material. Windows Hello unlock comes later, through
      a key Hello holds.
