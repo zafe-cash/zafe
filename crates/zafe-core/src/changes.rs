@@ -2483,9 +2483,9 @@ impl<S: ChainServer> Desk<'_, S> {
             let coins: Vec<Coin> = part.iter().map(|(_, coin)| *coin).collect();
             let also = self.others_holding(&replaces, &coins)?;
             let called_off = match self.way_out_of(&replaces, &also) {
-                Some((known, replaces)) => {
-                    Box::pin(self.back_way_out(&known, &replaces, rng)).await?;
-                    known
+                Some(known) => {
+                    Box::pin(self.back_way_out(&known, rng)).await?;
+                    known.id
                 }
                 None => {
                     let timing = Timing {
