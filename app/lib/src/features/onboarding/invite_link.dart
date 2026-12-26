@@ -5,7 +5,7 @@ import '../../core/config/network_config.dart';
 const _mainScheme = 'cash.zafe.app';
 const _testScheme = 'cash.zafe.app.testnet';
 const kInviteLinkScheme = kZafeNetwork == 'test' ? _testScheme : _mainScheme;
-const _kInviteLinkSchemes = {_mainScheme, _testScheme};
+const kInviteLinkSchemes = {_mainScheme, _testScheme};
 const kInviteLinkHost = 'invite';
 
 const kZafeLinkHost = String.fromEnvironment('ZAFE_LINK_HOST');
@@ -29,7 +29,9 @@ String inviteLink(String invite, {String linkHost = kZafeLinkHost}) {
 
 bool isInviteLink(Uri uri, {String linkHost = kZafeLinkHost}) {
   final scheme = uri.scheme.toLowerCase();
-  if (_kInviteLinkSchemes.contains(scheme)) return true;
+  if (kInviteLinkSchemes.contains(scheme)) {
+    return uri.host.toLowerCase() == kInviteLinkHost;
+  }
   return scheme == 'https' &&
       linkHost.isNotEmpty &&
       uri.host.toLowerCase() == linkHost.toLowerCase() &&
@@ -38,7 +40,7 @@ bool isInviteLink(Uri uri, {String linkHost = kZafeLinkHost}) {
 
 String? inviteFromLink(Uri uri, {String linkHost = kZafeLinkHost}) {
   final scheme = uri.scheme.toLowerCase();
-  if (_kInviteLinkSchemes.contains(scheme)) return _fromSchemeLink(uri);
+  if (kInviteLinkSchemes.contains(scheme)) return _fromSchemeLink(uri);
   if (scheme != 'https' || linkHost.isEmpty) return null;
   return _fromWebLink(uri, linkHost);
 }
@@ -90,7 +92,7 @@ String? _inviteIn(String token, String linkHost) {
     return token;
   }
   final lower = token.toLowerCase();
-  final isSchemeLink = _kInviteLinkSchemes.any((s) => lower.startsWith('$s:'));
+  final isSchemeLink = kInviteLinkSchemes.any((s) => lower.startsWith('$s:'));
   if (!isSchemeLink && !lower.startsWith('https:')) {
     return null;
   }

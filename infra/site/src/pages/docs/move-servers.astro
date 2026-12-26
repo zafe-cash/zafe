@@ -15,7 +15,7 @@ import Shot from '../../components/Shot.astro';
   <ol class="doc-steps">
     <li>Open <strong>Settings</strong>, then <strong>Server</strong> under the vault’s name.</li>
     <li>Tap <strong>Move to another server</strong>. Pick the server, tap <strong>Use this server</strong> and unlock.</li>
-    <li>The Server screen now shows who has moved. Tap <strong>Nudge</strong> to send someone the move link.</li>
+    <li>The Server screen now shows who has moved. Tap <strong>Nudge</strong> to send someone the move link, or let them scan its QR code.</li>
     <li>When enough signers have moved, the vault switches. Tap <strong>Done</strong>.</li>
   </ol>
   <Shot
@@ -27,8 +27,9 @@ import Shot from '../../components/Shot.astro';
 
   <h2>Follow a move</h2>
   <ol class="doc-steps">
-    <li>On Home, under <strong>Needs you</strong>, find “Move <em>vault</em> to <em>server</em>”. Or open the move link someone sent you.</li>
-    <li>Tap <strong>Review</strong>, check the server’s name, then tap <strong>Move</strong> and unlock. Or <strong>Not now</strong>.</li>
+    <li>On Home, under <strong>Needs you</strong>, find “Move <em>vault</em> to <em>server</em>” and tap <strong>Review</strong>. Or open the move link someone sent you.</li>
+    <li>If the link doesn’t open Zafe, open <strong>Settings</strong>, then <strong>Server</strong>, then <strong>I have a move link</strong>. Paste it or scan the QR code, then tap <strong>Continue</strong>.</li>
+    <li>Check the server’s name, then tap <strong>Move</strong> and unlock. Or <strong>Not now</strong>.</li>
   </ol>
   <Shot
     name="docs_move_card"
@@ -39,7 +40,8 @@ import Shot from '../../components/Shot.astro';
   <p>
     Nothing connects to the new server until you tap <strong>Move</strong>. Funds never move: open
     payments and approvals carry over. A signer who hasn’t moved by the switch sees
-    “<em>vault</em> moved to <em>server</em>”, opens it and taps <strong>Move</strong> to continue.
+    “<em>vault</em> moved to <em>server</em>”, opens it and taps <strong>Move</strong> to continue. They can also use the link: any
+    signer who moved finds it on the Server screen under <strong>Move link</strong>.
   </p>
 
   <h2>How many must move</h2>
@@ -56,11 +58,17 @@ import Shot from '../../components/Shot.astro';
     After 6 hours down it may suggest one of the listed servers. Until enough signers
     move, payments say “Payments resume when 1 more signer moves to …”.
   </p>
+  <ol class="doc-steps">
+    <li>Agree in your group chat who starts the move. Only one signer does.</li>
+    <li>That signer sends the others the move link. The server that is down can’t tell them, so nothing shows up in their Zafe by itself.</li>
+    <li>The others open the link, or paste it under <strong>I have a move link</strong>. Nobody taps <strong>Move to another server</strong> a second time.</li>
+    <li>Link each computer that only watches the vault again: it hears of a move through the old server.</li>
+  </ol>
 
   <h2>If it goes wrong</h2>
   <dl class="doc-fixes">
     <div><dt>“Two moves were found”</dt><dd>Two signers moved to different servers. Ask your group which server to use.</dd></div>
     <div><dt>“This move expired” or “This link is from an earlier move”</dt><dd>Ask for a new link. A move that expired has to be started again.</dd></div>
-    <div><dt>“You’re already moving this vault”</dt><dd>A device follows one move at a time. Cancel that move first.</dd></div>
+    <div><dt>“You’re already moving this vault”</dt><dd>A device follows one move at a time. To follow another signer’s move instead, open their link and tap <strong>Move</strong>: it cancels yours.</dd></div>
   </dl>
 </Doc>

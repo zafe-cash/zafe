@@ -71,6 +71,8 @@ import 'services/relaunch_guard.dart'
     show losesWriting, openPages, relaunchGuardProvider;
 import 'core/widgets/app_confirm.dart';
 import 'services/invite_links.dart';
+import 'features/relay_move/move_link.dart';
+import 'features/relay_move/move_link_screens.dart';
 import 'features/link/link_screens.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -109,6 +111,67 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(() => notificationTaps.removeListener(onTap));
   WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(openTapped()));
 
+  Future<bool> maySetAsideWriting({
+    required String title,
+    required String confirmLabel,
+  }) async {
+    final context = rootNavigatorKey.currentContext;
+    final loses = losesWriting(
+      openPages(router),
+      isWriting: ref.read(relaunchGuardProvider).isWriting,
+    );
+    if (!loses || context == null || !context.mounted) return true;
+    return showAppConfirm(
+      context,
+      title: title,
+      body: 'What you\'re writing here is lost.',
+      confirmLabel: confirmLabel,
+      cancelLabel: 'Keep writing',
+    );
+  }
+
+  void openMoveLink() {
+    final link = moveLinks.value;
+    if (link == null) return;
+    if (ref.read(appLockedProvider)) return;
+    final vaults = ref.read(vaultProvider);
+    if (vaults.isSettingUp) return;
+    if (ref.read(proposalsProvider).sends.values.any((s) => s.running)) return;
+    final here = router.routerDelegate.currentConfiguration.uri.path;
+    if (here == '/backup-prompt') return;
+    moveLinks.value = null;
+    final info = readMoveLink(link);
+    if (moveLinkProblem(vaults, info) case final problem?) {
+      ref
+          .read(appNoticesProvider.notifier)
+          .show(AppNotice(id: 'move-link', title: 'Move link', body: problem));
+      return;
+    }
+    final target = vaultWithId(vaults.vaults, info!.vaultId)!;
+    unawaited(() async {
+      if (vaults.activeId != target.id || vaults.isAdding) {
+        if (!await maySetAsideWriting(
+          title: 'Open the move link?',
+          confirmLabel: 'Open link',
+        )) {
+          return;
+        }
+        await ref.read(vaultProvider.notifier).switchTo(target.id);
+        router.go('/home');
+      }
+      router.push(followMovePath(info.link));
+    }());
+  }
+
+  moveLinks.addListener(openMoveLink);
+  ref.onDispose(() => moveLinks.removeListener(openMoveLink));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    void retry() => scheduleMicrotask(openMoveLink);
+    router.routerDelegate.addListener(retry);
+    ref.onDispose(() => router.routerDelegate.removeListener(retry));
+    openMoveLink();
+  });
+
   void openInviteLink() {
     final invite = inviteLinks.value;
     if (invite == null) return;
@@ -120,21 +183,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     if (here == '/backup-prompt') return;
     inviteLinks.value = null;
     unawaited(() async {
-      final pages = openPages(router);
-      final context = rootNavigatorKey.currentContext;
-      final loses = losesWriting(
-        pages,
-        isWriting: ref.read(relaunchGuardProvider).isWriting,
-      );
-      if (loses && context != null && context.mounted) {
-        final go = await showAppConfirm(
-          context,
-          title: 'Open the invite?',
-          body: 'What you\'re writing here is lost.',
-          confirmLabel: 'Open invite',
-          cancelLabel: 'Keep writing',
-        );
-        if (!go) return;
+      if (!await maySetAsideWriting(
+        title: 'Open the invite?',
+        confirmLabel: 'Open invite',
+      )) {
+        return;
       }
       if (ref.read(vaultProvider).activeId != null) {
         ref.read(vaultProvider.notifier).beginAddVault();
@@ -196,6 +249,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     }
     scheduleMicrotask(openPaymentLink);
     scheduleMicrotask(openInviteLink);
+    scheduleMicrotask(openMoveLink);
   });
   ref.listen(serverFailoverProvider, (_, moved) {
     if (moved == null) return;
@@ -442,6 +496,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             FollowMoveScreen(link: state.uri.queryParameters['link'] ?? ''),
           ),
         ),
+        GoRoute(
+          path: 'link',
+          pageBuilder: (_, _) => page(const EnterMoveLinkScreen()),
+          routes: [
+            GoRoute(
+              path: 'scan',
+              pageBuilder: (_, _) => page(const ScanMoveScreen(), desk: true),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: 'moved',
+          pageBuilder: (_, _) => page(const VaultMovedScreen()),
+        ),
       ],
     ),
     GoRoute(
@@ -493,6 +561,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           id: state.pathParameters['id']!,
           asksCancel: state.uri.queryParameters['cancel'] == '1',
           reconsiders: state.uri.queryParameters['approve'] == '1',
+          wasProposedBefore: state.uri.queryParameters['again'] == '1',
         ),
         desk: true,
       ),

@@ -1,0 +1,71 @@
+---
+import Base from '../layouts/Base.astro';
+import { appName, appNameTestnet, appScheme } from '../config';
+
+interface Props {
+  testnet?: boolean;
+}
+const { testnet = false } = Astro.props;
+const app = testnet ? appNameTestnet : appName;
+---
+
+<Base
+  title="Move your vault to another server"
+  description="A signer of your Zafe vault is moving it to another server. Open this link in Zafe to move too."
+  noindex
+>
+  <script is:inline slot="head" src="/assets/move-server.js" defer></script>
+  <main>
+    <header class="brand">
+      <img src="/assets/zafe.svg" alt="" width="40" height="40" />
+      <span>Zafe</span>
+      {testnet && <span class="net">Testnet</span>}
+    </header>
+
+    <h1>Your vault is moving to another server</h1>
+    <p class="lead">
+      The server passes messages between the signers. Your funds aren't on it and don't
+      move. The vault switches once enough signers have moved.
+    </p>
+
+    <section id="move" hidden>
+      <ol class="steps">
+        <li>
+          <h2>Open it where you sign</h2>
+          <p>Open this link on the phone or computer that has this vault in {app}. It shows the new server, and nothing moves until you confirm.</p>
+          <a class="button" id="open" href="#" data-scheme={testnet ? `${appScheme}.testnet` : appScheme}>Open in {app}</a>
+        </li>
+        <li>
+          <h2>Nothing happens?</h2>
+          <p>Copy the link. In {app}, open <b>Settings</b>, then <b>Server</b>, then <b>I have a move link</b>, and paste it.</p>
+          <button class="button secondary" id="copy" type="button">Copy link</button>
+          <p class="small" id="copied" role="status" aria-live="polite"></p>
+        </li>
+      </ol>
+      <p class="note">
+        Not expecting this? Ask the signer who sent it before you move.
+      </p>
+    </section>
+
+    <section id="missing" hidden>
+      <p class="note">
+        This link is incomplete. Open it again from the message you got it in, or ask the
+        signer who sent it to show you the QR code on their Server screen.
+        <a href="/docs/move-servers">How a move works</a>
+      </p>
+    </section>
+
+    <noscript>
+      <p class="note">
+        This page needs JavaScript to read the link. Without it: in {app}, open
+        <b>Settings</b>, then <b>Server</b>, then <b>I have a move link</b>, and paste the
+        whole link you were sent.
+      </p>
+    </noscript>
+
+    <footer>
+      This page runs only in your browser. The part of the link after <code>#</code> says
+      which vault moves and where, and browsers never send it to the server.
+    </footer>
+  </main>
+</Base>

@@ -45,6 +45,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="${applicationId}" android:host="invite"/>
+                <data android:scheme="${applicationId}" android:host="move-server"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -60,6 +61,8 @@
                 <data android:host="${zafeLinkHost}"/>
                 <data android:path="/invite"/>
                 <data android:path="/invite/"/>
+                <data android:path="/move-server"/>
+                <data android:path="/move-server/"/>
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>

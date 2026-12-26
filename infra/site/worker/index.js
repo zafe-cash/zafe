@@ -1,4 +1,5 @@
 const MAX_BODY = 4096;
+const TESTNET_PAGES = ['/invite', '/move-server'];
 const EMAIL = /^[^\s@<>"]{1,64}@[^\s@<>"]+\.[^\s@<>".]{2,}$/;
 
 function redirect(path) {
@@ -69,8 +70,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/waitlist') return waitlist(request, env);
-    if (url.hostname === env.TESTNET_HOST && (url.pathname === '/invite' || url.pathname === '/invite/')) {
-      url.pathname = '/invite-testnet';
+    const page = url.pathname.replace(/\/$/, '');
+    if (url.hostname === env.TESTNET_HOST && TESTNET_PAGES.includes(page)) {
+      url.pathname = `${page}-testnet`;
       return env.ASSETS.fetch(new Request(url, request));
     }
     return env.ASSETS.fetch(request);

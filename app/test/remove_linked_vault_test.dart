@@ -14,7 +14,7 @@ import 'support/fakes.dart';
 import 'support/fonts.dart';
 
 class _Vault extends FakeVault {
-  _Vault(this.unlinked, this.calls) : super(FakeVaultState());
+  _Vault(this.unlinked, this.calls) : super(TwoVaultsState());
   final UnlinkedAll unlinked;
   final List<String> calls;
 
@@ -36,6 +36,7 @@ Future<List<String>> _ask(
   WidgetTester tester, {
   UnlinkedAll unlinked = (left: 0, isListed: true),
   bool computer = true,
+  int? threshold = 2,
 }) async {
   mockBridge();
   emptyPreferences();
@@ -65,7 +66,7 @@ Future<List<String>> _ask(
               ref,
               vaultId: vaultId,
               name: 'Grants',
-              threshold: 2,
+              threshold: threshold,
             ),
             child: const Text('Open'),
           ),
@@ -93,6 +94,22 @@ Future<List<String>> _ask(
 }
 
 void main() {
+  testWidgets('a vault whose data can\'t be read still says a key goes', (
+    tester,
+  ) async {
+    final calls = await _ask(tester, computer: false, threshold: null);
+    expect(
+      find.text(
+        'This deletes your key from this phone. If too few signers keep '
+        'theirs, the funds are lost for good.',
+      ),
+      findsOne,
+    );
+    await tester.tap(find.text('Remove from this phone'));
+    await settleTaps(tester);
+    expect(calls, ['unlink', 'remove']);
+  });
+
   testWidgets('a vault without computers says nothing about them', (
     tester,
   ) async {

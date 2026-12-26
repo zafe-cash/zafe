@@ -150,7 +150,9 @@ if (( ${#app_ids[@]} )); then
         "appIDs": [$(join_quoted "${app_ids[@]}")],
         "components": [
           { "/": "/invite", "comment": "Invite links" },
-          { "/": "/invite/", "comment": "Invite links" }
+          { "/": "/invite/", "comment": "Invite links" },
+          { "/": "/move-server", "comment": "Server move links" },
+          { "/": "/move-server/", "comment": "Server move links" }
         ]
       }
     ]

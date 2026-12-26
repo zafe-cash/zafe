@@ -153,6 +153,12 @@ class ZafeSecureStore {
   Future<void> writeLinks(String id, String json) =>
       _storage.write(key: _key(id, 'links'), value: json);
 
+  Future<String?> readTries(String id) => _storage.read(key: _key(id, 'tries'));
+
+  Future<void> writeTries(String id, String? json) => json == null
+      ? _storage.delete(key: _key(id, 'tries'))
+      : _storage.write(key: _key(id, 'tries'), value: json);
+
   Future<String?> readNote(String key) => _storage.read(key: key);
 
   Future<void> writeNote(String key, String? value) => value == null
@@ -190,6 +196,7 @@ class ZafeSecureStore {
       'createToken',
       'view',
       'links',
+      'tries',
       'movedFrom',
       'walletKey',
     ]) {

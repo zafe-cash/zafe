@@ -42,6 +42,9 @@ import 'package:zafe/src/providers/member_changes_provider.dart';
 import 'package:zafe/src/rust/api/members.dart' as members_api;
 import 'package:zafe/src/rust/api/payees.dart' as payees_api;
 import 'package:zafe/src/rust/api/payments.dart' as payments_api;
+import 'package:zafe/src/rust/api/endpoints.dart' show RelayCheck;
+import 'package:zafe/src/rust/api/relay_move.dart';
+import 'package:zafe/src/rust/api/vault.dart' show RelayStatusInfo;
 import 'package:zafe/src/rust/api/vault.dart' as rust;
 import 'package:zafe/src/rust/frb_generated.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
@@ -313,12 +316,13 @@ class RecordingProposals extends ProposalsNotifier {
 
   Completer<void>? holdPropose;
   Object? refusePropose;
+  String? landedBefore;
   rust.PaymentQuote? quoted;
 
   void show(List<rust.ProposalInfo> now) => state = state.copyWith(items: now);
 
   @override
-  Future<String> proposePayment(
+  Future<Proposed> proposePayment(
     List<rust.PaymentInput> payments, {
     required rust.PaymentQuote quote,
   }) async {
@@ -326,7 +330,8 @@ class RecordingProposals extends ProposalsNotifier {
     quoted = quote;
     await holdPropose?.future;
     if (refusePropose case final error?) throw error;
-    return 'new';
+    if (landedBefore case final id?) return (id: id, isEarlier: true);
+    return (id: 'new', isEarlier: false);
   }
 }
 
@@ -532,6 +537,25 @@ Future<void> settleTaps(WidgetTester tester) async {
 }
 
 class FakeApi implements RustLibApi {
+  @override
+  MoveLinkInfo crateApiRelayMoveParseMoveLink({required String text}) {
+    final parts = text.trim().split('#').last.split(',');
+    if (parts.length != 2) throw const FormatException('not a move link');
+    return MoveLinkInfo(
+      vaultId: parts.last,
+      relayUrl: 'https://${parts.first}',
+      host: parts.first,
+      link: 'https://zafe.cash/move-server#${parts.first},${parts.last}',
+    );
+  }
+
+  @override
+  String crateApiRelayMoveMoveShareText({
+    required String vaultName,
+    required String host,
+    required String link,
+  }) => '$vaultName to $host: $link';
+
   static final checks = <String, payees_api.PayeeCheck>{};
   static List<String>? withoutVault = const [];
   static Completer<void>? holdWithoutVault;
@@ -640,6 +664,24 @@ class FakeApi implements RustLibApi {
 
   static final keptLinks = <String, String>{};
 
+  static BigInt? relayReached;
+  static RelayCheck? relayAnswers;
+
+  @override
+  RelayStatusInfo crateApiVaultVaultRelayStatus({required String vaultId}) =>
+      RelayStatusInfo(lastReached: relayReached);
+
+  @override
+  Future<RelayCheck> crateApiEndpointsCheckRelay({
+    required String relayUrl,
+  }) async => relayAnswers ?? (throw relayDownError);
+
+  @override
+  Future<rust.SentBefore> crateApiVaultOpsSentBeforeMemberChanges({
+    required rust.VaultSource source,
+    required String lightwalletdUrl,
+  }) async => const rust.SentBefore(payments: [], unlogged: []);
+
   @override
   Future<String?> crateApiDesktopStoreDesktopStoreRead({
     required String key,
@@ -650,6 +692,11 @@ class FakeApi implements RustLibApi {
     required String key,
     required String value,
   }) async => keptLinks[key] = value;
+
+  @override
+  Future<void> crateApiDesktopStoreDesktopStoreDelete({
+    required String key,
+  }) async => keptLinks.remove(key);
 
   @override
   bool crateApiLinkIsLinkCode({required String text}) => false;

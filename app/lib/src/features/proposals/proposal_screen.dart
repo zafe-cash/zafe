@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'objection_words.dart' show kApproveAnyway;
 import 'tell_sheet.dart';
+import '../relay_move/relay_move_screen.dart' show ServerAwayCard;
 import '../../providers/vault_names_provider.dart';
 import '../../core/layout/detail_pane.dart';
 import '../../core/feedback/payment_feedback.dart';
@@ -56,13 +57,18 @@ import '../../desktop/desktop_page.dart';
 
 part '../../desktop/desk_proposal.dart';
 
+const kAlreadyProposed = 'You had already proposed this payment';
+const kNotProposedAgain = 'It wasn\'t proposed again.';
+
 class ProposalScreen extends ConsumerStatefulWidget {
   const ProposalScreen({
     super.key,
     required this.id,
     this.asksCancel = false,
     this.reconsiders = false,
+    this.wasProposedBefore = false,
   });
+  final bool wasProposedBefore;
   final String id;
   final bool reconsiders;
   final bool asksCancel;
@@ -361,6 +367,8 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
             _failedCard(input, failed),
             const SizedBox(height: AppSpacing.s),
           ],
+          ..._proposedBefore(),
+          const ServerAwayCard(),
           PaymentRequestBody(input: input, model: model),
         ],
       );
@@ -384,6 +392,7 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
                 children: actions,
               ),
         children: [
+          ..._proposedBefore(),
           PaymentPageBody(
             input: _input(p),
             model: model,
@@ -406,6 +415,13 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         cancelFailed: _cancelFailed,
         checksPayees: true,
       );
+
+  List<Widget> _proposedBefore() => [
+    if (widget.wasProposedBefore) ...[
+      const InfoStrip(kAlreadyProposed, body: kNotProposedAgain),
+      const SizedBox(height: AppSpacing.s),
+    ],
+  ];
 
   bool _reconsiders(rust.ProposalInfo p) =>
       widget.reconsiders && p.myVote == rust.MyVote.rejected;

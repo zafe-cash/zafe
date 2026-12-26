@@ -364,9 +364,10 @@ Open from moves:
       point the histories part when they are intent only (security review 2026-11, batch 5).
 - [ ] The mover's waiting room updates only on the next vault refresh (up to a minute in
       the emulator run): refresh it when an arrival lands.
-- [ ] Site page `zafe.cash/move` (opens the app with the fragment; explains a move to
-      someone without Zafe), plus verified App Links and Universal Links for `/move`.
-      Today the link opens the app through an unverified intent filter.
+- [x] Move links open the new app (2026-12-26): `/move-server` beside `/invite` (the old app claims `/move`),
+      `cash.zafe.app://move-server#`, a site page, and Settings › Server › I have a move link (paste or scan) for
+      when the server that would carry the notice is dead. Not tried on a phone yet.
+- [ ] A linked computer hears of a move only through the old server: with that one dead it must be linked again.
 - [ ] A second listed server per network (a standby relay at another provider, with a
       restore drill; `docs/relay-move.md` §5). With one preset per network in
       `relay_presets.dart`, the Status screen's 6-hour move suggestion

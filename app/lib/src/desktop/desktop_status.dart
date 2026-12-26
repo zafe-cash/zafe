@@ -53,7 +53,7 @@ class DeskStrip extends ConsumerWidget {
       final synced = ref.watch(vaultProvider.select((v) => v.syncedAt));
       final id = ref.watch(vaultProvider.select((v) => v.activeId));
       return DeskNotice(
-        title: failure.needsAnotherZcashServer ? failure.title : kNoConnection,
+        title: failure.isNamed ? failure.title : kNoConnection,
         body: offlineWords(ref, failure, id == null ? null : synced[id]),
         action: 'Details',
         onAction: () => context.push('/status'),

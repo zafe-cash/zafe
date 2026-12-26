@@ -17,7 +17,8 @@ const MOVE_ID_DOMAIN: &str = "Zafe relay move id v1";
 
 pub const MOVE_LIFETIME_SECS: u64 = 14 * 24 * 3600;
 
-pub const MOVE_LINK_BASE: &str = "https://zafe.cash/move#";
+pub const MOVE_LINK_BASE: &str = "https://zafe.cash/move-server#";
+const MOVE_LINK_MARKS: [&str; 2] = ["move-server#", "move-server/#"];
 
 pub const MOVE_PAD_BYTES: usize = 1024;
 
@@ -198,10 +199,10 @@ impl MoveLink {
     pub fn decode(text: &str) -> Result<Self, DecodeError> {
         let bad = DecodeError::Malformed(Format::MoveLink);
         let text = text.trim();
-        let fragment = match text.find("/move#") {
-            Some(i) => &text[i + "/move#".len()..],
-            None => text,
-        };
+        let fragment = MOVE_LINK_MARKS
+            .iter()
+            .find_map(|mark| text.split_once(mark))
+            .map_or(text, |(_, rest)| rest);
         let hex_part: String = fragment
             .chars()
             .take_while(|c| c.is_ascii_hexdigit())
@@ -348,13 +349,25 @@ mod tests {
         assert_eq!(sealed(&msg), sealed(&with_a_token));
 
         let link = MoveLink::of(&target);
-        let text = format!(
-            "I'm moving our Zafe vault Grants to relay.dao.org. Open this to move too: {}",
-            link.encode()
-        );
-        assert_eq!(MoveLink::decode(&text).unwrap(), link);
-        assert!(link.encode().starts_with(MOVE_LINK_BASE));
-        assert!(MoveLink::decode("https://zafe.cash/move#zz").is_err());
+        let encoded = link.encode();
+        let code = encoded.strip_prefix(MOVE_LINK_BASE).unwrap();
+        for text in [
+            format!("Open this to move too: {encoded}\n\nThanks"),
+            format!("https://zafe.cash/move-server/#{code}"),
+            format!("https://testnet.zafe.cash/move-server#{code}"),
+            format!("cash.zafe.app://move-server#{code}"),
+            format!("I'm moving our vault move-server to relay.dao.org: {encoded}"),
+            code.to_owned(),
+        ] {
+            assert_eq!(MoveLink::decode(&text), Ok(link.clone()), "{text}");
+        }
+        for text in [
+            "https://zafe.cash/move-server#zz",
+            "https://zafe.cash/move-server",
+            "",
+        ] {
+            assert!(MoveLink::decode(text).is_err(), "{text}");
+        }
     }
 
     #[test]

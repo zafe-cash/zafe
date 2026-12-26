@@ -448,7 +448,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   Link a computer to scan this." (`QrScanScreen.linkCodes`). **Drafts** (`link::draft`): read
   only from readers in that record, 10 minutes on the phone's clock, shown as a Needs you
   card that opens Payment request; never acked, proposed or approved in the background
-  (only Discard or a proposal clears one). A scanned request with an amount opens Payment
+  (only Discard or a proposal clears one, and `HandledDrafts`
+  remembers it until it expires: the server may miss the clear). A scanned request with an amount opens Payment
   request too. **Removing a vault** unlinks its computers first (`unlinkEveryComputer`) and asks again when one
   stays linked: never remove silently past that. The words button says what was done (`kComparedAndMatch`) and
   waits until the words were on screen. On the computer `ReaderRevoked`/`OwnerLeft` is `Unlinked`; a plain 403, an
@@ -888,8 +889,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
 - **Two apps, two lines** ([docs/two-servers.md](docs/two-servers.md), [docs/releasing.md](docs/releasing.md)):
   this app is `cash.zafe.app` ("Zafe 2"); the released FROST app is `xyz.zafe.zafe`, built from `old-vaults`.
   They share no key, storage, server, tag, signing key or link. **The old app owns `zafe://`,
-  `zafe-testnet://` and `https://<host>/join` and `/move` for good; this one owns `cash.zafe.app://` and
-  `/invite`.** Two apps verified for one path make Android open the last one installed, silently, so never
+  `zafe-testnet://` and `https://<host>/join` and `/move` for good; this one owns `cash.zafe.app://`,
+  `/invite` and `/move-server`.** Two apps verified for one path make Android open the last one installed, silently, so never
   claim a path of the other (`test/android_manifest_test.dart`). Old invites, seat codes and backups get one
   sentence (`core/storage/old_vault.dart`); this app never reads old formats. The old app links to
   `/docs/old-vaults`: that page has to serve both.

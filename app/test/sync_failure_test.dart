@@ -120,6 +120,21 @@ void main() {
     expect(failure.explanation, contains('Pick another Zcash server'));
   });
 
+  test('a vault server that hangs or can\'t be verified can be left', () {
+    for (final kind in [
+      ZafeErrorKind.network,
+      ZafeErrorKind.networkTimeout,
+      ZafeErrorKind.tls,
+    ]) {
+      final relay = classifySyncFailure(err(kind, ZafeEndpoint.relay));
+      expect(relay.isVaultServerAway, isTrue, reason: '$kind');
+      expect(relay.canMoveRelay, isTrue, reason: '$kind');
+      final zcash = classifySyncFailure(err(kind, ZafeEndpoint.lightwalletd));
+      expect(zcash.isVaultServerAway, isFalse, reason: '$kind');
+      expect(zcash.canMoveRelay, isFalse, reason: '$kind');
+    }
+  });
+
   test('a busy server is said as such, never as a failure', () {
     final f = classifySyncFailure(
       err(ZafeErrorKind.serverBusy, ZafeEndpoint.relay),

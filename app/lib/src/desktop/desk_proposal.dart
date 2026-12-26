@@ -30,10 +30,12 @@ extension _DeskProposal on _ProposalScreenState {
             actions: actions,
           ),
         },
-        child: DeskPaymentRequest(
-          input: _input(p),
-          model: model,
-          failed: _cancelFailed,
+        child: _deskProposedBefore(
+          DeskPaymentRequest(
+            input: _input(p),
+            model: model,
+            failed: _cancelFailed,
+          ),
         ),
       );
     }
@@ -56,18 +58,31 @@ extension _DeskProposal on _ProposalScreenState {
         bar: note == null && buttons.isEmpty
             ? null
             : DeskBarRow(note: note, actions: buttons),
-        child: DeskPaymentPage(
-          input: _input(p),
-          model: model,
-          past: past,
-          send: send,
-          isWatching: linked,
-          aside: linked && !pastExpiry(p, clock) ? linkedAside(p) : null,
-          onAlert: _alertOpens(model),
+        child: _deskProposedBefore(
+          DeskPaymentPage(
+            input: _input(p),
+            model: model,
+            past: past,
+            send: send,
+            isWatching: linked,
+            aside: linked && !pastExpiry(p, clock) ? linkedAside(p) : null,
+            onAlert: _alertOpens(model),
+          ),
         ),
       ),
     );
   }
+
+  Widget _deskProposedBefore(Widget page) => !widget.wasProposedBefore
+      ? page
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const DeskNext(kAlreadyProposed, body: kNotProposedAgain),
+            const SizedBox(height: 16),
+            page,
+          ],
+        );
 
   void _openAskedCancel(bool canCancel) {
     if (!widget.asksCancel || _askedCancel || !canCancel) return;

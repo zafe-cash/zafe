@@ -108,7 +108,8 @@ new findings here, and a one-line rule to `AGENTS.md` only if breaking it causes
   status line) suggests a listed server after 6 h of outage (`suggestedServer`: the first
   preset that answers, asked one by one): "Move Grants to relay2.zafe.cash?" Move / Pick
   another. The follow screen `/vault-server/follow?link=` stays for links (`moveLinks`
-  switches to the link's vault first); "No notifications on this server" for a non-Zafe
+  switches to the link's vault first); `/vault-server/link` takes one pasted or scanned, and following while
+  your own move is open cancels yours first; "No notifications on this server" for a non-Zafe
   server, "<host> will see your IP address. Tor hides it." for an unlisted one with Tor
   off. **Nothing connects to the new relay
   before Move** (`relay_move_notice` reads the vault's own relay; `relay_move_status`
@@ -1039,7 +1040,7 @@ Learned while studying it:
   -Pdart-defines=<base64 of NAME=value>`. Landing site + `assetlinks.json`/AASA:
   `infra/site/` (README). iOS Associated Domains not added yet (iOS has never been built;
   the entitlement breaks signing without a team). `services/invite_links.dart` feeds
-  `inviteLinks` and `paymentLinks` (its stream also delivers the launch link); `app.dart` opens
+  `inviteLinks`, `moveLinks` (`/move-server`, `features/relay_move/move_link.dart`) and `paymentLinks` (its stream also delivers the launch link); `app.dart` opens
   `/welcome` + push `/join?invite=` (calling `beginAddVault` when a vault is active) and
   defers while keys are being made or on `/backup-prompt`. Test on a device with
   `adb shell "am start -a android.intent.action.VIEW -d 'cash.zafe.app://invite?invite=zafe-invite-v5:...'"`

@@ -139,12 +139,12 @@ class SyncFailure {
           'internet connection. Zafe keeps trying.',
     SyncFailureKind.lightwalletdUnreachable =>
       'Your funds are safe. Paying and approving wait until the Zcash server answers. If it lasts, pick another in Settings.',
-    SyncFailureKind.relayUnreachable =>
-      isDesktopPlatform
-          ? 'Payments can\'t be approved until the server is back. Your funds are safe.'
-          : 'Payments can\'t be approved until the server is back. A waiting payment can still be cancelled. Your funds are safe.',
+    SyncFailureKind.relayUnreachable => _untilServerIsBack,
     SyncFailureKind.tls =>
-      'Your funds are safe. Zafe won\'t use a server it can\'t verify. Check its address in Settings.',
+      isVaultServerAway
+          ? 'Your funds are safe. Zafe won\'t use a server it can\'t verify. Ask whoever runs it, or move the vault to another server.'
+          : 'Your funds are safe. Zafe won\'t use a server it can\'t verify. Check its address in Settings.',
+    SyncFailureKind.timeout when isVaultServerAway => _untilServerIsBack,
     SyncFailureKind.timeout =>
       'Your funds are safe. The server is too slow to answer, and Zafe keeps trying.',
     SyncFailureKind.serverBehind =>
@@ -187,6 +187,10 @@ class SyncFailure {
       'Something went wrong while updating the vault. Zafe keeps trying.',
   };
 
+  static String get _untilServerIsBack => isDesktopPlatform
+      ? 'Payments can\'t be approved until the server is back or the vault moves to another. Your funds are safe.'
+      : 'Payments can\'t be approved until the server is back or the vault moves to another. A waiting payment can still be cancelled. Your funds are safe.';
+
   bool get needsAnotherZcashServer =>
       endpoint == SyncEndpoint.lightwalletd &&
       switch (kind) {
@@ -207,8 +211,19 @@ class SyncFailure {
 
   bool get canFollowRelay => kind == SyncFailureKind.relayForked;
 
+  bool get isVaultServerAway => switch (kind) {
+    SyncFailureKind.relayUnreachable => true,
+    SyncFailureKind.timeout ||
+    SyncFailureKind.tls => endpoint == SyncEndpoint.relay,
+    _ => false,
+  };
+
+  bool get isNamed => needsAnotherZcashServer || isVaultServerAway;
+
   bool get canMoveRelay => switch (kind) {
     SyncFailureKind.relayUnreachable ||
+    SyncFailureKind.timeout ||
+    SyncFailureKind.tls => isVaultServerAway,
     SyncFailureKind.relayRolledBack ||
     SyncFailureKind.relayLostVault ||
     SyncFailureKind.relayForked ||
