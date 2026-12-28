@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show WidgetRef;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,7 +11,12 @@ import 'package:zafe/src/providers/setup_wait.dart';
 import 'package:zafe/src/providers/vault_provider.dart';
 import 'package:zafe/src/providers/vault_relay.dart';
 import 'package:zafe/src/rust/api/link.dart' show LinkCodeInfo, LinkDevice;
+import 'package:zafe/src/core/platform/desktop_window.dart' show quitBody;
+import 'package:zafe/src/core/widgets/app_confirm.dart';
+import 'package:zafe/src/features/onboarding/leave_setup.dart';
 import 'package:zafe/src/features/send/payment_link.dart';
+import 'package:zafe/src/features/vaults/vault_actions.dart';
+import 'package:zafe/src/rust/api/error.dart';
 import 'package:zafe/src/features/settings/relay_picker.dart';
 import 'package:zafe/src/providers/linked_computers_provider.dart';
 import 'package:zafe/src/providers/relay_move_provider.dart';
@@ -120,6 +127,15 @@ Future<void> Function(WidgetTester) _tap(String label, [String? then]) =>
       await settleDesk(tester);
       if (then != null) await _tap(then)(tester);
     };
+
+Future<void> Function(WidgetTester) _asks(
+  Future<void> Function(BuildContext context, WidgetRef ref) ask,
+) => (tester) async {
+  final host = find.byElementPredicate((e) => e is WidgetRef).evaluate();
+  final at = host.last;
+  unawaited(ask(at, at as WidgetRef));
+  await settleDesk(tester);
+};
 
 Future<void> _finish(WidgetTester tester) async {
   for (var i = 0; i < 5; i++) {
@@ -546,7 +562,7 @@ void main() {
         _vault(),
         path: '/pick-server',
         extra: _pick,
-        act: _type(['not an address']),
+        act: _type(['relay.dao.org/x'], press: 'Use this server'),
       ),
       DeskShot(
         '12-pick-server-no-vault',
@@ -660,6 +676,101 @@ void main() {
           extra: code,
           act: _finish,
         ),
+    ]);
+  });
+  testWidgets('computer popovers and questions', (tester) async {
+    Future<void> leftover(
+      BuildContext context,
+      WidgetRef ref,
+      SetupLeft left,
+    ) => afterRemoving(context, ref, left, vaultId: vaultId, name: 'Grants');
+    await shootDesk(tester, 'menus', [
+      DeskShot('01-switcher-one', _vault(), act: _tap('Grants')),
+      DeskShot('01-switcher-three', _vault(vaults: 3), act: _tap('Grants')),
+      DeskShot(
+        '01-switcher-waiting',
+        _vault(state: _WaitingVaults()),
+        act: _tap('Grants'),
+      ),
+      DeskShot('02-sync', _vault(), act: _tap('Synced')),
+      DeskShot(
+        '02-sync-server-away',
+        _vault(
+          relayError: const ZafeError(
+            kind: ZafeErrorKind.network,
+            message: 'relay',
+            endpoint: ZafeEndpoint.relay,
+          ),
+        ),
+        act: (tester) async {
+          await tester.tap(find.textContaining('server').last);
+          await settleDesk(tester);
+        },
+      ),
+      DeskShot(
+        '03-follow-server',
+        _vault(
+          relayError: const ZafeError(
+            kind: ZafeErrorKind.relayForked,
+            message: 'relay',
+            endpoint: ZafeEndpoint.relay,
+          ),
+        ),
+        path: '/status',
+        act: _tap('Follow the server instead'),
+      ),
+      DeskShot(
+        '04-keep-running',
+        _vault(),
+        act: _asks(
+          (context, _) => showAppConfirm(
+            context,
+            title: 'Keep Zafe running?',
+            body: quitBody(canSign: true),
+            confirmLabel: 'Keep running',
+            cancelLabel: 'Quit',
+            destructive: false,
+          ),
+        ),
+      ),
+      DeskShot(
+        '05-already-in-a-vault',
+        _vault(state: _NoVault()),
+        path: '/welcome',
+        act: _tap('Get back into a vault'),
+      ),
+      DeskShot(
+        '06-unfinished',
+        _vault(),
+        act: _asks((c, ref) => offerUnfinished(c, ref, vaultId)),
+      ),
+      for (final left in [SetupLeft.unsaved, SetupLeft.unchecked])
+        DeskShot(
+          '07-remove-${left.name}',
+          _vault(vaults: 3),
+          path: '/vaults',
+          act: _asks((c, ref) => leftover(c, ref, left)),
+        ),
+      DeskShot(
+        '07-remove-signed',
+        _vault(vaults: 3),
+        path: '/vaults',
+        act: _asks((c, ref) => leftover(c, ref, SetupLeft.mayExist)),
+      ),
+      DeskShot(
+        '07-remove-failed',
+        _vault(vaults: 3),
+        path: '/vaults',
+        act: _asks(
+          (c, ref) => removeAsTold(
+            c,
+            ref,
+            vaultId: vaultId,
+            name: 'Grants',
+            remove: () async => throw StateError('disk'),
+          ),
+        ),
+      ),
     ]);
   });
 }

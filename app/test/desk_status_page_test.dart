@@ -1,10 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zafe/src/core/network/tor_setting.dart';
 import 'package:zafe/src/desktop/desk_heights.dart';
+import 'package:zafe/src/desktop/desk_home.dart' show kNothingWaits;
+import 'package:zafe/src/providers/proposals_provider.dart';
+import 'package:zafe/src/providers/tor_provider.dart';
 import 'package:zafe/src/rust/api/vault_ops.dart' as rust;
 
 import 'desk_pages_test.dart' show desk;
 import 'support/desk_states.dart';
 import 'support/desktop.dart';
+import 'support/fakes.dart';
 import 'support/payments.dart';
 
 const _all = [
@@ -64,4 +69,46 @@ void main() {
     expect(said, isNot(contains('Synced to')));
     expect(said, contains('History last checked in full Dec'));
   });
+
+  for (final (connection, claims) in [
+    (TorConnection.connected, true),
+    (TorConnection.connecting, false),
+    (TorConnection.failed, false),
+  ]) {
+    desk('Status claims Tor only when it is ${connection.name}', (
+      tester,
+    ) async {
+      await pumpDesk(
+        tester,
+        path: '/status',
+        overrides: [
+          ...deskWith(),
+          torProvider.overrideWith(() => _Tor(connection)),
+        ],
+      );
+      expect(
+        find.text('Connected through Tor'),
+        claims ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  desk('Home says nothing waits only once activity is read', (tester) async {
+    await pumpDesk(tester, overrides: deskWith());
+    expect(find.text(kNothingWaits), findsOneWidget);
+    (containerOf(tester).read(proposalsProvider.notifier) as RecordingProposals)
+        .unload();
+    await settleDesk(tester);
+    expect(find.text(kNothingWaits), findsNothing);
+    expect(find.text('Loading activity...'), findsOneWidget);
+  });
+}
+
+class _Tor extends TorNotifier {
+  _Tor(this.connection);
+
+  final TorConnection connection;
+
+  @override
+  TorSetting build() => TorSetting(enabled: true, connection: connection);
 }

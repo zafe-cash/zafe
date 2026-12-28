@@ -23,7 +23,7 @@ Future<void> _tap(WidgetTester tester, String label) async {
 
 Future<void> _cancel(WidgetTester tester) async {
   await _tap(tester, 'Cancel for everyone');
-  await _tap(tester, 'Cancel for everyone');
+  await pressSeen(tester, 'Cancel for everyone');
 }
 
 Future<void> _open(WidgetTester tester, String line) async {

@@ -139,7 +139,7 @@ class _DeskScanState extends State<DeskScan> {
                             child: Text(
                               _problem!,
                               style: DesktopType.body.copyWith(
-                                color: d.destructive.bgPressed,
+                                color: c.problem,
                               ),
                             ),
                           ),

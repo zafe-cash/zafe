@@ -226,28 +226,43 @@ class _DeskStatusCardState extends ConsumerState<DeskStatusCard> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(said.title, style: DesktopType.section.copyWith(color: d.ink)),
-          const SizedBox(height: 6),
-          Text(
-            said.body,
-            style: DesktopType.body.copyWith(color: d.inkSecondary),
-          ),
-          const SizedBox(height: 12),
-          for (final (label, value) in rows)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: DesktopType.body.copyWith(color: d.muted),
-                    ),
+                  Text(
+                    said.title,
+                    style: DesktopType.section.copyWith(color: d.ink),
                   ),
-                  Text(value, style: DesktopType.body.copyWith(color: d.ink)),
+                  const SizedBox(height: 6),
+                  Text(
+                    said.body,
+                    style: DesktopType.body.copyWith(color: d.inkSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  for (final (label, value) in rows)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: DesktopType.body.copyWith(color: d.muted),
+                            ),
+                          ),
+                          Text(
+                            value,
+                            style: DesktopType.body.copyWith(color: d.ink),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
+          ),
           const SizedBox(height: 14),
           Wrap(
             alignment: WrapAlignment.end,

@@ -329,6 +329,8 @@ class RecordingProposals extends ProposalsNotifier {
 
   void show(List<rust.ProposalInfo> now) => state = state.copyWith(items: now);
 
+  void unload() => state = const ProposalsState();
+
   @override
   Future<Proposed> proposePayment(
     List<rust.PaymentInput> payments, {
@@ -661,16 +663,22 @@ class FakeApi implements RustLibApi {
     required String networkName,
     required String address,
   }) => payments_api.AddressCheck(
-    valid: address.startsWith('u1'),
-    isPublic: false,
-    reason: '',
+    valid: address.startsWith(RegExp('u1|t1')),
+    isPublic: address.startsWith('t1'),
+    reason: address.startsWith(RegExp('u1|t1'))
+        ? ''
+        : 'This isn\'t a Zcash address',
   );
+
+  static payments_api.ScannedRequest? scanned;
 
   @override
   payments_api.ScannedRequest crateApiPaymentsParsePaymentRequest({
     required String networkName,
     required String text,
-  }) => text.contains('u1')
+  }) => scanned != null
+      ? scanned!
+      : text.contains('u1')
       ? payments_api.ScannedRequest(
           payments: [
             payments_api.ScannedPayment(
@@ -1072,6 +1080,8 @@ class FakeChanges extends MemberChangesNotifier {
     loaded: true,
     isServerBusy: isBusy,
   );
+
+  void unload({String? error}) => state = MemberChangesState(error: error);
 
   @override
   Future<void> refresh() async {

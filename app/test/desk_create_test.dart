@@ -108,6 +108,8 @@ void main() {
         findsOneWidget,
         reason: '$size x$scale, what the switch opened',
       );
+      await tester.ensureVisible(find.text('More options'));
+      await settleDesk(tester);
       await tester.tap(find.text('More options'));
       await settleDesk(tester);
       expect(create, findsOneWidget, reason: '$size x$scale, options open');

@@ -212,7 +212,9 @@ class _DeskHomeState extends ConsumerState<DeskHome> {
             if (next != null) const SizedBox(height: 10),
             _stop('lead', lead),
           ],
-          if (next == null && lead == null)
+          if (next == null &&
+              lead == null &&
+              ref.watch(proposalsProvider.select((p) => p.loaded)))
             Semantics(
               header: true,
               child: Text(

@@ -569,6 +569,7 @@ class _DeskLimitChange extends ConsumerWidget {
           if (view.declined != null)
             DeskBlock(child: DeclinedCard(view.declined)),
           DeskBlock(
+            top: view.declined == null ? 0 : 16,
             child: Row(
               children: [
                 SignerTile(keyHex: change.author, size: 28),

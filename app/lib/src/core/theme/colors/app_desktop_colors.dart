@@ -278,6 +278,7 @@ class AppDesktopCameraColors {
     required this.button,
     required this.buttonLine,
     required this.frame,
+    required this.problem,
   });
 
   final Color card;
@@ -288,6 +289,7 @@ class AppDesktopCameraColors {
   final Color button;
   final Color buttonLine;
   final Color frame;
+  final Color problem;
 
   static const dark = AppDesktopCameraColors(
     card: Color(0xFF0C1211),
@@ -298,6 +300,7 @@ class AppDesktopCameraColors {
     button: Color(0xFF1B2321),
     buttonLine: Color(0xFF2A3533),
     frame: Color(0xFF51DDD2),
+    problem: Color(0xFFE273AC),
   );
 
   static const light = AppDesktopCameraColors(
@@ -309,5 +312,6 @@ class AppDesktopCameraColors {
     button: Color(0xFF1B2321),
     buttonLine: Color(0xFF2A3533),
     frame: Color(0xFF51DDD2),
+    problem: Color(0xFFE273AC),
   );
 }

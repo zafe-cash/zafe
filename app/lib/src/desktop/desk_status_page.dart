@@ -184,10 +184,14 @@ extension _DeskStatus on _SyncStatusScreenState {
             const SizedBox(height: 8),
             card(
               icon: DeskIcons.shield,
-              title: tor.enabled ? 'Connected through Tor' : 'Use Tor',
-              detail: tor.enabled
+              title: tor.connection == TorConnection.connected
+                  ? 'Connected through Tor'
+                  : 'Use Tor',
+              detail: !tor.enabled
+                  ? 'Servers see this computer\'s address'
+                  : tor.connection == TorConnection.connected
                   ? 'Servers see a Tor exit, not your address'
-                  : 'Servers see this computer\'s address',
+                  : 'Nothing is sent until Tor connects',
               state: tor.enabled ? tor.statusLabel : 'Off',
               tone: tor.failed
                   ? SyncTone.warn

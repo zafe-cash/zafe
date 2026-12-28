@@ -74,16 +74,17 @@ class _PopoverRoute<T> extends PopupRoute<T> {
             constraints: BoxConstraints(
               maxHeight: above ? anchor.top - 18 : size.height - top - 12,
             ),
-            child: Material(
-              color: d.surface,
-              borderRadius: BorderRadius.circular(14),
-              clipBehavior: Clip.antiAlias,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: d.line),
-                  boxShadow: deskRaisedShadow(d),
-                ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: d.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: d.line),
+                boxShadow: deskRaisedShadow(d),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
                 child: builder(context),
               ),
             ),

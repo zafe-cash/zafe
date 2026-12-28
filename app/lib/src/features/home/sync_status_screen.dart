@@ -10,6 +10,7 @@ import '../../providers/server_down_provider.dart';
 import '../../providers/chain_clock_provider.dart';
 import '../../core/diagnostics/crash_log.dart';
 import '../../core/errors/sync_failure.dart';
+import '../../core/network/tor_setting.dart' show TorConnection;
 import '../../core/security/unlock_gate.dart';
 import '../../core/config/relay_presets.dart';
 import '../../core/layout/mobile/zafe_screen.dart';

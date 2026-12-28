@@ -595,6 +595,7 @@ class _ActPayees extends StatelessWidget {
       ),
       child: DeskScrolls(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,
           children: [
             for (final (address, amount) in payees)
