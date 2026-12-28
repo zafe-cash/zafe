@@ -65,6 +65,23 @@ void main() {
       );
     });
 
+    test('past its expiry it may have gone out already', () {
+      String? lineFor({int others = 0}) => requestModel(
+        inputOf(pay('a')),
+        review: reviewOk(
+          mayPayTwice: mayPayTwice('gone', tipHeight, others: others),
+        ),
+      ).mayPayTwice;
+      expect(
+        lineFor(),
+        'An earlier payment to this address may have gone out.',
+      );
+      expect(
+        lineFor(others: 2),
+        'An earlier payment and 2 more to this address may have gone out.',
+      );
+    });
+
     test('an ordinary second bill says nothing', () {
       final model = requestModel(inputOf(pay('a')), review: reviewOk());
       expect(model.mayPayTwice, isNull);

@@ -386,9 +386,11 @@ String mayPayTwiceLine(
   required ChainClock? clock,
 }) {
   final first = earlier ?? 'An earlier payment';
-  if (found.others > 0) {
-    return '$first and ${found.others} more to this address may still go out.';
+  final all = found.others > 0 ? '$first and ${found.others} more' : first;
+  if (clock != null && clock.reached(found.untilHeight)) {
+    return '$all to this address may have gone out.';
   }
+  if (found.others > 0) return '$all to this address may still go out.';
   final until = clock == null ? '' : ' until ${clock.day(found.untilHeight)}';
   return '$first to this address may still go out$until.';
 }

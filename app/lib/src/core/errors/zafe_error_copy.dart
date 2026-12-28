@@ -48,7 +48,7 @@ String zafeErrorMessage(
   if (error is UserFacingError) return error.message;
   if (error is! ZafeError) return fallback;
   if (error.blockingPayment != null) {
-    return 'An earlier payment to this address may still go out.';
+    return 'You may pay this address twice.';
   }
   return switch (error.kind) {
     ZafeErrorKind.network =>
