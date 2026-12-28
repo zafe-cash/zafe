@@ -850,6 +850,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiVaultOpsVaultAddress({
     required VaultSource source,
+    required bool savedHere,
     required String lightwalletdUrl,
   });
 
@@ -6107,6 +6108,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<String> crateApiVaultOpsVaultAddress({
     required VaultSource source,
+    required bool savedHere,
     required String lightwalletdUrl,
   }) {
     return handler.executeNormal(
@@ -6114,6 +6116,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_vault_source(source, serializer);
+          sse_encode_bool(savedHere, serializer);
           sse_encode_String(lightwalletdUrl, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -6127,7 +6130,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_zafe_error,
         ),
         constMeta: kCrateApiVaultOpsVaultAddressConstMeta,
-        argValues: [source, lightwalletdUrl],
+        argValues: [source, savedHere, lightwalletdUrl],
         apiImpl: this,
       ),
     );
@@ -6136,7 +6139,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiVaultOpsVaultAddressConstMeta =>
       const TaskConstMeta(
         debugName: "vault_address",
-        argNames: ["source", "lightwalletdUrl"],
+        argNames: ["source", "savedHere", "lightwalletdUrl"],
       );
 
   @override

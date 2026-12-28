@@ -51,21 +51,23 @@ fn the_vault_answers_from_its_log_and_checks_input_before_any_server() {
 
     vault_log::set_my_name(seeds.clone(), bytes.clone(), "Alice".into()).unwrap();
     assert_eq!(
-        kind(vault_ops::vault_address(member(), nobody())),
+        kind(vault_ops::vault_address(member(), false, nobody())),
         ZafeErrorKind::BackupFirst
     );
+    let shown = vault_ops::vault_address(member(), true, nobody()).unwrap();
+    assert_eq!(shown, material.descriptor.vault().unwrap().address());
     vault_log::attest_backup(seeds.clone(), bytes.clone()).unwrap();
     let log = vault_log::load_vault_log(seeds.clone(), bytes.clone()).unwrap();
     assert_eq!(log.shared_names.len(), 1);
     assert_eq!(log.shared_names[0].name, "Alice");
     assert_eq!(log.backed_up, vec![hex::encode(ids[0].public().sig_pk)]);
     assert!(log.updated_material.is_none());
-    let address = vault_ops::vault_address(member(), nobody()).unwrap();
+    let address = vault_ops::vault_address(member(), false, nobody()).unwrap();
     assert_eq!(address, material.descriptor.vault().unwrap().address());
     assert!(payments::check_address("regtest".into(), address.clone()).is_public);
 
     assert_eq!(
-        vault_ops::vault_address(linked(), nobody()).unwrap(),
+        vault_ops::vault_address(linked(), false, nobody()).unwrap(),
         address
     );
     assert_eq!(

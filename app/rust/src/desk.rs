@@ -112,7 +112,7 @@ pub(crate) fn hear_a_second_server(
     wanted: &ForASecondServer,
     second_url: &str,
 ) -> Result<bool, ZafeError> {
-    if wanted.to_send.is_empty() && wanted.to_ask.is_empty() {
+    if wanted.is_empty() {
         return Ok(false);
     }
     runtime().block_on(async {

@@ -10,7 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:zafe/src/core/errors/zafe_error_copy.dart' show kFinishOnPhone;
+import 'package:zafe/src/core/errors/zafe_error_copy.dart'
+    show kBackUpOnPhone, kFinishOnPhone, needsBackup, whyBackupFirst;
 import 'package:zafe/src/core/storage/zafe_secure_store.dart';
 import 'package:zafe/src/core/theme/app_theme.dart';
 import 'package:zafe/src/core/widgets/copy_button.dart';
@@ -46,6 +47,8 @@ const _new = 't3newAddressOfTheVault4TnB7cRf2HsD8';
 class _Api implements RustLibApi {
   bool moved = false;
   bool offline = false;
+  bool needsBackup = false;
+  bool isSaved = false;
   bool settled = false;
   bool canFollow = true;
   bool phoneTold = true;
@@ -149,10 +152,18 @@ class _Api implements RustLibApi {
   @override
   Future<String> crateApiVaultOpsVaultAddress({
     required ops.VaultSource source,
+    required bool savedHere,
     required String lightwalletdUrl,
   }) async {
     asked++;
     servers.add(lightwalletdUrl);
+    if (needsBackup && !savedHere) {
+      throw const ZafeError(
+        kind: ZafeErrorKind.backupFirst,
+        message: '',
+        endpoint: ZafeEndpoint.none,
+      );
+    }
     if (offline) throw offlineError;
     if (held[source.bytes.first] case final answer?) return answer.future;
     if (source.bytes.first == 2) return _new;
@@ -215,6 +226,8 @@ void main() {
   setUp(() {
     api.moved = false;
     api.offline = false;
+    api.needsBackup = false;
+    api.isSaved = false;
     api.settled = true;
     api.canFollow = true;
     api.phoneTold = true;
@@ -250,6 +263,7 @@ void main() {
         vaultBootstrapProvider.overrideWithValue(
           VaultBootstrap(activeId: vaultId, vaults: await store.readAll()),
         ),
+        savedHereProvider.overrideWithValue((_) async => api.isSaved),
         ...overrides,
       ],
     );
@@ -356,6 +370,62 @@ void main() {
     await pumpEventQueue();
     expect(container.read(vaultAddressProvider).value, _old);
   });
+
+  test('the address shows as soon as the backup is saved here, and a new key '
+      'needs its own backup', () async {
+    final container = await open(linked: false);
+    AsyncValue<String?> now() => container.read(vaultAddressProvider);
+    api.needsBackup = true;
+    await container.read(proposalsProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(needsBackup(now().error), isTrue);
+    api.isSaved = true;
+    container.read(vaultAddressProvider.notifier).backupSaved();
+    expect(now().isLoading, isTrue);
+    await pumpEventQueue();
+    expect(now().value, _old);
+    api.isSaved = false;
+    await container
+        .read(vaultProvider.notifier)
+        .replaceMaterial(vaultId, [2], madeFrom: [1]);
+    await pumpEventQueue();
+    expect(now().value, isNull);
+    expect(needsBackup(now().error), isTrue);
+  });
+
+  for (final linked in [false, true]) {
+    testWidgets('Receive before a backup on a ${linked ? 'linked' : 'signing'} '
+        'computer', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = (await tester.runAsync(() => open(linked: linked)))!;
+      api.needsBackup = true;
+      await tester.runAsync(() async {
+        await container.read(proposalsProvider.notifier).refresh();
+        await pumpEventQueue();
+      });
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            builder: (_, child) =>
+                AppTheme(data: AppThemeData.dark, child: child!),
+            home: const Scaffold(body: ReceiveScreen()),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Back up your key first'), findsOneWidget);
+      expect(find.text('Back up now'), linked ? findsNothing : findsOneWidget);
+      expect(
+        find.text(linked ? kBackUpOnPhone : whyBackupFirst),
+        findsOneWidget,
+      );
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
   test('a late answer about the old vault is not shown', () async {
     final container = await open(linked: false);

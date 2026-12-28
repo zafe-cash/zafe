@@ -478,9 +478,62 @@ async fn with_nothing_left_of_the_returned_coin_only_that_payee_has_to_wait() {
         .await
         .unwrap();
     vault.approved(other).await;
+}
+
+impl Withheld {
+    async fn is_warned_about_the_first(&mut self) -> bool {
+        match self.members[0].try_to_pay(SHOP, 8 * ZEC).await {
+            Ok(_) => false,
+            Err(PayError::MayPayTwice(found)) => found.payment == self.first,
+            Err(error) => panic!("{error}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn past_its_expiry_one_server_alone_doesnt_end_the_warning() {
+    let mut vault = nothing_left_of_the_returned_coin(1240).await;
     vault.after_expiry().await;
+    let refused = vault.members[0].try_to_pay(SHOP, 8 * ZEC).await;
+    let Err(PayError::MayPayTwice(found)) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!((found.payment, found.others), (vault.first, 0));
+    assert!(found.until <= vault.shown.height());
+    let second = chain_like(&vault.shown);
+    for member in &mut vault.members {
+        assert!(member.look_at(&second).await);
+        assert!(member.wanted().await.is_empty());
+    }
     let again = vault.members[0].pay(8 * ZEC).await;
     vault.approved(again).await;
+}
+
+#[tokio::test]
+async fn a_second_server_that_is_behind_or_answered_too_early_ends_nothing() {
+    let mut vault = nothing_left_of_the_returned_coin(1241).await;
+    let knows_neither = TestChain::new();
+    knows_neither.mine_to(vault.shown.height());
+    assert!(vault.members[0].look_at(&knows_neither).await);
+    vault.after_expiry().await;
+    assert!(vault.is_warned_about_the_first().await);
+    assert!(!vault.members[0].look_at(&knows_neither).await);
+    assert!(vault.is_warned_about_the_first().await);
+    knows_neither.mine_to(vault.shown.height());
+    assert!(vault.members[0].look_at(&knows_neither).await);
+    assert!(!vault.is_warned_about_the_first().await);
+}
+
+#[tokio::test]
+async fn a_second_server_that_shows_the_hidden_payment_keeps_the_warning() {
+    let mut vault = nothing_left_of_the_returned_coin(1242).await;
+    let (second, payment) = (vault.real.clone(), vault.first_bytes.clone());
+    offer(&second, "first payment", &payment).await;
+    second.mine(1);
+    vault.after_expiry().await;
+    second.mine_to(vault.shown.height());
+    assert!(vault.members[0].look_at(&second).await);
+    assert!(vault.is_warned_about_the_first().await);
 }
 
 #[tokio::test]
@@ -668,7 +721,30 @@ async fn a_server_cant_confirm_itself() {
 }
 
 #[tokio::test]
-async fn money_held_by_a_later_payment_doesnt_block_the_payee_of_one_that_ran_out() {
+async fn one_signature_that_ran_out_ties_up_its_coin_or_warns() {
+    let (mut members, shown, address) = members_seeing(1243, &[30 * ZEC]).await;
+    let first = members[0].pay(8 * ZEC).await;
+    let_blocks_pass(&shown, &mut members, 40_000);
+    shown.fund(&address, &[31 * ZEC]);
+    let again = members[1].pay(8 * ZEC).await;
+    let shares_a_coin = members[1]
+        .at(async |desk| {
+            let coins = |id| desk.state().payment(id).unwrap().live.coins.clone();
+            let theirs = coins(&first);
+            coins(&again).iter().any(|coin| theirs.contains(coin))
+        })
+        .await;
+    assert!(shares_a_coin);
+    members[2].approve(again).await;
+    let paid_too = members[1].try_to_pay(SHOP, 8 * ZEC).await;
+    assert!(
+        matches!(paid_too, Err(PayError::MayPayTwice(found)) if found.payment == first),
+        "{paid_too:?}"
+    );
+}
+
+#[tokio::test]
+async fn money_held_by_a_later_payment_only_warns_until_a_second_server_agrees() {
     let (mut members, shown, address) = members_seeing(1230, &[30 * ZEC]).await;
     let mut kept = Vec::new();
     let first = members[0].pay(8 * ZEC).await;
@@ -687,6 +763,15 @@ async fn money_held_by_a_later_payment_doesnt_block_the_payee_of_one_that_ran_ou
     members[1].approve(later).await;
     keep_back(&shown, &mut kept);
     shown.fund(&address, &[9 * ZEC]);
+    let refused = members[0].try_to_pay(SHOP, 2 * ZEC).await;
+    assert!(
+        matches!(refused, Err(PayError::MayPayTwice(found)) if found.payment == first),
+        "{refused:?}"
+    );
+    let second = chain_like(&shown);
+    for member in &mut members[..2] {
+        assert!(member.look_at(&second).await);
+    }
     let again = members[0].pay(2 * ZEC).await;
     members[1].approve(again).await;
     assert_eq!(members[0].status(again).await, PaymentStatus::Approved);
@@ -718,6 +803,7 @@ async fn a_second_server_is_asked_a_few_things_at_a_time() {
         now_secs: NOW,
         surely_reached: shown.height(),
         to_send: Vec::new(),
+        ran_out: Vec::new(),
         to_ask: (1..=20)
             .map(|number| Fact {
                 mined: TxId::from_bytes([number; 32]),

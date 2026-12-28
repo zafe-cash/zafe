@@ -84,13 +84,20 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(proposalsProvider.notifier).refresh());
+    Future.microtask(_readFresh);
     _poll = Timer.periodic(const Duration(seconds: 5), (_) {
       final send = ref.read(proposalsProvider).sends[widget.id];
       if (!(send?.running ?? false)) {
         ref.read(proposalsProvider.notifier).refresh();
       }
     });
+  }
+
+  bool _hasRead = false;
+
+  Future<void> _readFresh() async {
+    await ref.read(proposalsProvider.notifier).refreshFresh();
+    if (mounted) setState(() => _hasRead = true);
   }
 
   @override
@@ -268,12 +275,14 @@ class _ProposalScreenState extends ConsumerState<ProposalScreen> {
         past,
         proposals,
         vault,
-        isLoaded: proposals.loaded && before.loaded,
+        isLoaded: _hasRead && proposals.loaded && before.loaded,
       );
     }
 
     if (p == null) {
-      if (proposals.loaded && before.loaded) return const _NotHere();
+      if (_hasRead && proposals.loaded && before.loaded) {
+        return const _NotHere();
+      }
       return ZafeScreen(
         title: 'Payment',
         children: [

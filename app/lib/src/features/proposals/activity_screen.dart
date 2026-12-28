@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/platform/save_folder.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/layout/mobile/mobile_top_scroll_fade.dart';
 import '../../core/errors/zafe_error_copy.dart';
@@ -71,6 +72,7 @@ Future<void> exportHistory(BuildContext context, WidgetRef ref) async {
     if (isDesktopPlatform) {
       await FilePicker.saveFile(
         dialogTitle: 'Export history',
+        initialDirectory: await saveFolder(),
         fileName: fileName,
         bytes: Uint8List.fromList(utf8.encode(csv)),
         mimeType: 'text/csv',

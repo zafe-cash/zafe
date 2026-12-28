@@ -312,7 +312,7 @@ fn says_unknown(status: &tonic::Status) -> bool {
             .any(|known| status.message().contains(known))
 }
 
-const UNKNOWN_TRANSACTION: [&str; 2] = ["No such mempool or", "not found"];
+const UNKNOWN_TRANSACTION: [&str; 2] = ["No such mempool or", "ransaction not found"];
 
 fn height_of(
     id: &zafe_bonsai::TxId,
@@ -340,6 +340,15 @@ pub async fn send_transaction(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_missing_transaction_counts_as_unknown() {
+        let unknown = |message: &str| says_unknown(&tonic::Status::unknown(message));
+        assert!(unknown("-5: No such mempool or main chain transaction"));
+        assert!(unknown("Transaction not found in mempool or best chain"));
+        assert!(!unknown("404 page not found"));
+        assert!(!unknown("method not found"));
+    }
 
     #[test]
     fn only_a_server_on_this_computer_may_be_unencrypted() {

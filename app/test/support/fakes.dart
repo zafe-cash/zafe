@@ -250,8 +250,14 @@ class RecordingProposals extends ProposalsNotifier {
     sends: running,
   );
 
+  Completer<List<rust.ProposalInfo>>? reads;
+
   @override
-  Future<void> refresh() async {}
+  Future<void> refresh() async {
+    if (reads case final reads?) {
+      state = state.copyWith(items: await reads.future);
+    }
+  }
 
   @override
   void refreshSoon() {}

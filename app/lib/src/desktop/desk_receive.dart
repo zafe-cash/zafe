@@ -14,6 +14,7 @@ import '../providers/vault_address_provider.dart';
 import '../providers/vault_names_provider.dart';
 import '../providers/vault_provider.dart';
 import '../core/config/network_config.dart';
+import '../core/platform/save_folder.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/widgets/action_button.dart' show ActionCancelled;
 import '../core/widgets/decimal_amount_input_formatter.dart';
@@ -90,6 +91,7 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     try {
       where = await FilePicker.saveFile(
         dialogTitle: 'Save QR image',
+        initialDirectory: await saveFolder(),
         fileName: 'Zafe-$safe-address.png',
         bytes: data.buffer.asUint8List(),
         mimeType: 'image/png',
@@ -147,24 +149,26 @@ class _DeskReceiveState extends ConsumerState<DeskReceive> {
     final wait = linkWait(problem);
     if (wait == null) {
       final unsaved = needsBackup(error);
+      final canSign = ref.watch(vaultProvider).canSign;
       return _DeskNoAddress(
         art: unsaved ? 'backup_seal' : 'empty_ledger',
         title: unsaved ? 'Back up your key first' : 'No address right now',
         body: unsaved
-            ? 'The vault\'s address shows after that.'
+            ? (canSign ? whyBackupFirst : kBackUpOnPhone)
             : zafeErrorMessage(error),
         actions: [
-          unsaved
-              ? DeskButton(
-                  label: 'Back up now',
-                  large: true,
-                  onPressed: () => context.push('/export'),
-                )
-              : DeskButton(
-                  label: 'Try again',
-                  kind: DeskButtonKind.secondary,
-                  onPressed: () => ref.invalidate(vaultAddressProvider),
-                ),
+          if (!unsaved || canSign)
+            unsaved
+                ? DeskButton(
+                    label: 'Back up now',
+                    large: true,
+                    onPressed: () => context.push('/export'),
+                  )
+                : DeskButton(
+                    label: 'Try again',
+                    kind: DeskButtonKind.secondary,
+                    onPressed: () => ref.invalidate(vaultAddressProvider),
+                  ),
         ],
       );
     }

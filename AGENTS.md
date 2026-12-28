@@ -137,7 +137,9 @@ either. The ones that lose money when broken:
   `ZcashT`, everything else under its own context.
 - **ZIP 48 forbids reusing one account's key in two policies**: a new member set means new accounts, a
   new address and a move of the money.
-- **An address is shown only after the member confirmed k and n and has a backup** (ZIP 48).
+- **An address is shown only after the member confirmed k and n and has a backup** (ZIP 48, a MUST; user
+  decision 2026-12-28). This device's own saved backup counts at once (`vault_address(.., saved_here)`), before
+  the log has its `BackupVerified`; a linked computer waits for its phone's.
 - **Safety words** (`zafe_core::sas`): commit, then reveal only while holding, and having stored, every
   other commitment. A revealed value is never used again. **The count comes from core** (`SETUP_WORDS` and
   `LINK_WORDS` 4: one pinned run; `PAIR_WORDS` 6: a signer change runs many pairs); the app splits the string
@@ -301,11 +303,12 @@ either. The ones that lose money when broken:
   (`Facts::earlier_to`, `may_pay_twice`; spec "Paying the same payee again"): the new payment spends a coin of
   each where it fits, every approver's phone asks its own list, and what isn't ruled out is one sentence with Wait or
   Pay anyway. Warn, never refuse; an approval is final, so nothing may need an earlier approver's phone again.
+  A signed payment that expired leaves the list only once it is mined or a second server past that height lacks it
+  (`ran_out_unconfirmed`); one server's word never ends it.
   The list counts signatures of the transaction, never one record's author or approvals. Never show such a payment as safe.
   `Facts::still_replaced` drops replaced payments that expired, or later approvals fail. After changing the planner run
   the adversary test with more seeds: `ZAFE_TWICE_SEEDS=240 cargo test -p zafe-core --test paid_twice` (`ZAFE_TWICE_FIRST_SEED`,
-  `ZAFE_TWICE_SHRINK=1` for a short story). Known to fail: a lying server that hides a payment until past its expiry
-  (tracker), and `Stuck` where a dishonest combine claims every coin.
+  `ZAFE_TWICE_SHRINK=1` for a short story). Known to fail: `Stuck` where a dishonest combine claims every coin.
 - **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide. So does the
   coin that rules out an ended payment, if there is a choice; a replaced payment's coin is always the largest, so that
   two repeats of it collide on purpose.

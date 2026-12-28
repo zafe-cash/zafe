@@ -17,9 +17,11 @@ import 'vault.dart';
 
 Future<String> vaultAddress({
   required VaultSource source,
+  required bool savedHere,
   required String lightwalletdUrl,
 }) => RustLib.instance.api.crateApiVaultOpsVaultAddress(
   source: source,
+  savedHere: savedHere,
   lightwalletdUrl: lightwalletdUrl,
 );
 

@@ -35,6 +35,19 @@ pub struct ForASecondServer {
     pub surely_reached: u32,
     pub to_send: Vec<TxId>,
     pub to_ask: Vec<Fact>,
+    pub ran_out: Vec<RanOut>,
+}
+
+impl ForASecondServer {
+    pub fn is_empty(&self) -> bool {
+        self.to_send.is_empty() && self.to_ask.is_empty() && self.ran_out.is_empty()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RanOut {
+    pub id: TxId,
+    pub last_height: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -85,6 +98,10 @@ impl Reading {
             surely_reached: view.surely_reached,
             to_send: to_send.filter(|id| !self.facts.is_confirmed(id)).collect(),
             to_ask,
+            ran_out: std::iter::once(&self.state)
+                .chain(&self.earlier)
+                .flat_map(|state| self.facts.all_ran_out_unconfirmed(state))
+                .collect(),
         })
     }
 
@@ -217,10 +234,31 @@ impl<S: ChainServer> Look<'_, S> {
             }
         }
         for fact in facts {
-            let is_mined = self.ask(&fact.mined).await?;
+            let is_mined = self.ask(&fact.mined, false).await?;
             if let (false, Some(ended)) = (is_mined, &fact.instead_of) {
-                self.ask(ended).await?;
+                self.ask(ended, false).await?;
             }
+        }
+        self.ask_about_those_that_ran_out().await
+    }
+
+    async fn ask_about_those_that_ran_out(&mut self) -> Result<(), ChainError> {
+        let ran_out = self.wanted.ran_out.iter().copied();
+        let mut due: Vec<RanOut> = ran_out.filter(|one| self.is_due(&one.id)).collect();
+        if due.is_empty() {
+            return Ok(());
+        }
+        let reached = match self.second.tip().await {
+            Ok(server) => server.tip.height,
+            Err(error) => {
+                tracing::warn!("asking the second server for its height: {error}");
+                return Ok(());
+            }
+        };
+        due.retain(|one| one.last_height < reached);
+        due.sort_by_key(|one| (self.asked_at(&one.id), one.id));
+        for one in due.iter().take(MOST_ASKED) {
+            self.ask(&one.id, true).await?;
         }
         Ok(())
     }
@@ -256,7 +294,7 @@ impl<S: ChainServer> Look<'_, S> {
         }
     }
 
-    async fn ask(&mut self, id: &TxId) -> Result<bool, ChainError> {
+    async fn ask(&mut self, id: &TxId, ran_out: bool) -> Result<bool, ChainError> {
         let mined_at = match self.second.mined_at(id).await {
             Ok(mined_at) => mined_at,
             Err(error) => {
@@ -267,7 +305,9 @@ impl<S: ChainServer> Look<'_, S> {
         let word = SecondWord {
             server: self.name.clone(),
             mined_at,
-            is_final: mined_at.is_some_and(|height| is_deep(height, self.wanted.surely_reached)),
+            is_final: mined_at.map_or(ran_out, |height| {
+                is_deep(height, self.wanted.surely_reached)
+            }),
             asked_at: self.wanted.now_secs,
         };
         let before = self.words.insert(*id.as_ref(), word.clone());

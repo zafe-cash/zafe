@@ -42,7 +42,7 @@ use crate::{
     overview::Overview,
     reading::{Asked, OwnKey, Past, Reading, Viewer},
     relay_client::{RelayClient, RelayClientError},
-    second_server::{operator_of, SecondWord, SecondWords},
+    second_server::{operator_of, RanOut, SecondWord, SecondWords},
     vault::{
         LoggedPayment, PayeeTerms, PolicyChangeTerms, Purpose, ReadyCancel, RecordId,
         VaultDescriptor, VaultEvent, VaultState,
@@ -407,7 +407,13 @@ impl Facts {
     }
 
     pub(crate) fn is_confirmed(&self, id: &TxId) -> bool {
-        self.second_word(id).is_some_and(|word| word.is_final)
+        self.second_word(id)
+            .is_some_and(|word| word.is_final && word.mined_at.is_some())
+    }
+
+    fn is_confirmed_unsent(&self, id: &TxId) -> bool {
+        self.second_word(id)
+            .is_some_and(|word| word.is_final && word.mined_at.is_none())
     }
 
     pub(crate) fn ended(&self, state: &VaultState) -> Vec<Ended> {
@@ -425,14 +431,10 @@ impl Facts {
     }
 
     fn ended_in(&self, state: &VaultState) -> Vec<Earlier> {
-        let held = self.held_coins(state);
         self.every_payment(state)
             .into_iter()
             .filter(|payment| payment.any(|record| matches!(record.purpose, Purpose::Pay(_))))
-            .filter_map(|payment| {
-                self.ended_by_another(state, &payment)
-                    .or_else(|| self.ran_out_unseen(state, &payment, &held))
-            })
+            .filter_map(|payment| self.ended_by_another(state, &payment))
             .collect()
     }
 
@@ -523,6 +525,17 @@ impl Facts {
                     payees: payment.payees(&self.network),
                 };
                 found.push(self.earlier(state, &payment, ended, true));
+            } else if is_new && self.ran_out_unconfirmed(&payment) {
+                let only = self.view.history.only_without(&live.id, &live.coins);
+                let ended = Ended {
+                    id: live.id,
+                    coins: live.coins.clone(),
+                    only_without_it: only.coins,
+                    cant_be_beside: Vec::new(),
+                    outflow: 0,
+                    payees: payment.payees(&self.network),
+                };
+                found.push(self.earlier(state, &payment, ended, true));
             }
         }
         found
@@ -548,9 +561,10 @@ impl Facts {
         let latest = found
             .iter()
             .max_by_key(|earlier| (!earlier.is_only_mine, earlier.order))?;
+        let last_expiry = found.iter().map(|earlier| earlier.expiry).max()?;
         Some(MayPayTwice {
             payment: latest.ended.id,
-            until: self.height_past(latest.expiry),
+            until: self.height_past(last_expiry),
             others: found.len() - 1,
         })
     }
@@ -571,10 +585,11 @@ impl Facts {
     }
 
     pub(crate) fn height_past(&self, expiry: u32) -> u32 {
-        let after_the_line = expiry
-            .saturating_add(REORG_MARGIN_BLOCKS + 1)
-            .saturating_sub(self.view.surely_reached);
-        self.height().saturating_add(after_the_line)
+        let line = expiry.saturating_add(REORG_MARGIN_BLOCKS + 1);
+        match line.checked_sub(self.view.surely_reached) {
+            Some(left) if left > 0 => self.height().saturating_add(left),
+            _ => line,
+        }
     }
 
     fn stops(&self, state: &VaultState) -> Vec<Stop> {
@@ -674,32 +689,36 @@ impl Facts {
             .any(|id| self.is_confirmed(id))
     }
 
-    fn ran_out_unseen(
-        &self,
-        state: &VaultState,
-        payment: &EveryRecord,
-        held: &BTreeSet<CoinId>,
-    ) -> Option<Earlier> {
+    fn ran_out_unconfirmed(&self, payment: &EveryRecord) -> bool {
         let live = &payment.shown().live;
-        let last = live.expiry.saturating_add(REORG_MARGIN_BLOCKS);
-        let ran_out = payment.any(LoggedPayment::is_fully_approved)
-            && self.known_to().covers(last)
+        let history = &self.view.history;
+        let is_signed_payment = |record: &LoggedPayment| {
+            matches!(record.purpose, Purpose::Pay(_))
+                && !record.live.approvers.is_empty()
+                && !self.contradicts_the_chain(&record.live)
+                && self.still_counts(record)
+        };
+        let is_settled = || {
+            let only = history.only_without(&live.id, &live.coins);
+            self.is_ended_for_both_servers(&only.transactions, live)
+        };
+        self.known_to().covers(last_height_of(live))
+            && history.mined_at(&live.id).is_none()
+            && !self.is_confirmed_unsent(&live.id)
+            && payment.any(is_signed_payment)
             && !payment.any(|record| self.may_have_run_out(record))
-            && self.view.history.mined_at(&live.id).is_none();
-        let coins = self.coins();
-        let still_there =
-            |coin: &CoinId| !held.contains(coin) && coins.iter().any(|known| known.id == *coin);
-        (ran_out && live.coins.iter().any(still_there)).then(|| {
-            let ended = Ended {
-                id: live.id,
-                coins: live.coins.clone(),
-                only_without_it: Vec::new(),
-                cant_be_beside: Vec::new(),
-                outflow: 0,
-                payees: payment.payees(&self.network),
-            };
-            self.earlier(state, payment, ended, true)
-        })
+            && !is_settled()
+    }
+
+    pub(crate) fn all_ran_out_unconfirmed(&self, state: &VaultState) -> Vec<RanOut> {
+        self.every_payment(state)
+            .into_iter()
+            .filter(|payment| self.ran_out_unconfirmed(payment))
+            .map(|payment| RanOut {
+                id: payment.id(),
+                last_height: last_height_of(&payment.shown().live),
+            })
+            .collect()
     }
 
     pub(crate) fn count_what_was_approved_before(&mut self, earlier: &[VaultState]) {
@@ -1345,8 +1364,15 @@ impl VaultKeys<'_> {
     }
 }
 
-pub fn vault_address(state: &VaultState, me: &Identity) -> Result<String, PayError> {
-    address_for(state, &me.public().sig_pk)
+pub fn vault_address(
+    state: &VaultState,
+    me: &Identity,
+    saved_here: bool,
+) -> Result<String, PayError> {
+    match saved_here {
+        true => Ok(state.vault.address()),
+        false => address_for(state, &me.public().sig_pk),
+    }
 }
 
 pub(crate) fn address_for(state: &VaultState, member: &[u8; 32]) -> Result<String, PayError> {
@@ -1553,6 +1579,10 @@ async fn send_kept<S: ChainServer>(
         });
     }
     Ok(tried)
+}
+
+fn last_height_of(live: &Live) -> u32 {
+    live.expiry.saturating_add(REORG_MARGIN_BLOCKS)
 }
 
 fn meets_a_ready_cancel(facts: &Facts, state: &VaultState, replaces: &[TxId]) -> bool {

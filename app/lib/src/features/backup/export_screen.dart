@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/platform/save_folder.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/platform/sensitive_clipboard.dart';
 import '../../core/security/unlock_gate.dart';
@@ -22,6 +23,7 @@ import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile_text_field.dart';
 import '../../providers/proposals_provider.dart';
 import '../payments/payment_widgets.dart' show showCancelConfirm;
+import '../../providers/vault_address_provider.dart';
 import '../../providers/vault_names_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../core/widgets/line_icon.dart';
@@ -204,6 +206,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       backedUpAt: DateTime.now(),
     );
     ref.invalidate(backupStatusProvider);
+    ref.read(vaultAddressProvider.notifier).backupSaved();
     if (mounted) setState(() => _isKept = true);
     unawaited(ref.read(proposalsProvider.notifier).refreshFresh());
   }

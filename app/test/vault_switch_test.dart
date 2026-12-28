@@ -263,6 +263,7 @@ class _Api extends FakeApi {
   @override
   Future<String> crateApiVaultOpsVaultAddress({
     required rust.VaultSource source,
+    required bool savedHere,
     required String lightwalletdUrl,
   }) => _of(source.bytes, (n) => 't3vault$n');
 

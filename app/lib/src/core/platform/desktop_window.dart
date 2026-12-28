@@ -39,12 +39,13 @@ enum CloseChoice { hide, quit, ask }
 CloseChoice closeChoiceFor({
   required bool isMacOS,
   required bool? keepRunning,
+  required bool isLocked,
 }) {
   if (isMacOS) return CloseChoice.hide;
   return switch (keepRunning) {
     true => CloseChoice.hide,
     false => CloseChoice.quit,
-    null => CloseChoice.ask,
+    null => isLocked ? CloseChoice.quit : CloseChoice.ask,
   };
 }
 
@@ -179,6 +180,7 @@ class DesktopWindow with WindowListener, TrayListener {
     var choice = closeChoiceFor(
       isMacOS: Platform.isMacOS,
       keepRunning: prefs.getBool(kKeepRunningKey),
+      isLocked: _isLocked(),
     );
     if (choice == CloseChoice.ask) {
       final context = rootNavigatorKey.currentContext;
