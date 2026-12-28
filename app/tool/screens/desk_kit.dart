@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:zafe/src/desktop/desktop_page.dart';
+
 import '../../test/support/desktop.dart';
 import '../../test/support/fakes.dart';
 import 'desktop_render_test.dart' show loadDesktopFonts;
@@ -31,7 +33,7 @@ class DeskShot {
 const deskSizes = {
   '940': (Size(940, 560), 1.0),
   '1280': (Size(1280, 800), 1.0),
-  '1440': (Size(1440, 900), 1.0),
+  '1480': (Size(1480, 900), 1.0),
   '940x2': (Size(940, 560), 2.0),
 };
 
@@ -74,6 +76,11 @@ Future<void> shootDesk(
           );
           await shot.act?.call(tester);
           await settleDesk(tester);
+          for (final fallback in [DeskSubPage, DeskLegacyPage]) {
+            if (find.byType(fallback).evaluate().isNotEmpty) {
+              problems.add('$id: phone layout ($fallback)');
+            }
+          }
         } catch (e) {
           problems.add('$id: ${'$e'.split('\n').first}');
         }

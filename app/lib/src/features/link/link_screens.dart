@@ -4,6 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../desktop/desk_dial.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_document.dart';
+import '../../desktop/desk_group.dart';
+import '../../desktop/desk_words.dart';
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/security/unlock_gate.dart';
@@ -30,6 +37,13 @@ import '../onboarding/onboarding_art.dart';
 import '../onboarding/setup_screen.dart' show SetupSafetyWordsCard;
 import '../vaults/vault_emblem.dart';
 import 'link_records.dart';
+
+part '../../desktop/desk_linked_computers.dart';
+
+final _kUnknownComputer =
+    'If you restored $thisDevice, it may be your own computer: unlink it and link it again. If not, someone may have your key and can approve as you. Unlink it, tell the other signers, and ask one of them to replace you.';
+const _kWhatItSees =
+    'Until you unlink it, it sees the balance, every payment and the signers\' names. What it has seen stays on it.';
 
 Future<void> startLink(BuildContext context, WidgetRef ref) async {
   final vault = ref.read(vaultProvider);
@@ -63,52 +77,54 @@ class LinkIntroView extends StatelessWidget {
   final VoidCallback? onBack;
 
   @override
-  Widget build(BuildContext context) => ZafeScreen(
-    title: 'Link a computer',
-    onBack: onBack,
-    bottom: AppButton(
-      expand: true,
-      leading: const AppIcon(AppIcons.qr, size: 20),
-      onPressed: onScan,
-      child: const Text('Scan its code'),
-    ),
-    children: [
-      if (unchecked) ...[
-        const InfoStrip(
-          'Couldn\'t check with the vault\'s server',
-          body: 'A computer may already be linked.',
-        ),
-        const SizedBox(height: AppSpacing.md),
-      ],
-      const OnboardingBanner('link_window'),
-      const SizedBox(height: AppSpacing.md),
-      const MobileSurfaceCard(
-        cornerRadius: AppRadii.large,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => isDesktopPlatform
+      ? _DeskLinkIntro(this)
+      : ZafeScreen(
+          title: 'Link a computer',
+          onBack: onBack,
+          bottom: AppButton(
+            expand: true,
+            leading: const AppIcon(AppIcons.qr, size: 20),
+            onPressed: onScan,
+            child: const Text('Scan its code'),
+          ),
           children: [
-            PointRow(
-              icon: AppIcons.eye,
-              title: 'Sees the vault',
-              body:
-                  'The balance, every payment and who signs, on a bigger screen.',
-            ),
-            PointRow(
-              icon: AppIcons.edit,
-              title: 'Drafts payments',
-              body: 'You check and propose them on this phone.',
-            ),
-            PointRow(
-              icon: AppIcons.lock,
-              title: 'Never signs',
-              body: 'Your key stays on this phone.',
-              last: true,
+            if (unchecked) ...[
+              const InfoStrip(
+                'Couldn\'t check with the vault\'s server',
+                body: 'A computer may already be linked.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            const OnboardingBanner('link_window'),
+            const SizedBox(height: AppSpacing.md),
+            MobileSurfaceCard(
+              cornerRadius: AppRadii.large,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const PointRow(
+                    icon: AppIcons.eye,
+                    title: 'Sees the vault',
+                    body:
+                        'The balance, every payment and who signs, on a bigger screen.',
+                  ),
+                  PointRow(
+                    icon: AppIcons.edit,
+                    title: 'Drafts payments',
+                    body: 'You check and propose them on $thisDevice.',
+                  ),
+                  PointRow(
+                    icon: AppIcons.lock,
+                    title: 'Never signs',
+                    body: 'Your key stays on $thisDevice.',
+                    last: true,
+                  ),
+                ],
+              ),
             ),
           ],
-        ),
-      ),
-    ],
-  );
+        );
 }
 
 class ComputerRowView extends StatelessWidget {
@@ -220,6 +236,7 @@ class LinkedComputersView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    if (isDesktopPlatform) return _DeskLinkedComputers(this);
     return ZafeScreen(
       title: rows.length > 1 ? 'Linked computers' : 'Linked computer',
       onBack: onBack,
@@ -259,7 +276,7 @@ class LinkedComputersView extends StatelessWidget {
                 ),
                 if (rows[i].unknown && !rows[i].revoked)
                   Text(
-                    'If you restored this phone, it may be your own computer: unlink it and link it again. If not, someone may have your key and can approve as you. Unlink it, tell the other signers, and ask one of them to replace you.',
+                    _kUnknownComputer,
                     style: AppTypography.bodySmall.copyWith(
                       color: colors.text.secondary,
                     ),
@@ -377,6 +394,7 @@ class LinkCheckView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    if (isDesktopPlatform) return _DeskLinkCheck(this);
     final ready = words != null && !busy;
     return ZafeScreen(
       title: 'Link this computer?',
@@ -449,7 +467,7 @@ class LinkCheckView extends StatelessWidget {
         MustSee(
           what: vaultName,
           child: Text(
-            'Until you unlink it, it sees the balance, every payment and the signers\' names. What it has seen stays on it.',
+            _kWhatItSees,
             style: AppTypography.bodySmall.copyWith(
               color: colors.text.secondary,
             ),
@@ -476,6 +494,24 @@ class LinkFailedView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) {
+      return DeskColumnPage(
+        title: title,
+        sub: body,
+        onBack: onBack,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: DeskButton(
+              label: 'Scan again',
+              leading: DeskIcons.qr,
+              large: true,
+              onPressed: onScanAgain,
+            ),
+          ),
+        ],
+      );
+    }
     final colors = context.colors;
     return ZafeScreen(
       title: title,

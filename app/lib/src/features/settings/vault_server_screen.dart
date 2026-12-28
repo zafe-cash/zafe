@@ -1,3 +1,8 @@
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_group.dart';
+import '../../desktop/desk_move.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/errors/zafe_error_copy.dart'
     show UserFacingError, kVaultJustChanged;
 import 'package:material_ui/material_ui.dart';
@@ -27,6 +32,8 @@ import '../home/sync_status_screen.dart' show currentSyncFailure;
 import '../relay_move/move_link_screens.dart';
 import '../relay_move/relay_move_screen.dart';
 import 'relay_picker.dart';
+
+part '../../desktop/desk_vault_server.dart';
 
 class VaultServerScreen extends ConsumerStatefulWidget {
   const VaultServerScreen({super.key});
@@ -114,6 +121,8 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
   Future<void> _nudge(String host, String link) =>
       shareMoveLink(vaultName: _vaultName, host: host, link: link);
 
+  void _deskRefresh() => setState(() {});
+
   @override
   Widget build(BuildContext context) {
     final relay = ref.watch(activeVaultRelayProvider);
@@ -125,7 +134,30 @@ class _VaultServerScreenState extends ConsumerState<VaultServerScreen> {
         ref.watch(activeVaultNameProvider) ?? vault.summary?.name ?? '';
     final status = view.status;
     final down = currentSyncFailure(ref)?.isVaultServerAway ?? false;
-    if (relay == null) return const ZafeScreen(title: 'Server', children: []);
+    if (relay == null) {
+      return isDesktopPlatform
+          ? const DeskNothingHere(
+              title: 'Server',
+              body: 'Couldn\'t read this vault\'s server.',
+            )
+          : const ZafeScreen(title: 'Server', children: []);
+    }
+    if (isDesktopPlatform) {
+      final members = vault.summary?.members ?? const <String>[];
+      return _desk(
+        name: name,
+        relay: relay,
+        view: view,
+        isDown: down,
+        members: [
+          for (final m in [?me, ...members.where((m) => m != me)])
+            (
+              memberLabel(m, me: me, names: names),
+              status?.arrived.contains(m) ?? false,
+            ),
+        ],
+      );
+    }
 
     if (status != null && view.moving) {
       _sawMoving = true;

@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/security/desktop_secrets.dart' show kChoosePassword;
+import '../../desktop/desk_group.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
+import '../../core/security/desktop_secrets.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
@@ -20,6 +23,7 @@ class _ComputerPasswordScreenState extends State<ComputerPasswordScreen> {
   final _old = TextEditingController();
   final _new = TextEditingController();
   final _again = TextEditingController();
+  final _deskChange = GlobalKey<DeskActionButtonState>();
   final _oldFocus = FocusNode();
   final _newFocus = FocusNode();
   final _againFocus = FocusNode();
@@ -91,11 +95,75 @@ class _ComputerPasswordScreenState extends State<ComputerPasswordScreen> {
     );
   }
 
+  Widget _desk(bool mismatch) {
+    final d = context.desk;
+    Widget field(
+      String label,
+      TextEditingController controller,
+      FocusNode focus, {
+      FocusNode? next,
+      bool autofocus = false,
+      bool invalid = false,
+    }) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DeskLabel(label),
+        DeskInput(
+          controller: controller,
+          focusNode: focus,
+          obscure: true,
+          autofocus: autofocus,
+          invalid: invalid,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => next == null
+              ? _deskChange.currentState?.run()
+              : next.requestFocus(),
+        ),
+      ],
+    );
+    return DeskColumnPage(
+      title: 'Password',
+      children: [
+        DeskNarrow(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              field(
+                'Current password',
+                _old,
+                _oldFocus,
+                next: _newFocus,
+                autofocus: true,
+              ),
+              field('New password', _new, _newFocus, next: _againFocus),
+              field('Again', _again, _againFocus, invalid: mismatch),
+              DeskNote(
+                mismatch ? 'The passwords differ.' : _problem ?? 'Strong.',
+                color: mismatch ? d.destructiveText : null,
+              ),
+              const SizedBox(height: 22),
+              DeskActionButton(
+                key: _deskChange,
+                alignStart: true,
+                label: 'Change password',
+                busyLabel: 'Changing...',
+                large: true,
+                enabled: _ready,
+                onPressed: _change,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final mismatch =
         _again.text.isNotEmpty && !_new.text.startsWith(_again.text);
+    if (isDesktopPlatform) return _desk(mismatch);
     return ZafeScreen(
       title: 'Password',
       bottom: ActionButton(

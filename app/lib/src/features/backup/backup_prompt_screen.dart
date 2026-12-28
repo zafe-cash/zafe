@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/security/desktop_secrets.dart' show thisDevice, theDevice;
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
+import '../../core/security/desktop_secrets.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/storage/vault_summaries.dart';
 import '../../core/theme/app_theme.dart';
@@ -34,6 +36,42 @@ class BackupPromptScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final name = ref.watch(activeVaultNameProvider) ?? 'your vault';
+    if (isDesktopPlatform) {
+      return DeskSplit(
+        art: 'backup_seal',
+        artAlignment: const Alignment(-0.5, 0),
+        showBack: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DeskHeading(
+              title: '“$name” is ready',
+              sub:
+                  'Your key exists only on $thisDevice. With a backup, you can '
+                  'restore it yourself if $theDevice is lost.',
+            ),
+            const SizedBox(height: 26),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                DeskButton(
+                  label: 'Back up now',
+                  large: true,
+                  onPressed: () => context.push('/export?then=home'),
+                ),
+                DeskButton(
+                  label: 'Later',
+                  kind: DeskButtonKind.ghost,
+                  large: true,
+                  onPressed: () => context.go('/home'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return ZafeScreen(
       title: 'Back up vault',
       showBack: false,

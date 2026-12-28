@@ -145,15 +145,21 @@ class _DeskScanState extends State<DeskScan> {
                           ),
                         ],
                         const SizedBox(height: 18),
-                        Row(
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          runSpacing: 10,
                           children: [
-                            _CamButton(label: 'Paste link', onTap: _paste),
-                            const SizedBox(width: 10),
-                            _CamButton(
-                              label: 'Choose an image',
-                              onTap: _choose,
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                _CamButton(label: 'Paste link', onTap: _paste),
+                                _CamButton(
+                                  label: 'Choose an image',
+                                  onTap: _choose,
+                                ),
+                              ],
                             ),
-                            const Spacer(),
                             _CamButton(
                               label: 'Cancel',
                               onTap: cancel,
@@ -192,9 +198,8 @@ class _CamButton extends StatelessWidget {
       semanticsLabel: label,
       onTap: onTap,
       builder: (context, hover) => Container(
-        height: 40,
+        constraints: const BoxConstraints(minHeight: 40),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: ghost
               ? (hover ? c.button : null)
@@ -202,10 +207,14 @@ class _CamButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           border: ghost ? null : Border.all(color: c.buttonLine),
         ),
-        child: Text(
-          label,
-          style: DesktopType.button.copyWith(
-            color: ghost ? c.textMuted : c.text,
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            label,
+            style: DesktopType.button.copyWith(
+              color: ghost ? c.textMuted : c.text,
+            ),
           ),
         ),
       ),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart'
     show openAppSettings;
 
+import '../../desktop/desk_group.dart';
 import '../../core/platform/system_settings.dart';
 import '../../core/layout/mobile/mobile_top_nav.dart';
 import '../../core/theme/app_theme.dart';

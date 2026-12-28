@@ -4,6 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_group.dart';
+import '../../desktop/desk_move.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
@@ -22,6 +27,9 @@ import 'move_link.dart';
 import 'relay_move_screen.dart';
 
 const kHaveMoveLink = 'I have a move link';
+
+const _kWhoHasIt =
+    'The signer who is moving the vault has it on their Server screen.';
 
 Future<void> shareMoveLink({
   required String vaultName,
@@ -196,6 +204,45 @@ class _EnterMoveLinkScreenState extends ConsumerState<EnterMoveLinkScreen> {
     final problem = isEmpty
         ? null
         : moveLinkProblem(ref.watch(vaultProvider), link);
+    if (isDesktopPlatform) {
+      return DeskColumnPage(
+        title: 'Move link',
+        sub: _kWhoHasIt,
+        children: [
+          DeskInput(
+            controller: _link,
+            focusNode: _focus,
+            hint: 'Paste the link',
+            autofocus: true,
+            invalid: problem != null,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) {
+              if (!isEmpty && problem == null) _open();
+            },
+          ),
+          if (problem != null)
+            DeskNote(problem, color: context.desk.destructiveText),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              DeskChip('Paste', onTap: _paste),
+              DeskChip('From a QR code', onTap: _scan),
+            ],
+          ),
+          const SizedBox(height: 26),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: DeskButton(
+              label: 'Continue',
+              large: true,
+              onPressed: isEmpty || problem != null ? null : _open,
+            ),
+          ),
+        ],
+      );
+    }
     return ZafeScreen(
       title: 'Move link',
       bottom: AppButton(
@@ -205,7 +252,7 @@ class _EnterMoveLinkScreenState extends ConsumerState<EnterMoveLinkScreen> {
       ),
       children: [
         Text(
-          'The signer who is moving the vault has it on their Server screen.',
+          _kWhoHasIt,
           style: AppTypography.bodyMedium.copyWith(
             color: colors.text.secondary,
           ),
@@ -247,6 +294,24 @@ class VaultMovedScreen extends ConsumerWidget {
         ref.watch(activeVaultNameProvider) ??
         ref.watch(vaultProvider).summary?.name ??
         '';
+    if (isDesktopPlatform) {
+      return status == null
+          ? DeskColumnPage(
+              title: kRelayMoveTitle,
+              sub: 'This vault has no move to share.',
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: DeskButton(
+                    label: 'Open Server',
+                    kind: DeskButtonKind.secondary,
+                    onPressed: () => context.go('/vault-server'),
+                  ),
+                ),
+              ],
+            )
+          : DeskVaultMoved(name: name, host: status.host, link: status.link);
+    }
     return ZafeScreen(
       title: kRelayMoveTitle,
       children: [

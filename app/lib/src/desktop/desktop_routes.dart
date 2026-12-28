@@ -23,6 +23,10 @@ const _framed = [
   '/vault-server',
   '/vaults',
   '/vault-protection',
+  '/zcash-server',
+  '/pick-server',
+  '/linked-computers',
+  '/link-check',
 ];
 
 bool _isFramed(RouteBase r) =>

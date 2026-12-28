@@ -4,6 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../desktop/desk_dial.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_document.dart';
+import '../../desktop/desktop_dialog.dart';
+import '../../desktop/desktop_kit.dart';
+import '../../desktop/desktop_page.dart';
 import '../../core/config/network_config.dart';
 import '../../core/formatting/zec_amount.dart';
 import '../../core/layout/mobile/app_mobile_sheet.dart';
@@ -29,6 +36,8 @@ import '../../providers/linked_computers_provider.dart';
 import '../../core/widgets/line_icon.dart';
 import 'send_screen.dart'
     show SendPrefill, kDraftExpiredMessage, kMaxRecipients;
+
+part '../../desktop/desk_payment_request.dart';
 
 class PayFromVault {
   const PayFromVault({
@@ -211,6 +220,10 @@ class _PaymentRequestScreenState extends ConsumerState<PaymentRequestScreen> {
   }
 }
 
+const _kCheckSender = 'Check who sent this';
+const _kCheckSenderBody =
+    'Zafe can\'t tell who made this payment link. Continue only if you trust where it came from.';
+
 class PaymentRequestView extends StatelessWidget {
   const PaymentRequestView({
     super.key,
@@ -246,10 +259,67 @@ class PaymentRequestView extends StatelessWidget {
   final bool hideBalances;
   final bool busy;
 
+  String get _draftProblem =>
+      '$problem. Nothing was sent. Send it from your computer again.';
+
+  String get _linkProblem =>
+      '$problem. Nothing was sent. Ask the sender for a new link.';
+
+  String get _heading => switch ((from, payments.length)) {
+    (final f?, 1) => f,
+    (final f?, final n) => '$f ($n)',
+    (null, 1) => 'Requested payment',
+    (null, final n) => 'Requested payments ($n)',
+  };
+
+  String get _confirmLabel => from != null
+      ? 'The address and amount are what I expect'
+      : 'I know who sent this, and the address and amount are what I '
+            'expect';
+
+  String _tooLittle(PayFromVault selected) => vaults.length > 1
+      ? 'None of your vaults has enough to pay this request.'
+      : '"${selected.name}" doesn\'t have enough to pay this request.';
+
   Future<void> _pickVault(
     BuildContext context,
     ({FundsCheck check, BigInt shortByZat}) Function(PayFromVault) funds,
   ) async {
+    if (isDesktopPlatform) {
+      final picked = await showDeskDialog<String>(
+        context,
+        builder: (dialog) => DeskDialog(
+          title: 'Pay from',
+          onEscape: () => Navigator.of(dialog).pop(),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Column(
+              children: [
+                for (final v in vaults)
+                  _DeskVaultChoice(
+                    vault: v,
+                    isSelected: v.id == selectedId,
+                    funds: funds(v),
+                    hideBalance: hideBalances,
+                    onTap: funds(v).check == FundsCheck.short
+                        ? null
+                        : () => Navigator.of(dialog).pop(v.id),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            DeskButton(
+              label: 'Cancel',
+              kind: DeskButtonKind.ghost,
+              onPressed: () => Navigator.of(dialog).pop(),
+            ),
+          ],
+        ),
+      );
+      if (picked != null) onSelect(picked);
+      return;
+    }
     final picked = await showAppMobileSheet<String>(
       context: context,
       builder: (sheet) => MobileModalScaffold(
@@ -282,6 +352,7 @@ class PaymentRequestView extends StatelessWidget {
     final colors = context.colors;
     final fromComputer = from != null;
     if (problem.isNotEmpty || expired) {
+      if (isDesktopPlatform) return _deskProblem();
       return ZafeScreen(
         title: 'Payment request',
         onBack: onDecline,
@@ -298,17 +369,9 @@ class PaymentRequestView extends StatelessWidget {
               body: kDraftExpiredMessage,
             )
           else if (fromComputer)
-            _Callout(
-              title: 'This draft can\'t be paid',
-              body:
-                  '$problem. Nothing was sent. Send it from your computer again.',
-            )
+            _Callout(title: 'This draft can\'t be paid', body: _draftProblem)
           else
-            _Callout(
-              title: 'This link can\'t be paid',
-              body:
-                  '$problem. Nothing was sent. Ask the sender for a new link.',
-            ),
+            _Callout(title: 'This link can\'t be paid', body: _linkProblem),
         ],
       );
     }
@@ -323,6 +386,9 @@ class PaymentRequestView extends StatelessWidget {
     final selectedFunds = selected == null ? null : funds(selected);
     final canPay =
         selectedFunds != null && selectedFunds.check != FundsCheck.short;
+    if (isDesktopPlatform) {
+      return _desk(context, selected, funds, canPay: canPay);
+    }
     final sectionStyle = AppTypography.labelLarge.copyWith(
       color: colors.text.secondary,
     );
@@ -349,19 +415,10 @@ class PaymentRequestView extends StatelessWidget {
       ),
       children: [
         if (!fromComputer) ...[
-          const _Callout(
-            title: 'Check who sent this',
-            body:
-                'Zafe can\'t tell who made this payment link. Continue only if you trust where it came from.',
-          ),
+          const _Callout(title: _kCheckSender, body: _kCheckSenderBody),
           const SizedBox(height: AppSpacing.md),
         ],
-        Text(switch ((from, payments.length)) {
-          (final f?, 1) => f,
-          (final f?, final n) => '$f ($n)',
-          (null, 1) => 'Requested payment',
-          (null, final n) => 'Requested payments ($n)',
-        }, style: sectionStyle),
+        Text(_heading, style: sectionStyle),
         const SizedBox(height: AppSpacing.xs),
         for (var i = 0; i < payments.length; i++) ...[
           if (i > 0) const SizedBox(height: AppSpacing.s),
@@ -411,19 +468,14 @@ class PaymentRequestView extends StatelessWidget {
         if (selected != null && !canPay) ...[
           const SizedBox(height: AppSpacing.s),
           Text(
-            vaults.length > 1
-                ? 'None of your vaults has enough to pay this request.'
-                : '"${selected.name}" doesn\'t have enough to pay this request.',
+            _tooLittle(selected),
             style: AppTypography.bodySmall.copyWith(color: colors.text.warning),
           ),
         ],
         const SizedBox(height: AppSpacing.md),
         _ConfirmBox(
           checked: confirmed,
-          label: fromComputer
-              ? 'The address and amount are what I expect'
-              : 'I know who sent this, and the address and amount are what I '
-                    'expect',
+          label: _confirmLabel,
           onTap: busy ? null : onConfirm,
         ),
       ],
@@ -552,6 +604,22 @@ class _RequestedPayment extends StatelessWidget {
   }
 }
 
+typedef _Funds = ({FundsCheck check, BigInt shortByZat});
+
+String _shortText(_Funds funds, {required bool hide}) => hide
+    ? 'Not enough funds'
+    : 'Not enough funds: short by '
+          '${amountWithTicker(ZecAmount.fromZatoshi(funds.shortByZat).receipt.amountText, hide: false)}';
+
+String _vaultDetail(PayFromVault vault, {required bool hide}) {
+  final balance = vault.spendableZat ?? vault.balanceZat;
+  final rule = '${vault.threshold} of ${vault.members} to approve';
+  return balance == null
+      ? rule
+      : '${amountWithTicker(ZecAmount.fromZatoshi(balance).balance.amountText, hide: hide)}'
+            '${vault.spendableZat != null ? ' spendable' : ''} · $rule';
+}
+
 class _VaultChoice extends StatelessWidget {
   const _VaultChoice({
     required this.vault,
@@ -569,17 +637,9 @@ class _VaultChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final balance = vault.spendableZat ?? vault.balanceZat;
-    final rule = '${vault.threshold} of ${vault.members} to approve';
     final short = funds.check == FundsCheck.short;
-    final shortText = hideBalance
-        ? 'Not enough funds'
-        : 'Not enough funds: short by '
-              '${amountWithTicker(ZecAmount.fromZatoshi(funds.shortByZat).receipt.amountText, hide: false)}';
-    final detail = balance == null
-        ? rule
-        : '${amountWithTicker(ZecAmount.fromZatoshi(balance).balance.amountText, hide: hideBalance)}'
-              '${vault.spendableZat != null ? ' spendable' : ''} · $rule';
+    final shortText = _shortText(funds, hide: hideBalance);
+    final detail = _vaultDetail(vault, hide: hideBalance);
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Row(

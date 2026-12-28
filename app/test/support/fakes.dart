@@ -386,10 +386,13 @@ class FakePrivacy extends PrivacyModeNotifier {
 }
 
 class FakeEndpoints extends EndpointsNotifier {
+  static const usual = 'https://zec.rocks:443';
+  static String zcashServer = usual;
+
   @override
-  ZafeEndpoints build() => const ZafeEndpoints(
+  ZafeEndpoints build() => ZafeEndpoints(
     relayUrl: 'https://server.zafe.cash',
-    lightwalletdUrl: 'https://zec.rocks:443',
+    lightwalletdUrl: zcashServer,
   );
 }
 
@@ -558,6 +561,8 @@ Future<void> settleTaps(WidgetTester tester) async {
 }
 
 class FakeApi implements RustLibApi {
+  static final answers = <String, Object? Function(Invocation call)>{};
+
   @override
   MoveLinkInfo crateApiRelayMoveParseMoveLink({required String text}) {
     final parts = text.trim().split('#').last.split(',');
@@ -807,6 +812,9 @@ class FakeApi implements RustLibApi {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName.toString();
+    for (final MapEntry(key: part, value: answer) in answers.entries) {
+      if (name.contains(part)) return answer(invocation);
+    }
     if (name.contains('SeatInEffect')) {
       if (seat case final now?) return now();
     }

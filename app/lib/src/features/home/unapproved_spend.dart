@@ -2,6 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desk_dial.dart';
+import '../../desktop/desk_document.dart';
+import '../../desktop/desk_group.dart';
+import '../../desktop/desk_payment.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/formatting/chain_day.dart';
 import '../../core/formatting/member_label.dart';
 import '../../core/formatting/zec_amount.dart';
@@ -27,6 +33,8 @@ import '../payments/payment_page_model.dart' show daysText;
 import '../payments/payment_widgets.dart';
 import '../payments/unapproved_words.dart';
 import '../policy/policy_words.dart' show shownDelayDays;
+
+part '../../desktop/desk_unapproved.dart';
 
 String unapprovedWhen(
   rust.UnapprovedSpendDetail spend, {
@@ -159,6 +167,40 @@ class UnapprovedScreen extends ConsumerWidget {
             members: summary.members.length,
             limitWait: policy == null ? null : daysText(shownDelayDays(policy)),
           );
+    final title = spends.length == 1
+        ? (isJudged ? unapprovedTitle : moneyLeftTitle)(
+            _amountOf(spends.single, hide: hide),
+          )
+        : isJudged
+        ? '${spends.length} payments were sent without approval in Zafe'
+        : kMoneyLeft;
+    final meaning = summary == null
+        ? null
+        : !isJudged
+        ? kMoneyLeftUnjudged
+        : !atRisk
+        ? kUnapprovedOldKeys
+        : unapprovedMeaning(
+            threshold: summary.threshold,
+            members: summary.members.length,
+          );
+    if (isDesktopPlatform) {
+      return DeskUnapproved(
+        title: title,
+        meaning: meaning,
+        steps: steps,
+        isJudged: isJudged,
+        spends: [
+          for (final spend in spends)
+            (
+              spend: spend,
+              when: _when(ref, spend),
+              lost: paymentLostTo(spend.txid, proposals)?.id,
+            ),
+        ],
+        hide: hide,
+      );
+    }
     return ZafeScreen(
       title: isJudged ? kUnapprovedPage : kMoneyLeftPage,
       bottom: isJudged
@@ -169,26 +211,7 @@ class UnapprovedScreen extends ConsumerWidget {
               child: const Text('Open Status'),
             ),
       children: [
-        AlertCard(
-          spends.length == 1
-              ? (isJudged ? unapprovedTitle : moneyLeftTitle)(
-                  _amountOf(spends.single, hide: hide),
-                )
-              : isJudged
-              ? '${spends.length} payments were sent without approval in Zafe'
-              : kMoneyLeft,
-          urgent: true,
-          body: summary == null
-              ? null
-              : !isJudged
-              ? kMoneyLeftUnjudged
-              : !atRisk
-              ? kUnapprovedOldKeys
-              : unapprovedMeaning(
-                  threshold: summary.threshold,
-                  members: summary.members.length,
-                ),
-        ),
+        AlertCard(title, urgent: true, body: meaning),
         if (steps.isNotEmpty) const SizedBox(height: AppSpacing.md),
         for (final (i, step) in steps.indexed)
           PointRow(

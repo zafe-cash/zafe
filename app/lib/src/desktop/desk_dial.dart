@@ -106,6 +106,7 @@ String deskIconFor(String icon) => switch (icon) {
   AppIcons.user || AppIcons.users => DeskIcons.signers,
   AppIcons.lock => DeskIcons.lock,
   AppIcons.plane => DeskIcons.sent,
+  AppIcons.arrowDownCircle => DeskIcons.received,
   AppIcons.renew => kDeskTurn,
   AppIcons.warning || AppIcons.warningCircle => DeskIcons.warn,
   AppIcons.shieldKeyhole || AppIcons.wallet => DeskIcons.shieldCheck,

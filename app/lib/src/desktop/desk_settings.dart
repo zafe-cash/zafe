@@ -41,10 +41,10 @@ class _DeskSettings extends ConsumerWidget {
               style: DesktopType.pageTitle.copyWith(color: d.ink),
             ),
           ),
-          _DeskGroup(
+          DeskGroup(
             title: 'Privacy',
             rows: [
-              _DeskRow(
+              DeskRow(
                 label: 'Use Tor',
                 value: tor.failed
                     ? 'Couldn\'t connect'
@@ -78,7 +78,7 @@ class _DeskSettings extends ConsumerWidget {
                       )
                     : null,
               ),
-              _DeskRow(
+              DeskRow(
                 label: 'Hide amounts',
                 trailing: DeskSwitch(
                   value: hideAmounts,
@@ -89,11 +89,11 @@ class _DeskSettings extends ConsumerWidget {
               ),
             ],
           ),
-          _DeskGroup(
+          DeskGroup(
             title: 'This computer',
             rows: [
               if (usesSealedStore)
-                _DeskRow(
+                DeskRow(
                   label: 'Password',
                   value: 'Change',
                   onTap: () => context.push('/computer-password'),
@@ -116,14 +116,14 @@ class _DeskSettings extends ConsumerWidget {
                         ),
                       ),
                 ],
-                builder: (context, open) => _DeskRow(
+                builder: (context, open) => DeskRow(
                   label: 'Lock app',
                   value: appLock.label,
                   onTap: open,
                 ),
               ),
               if (appLock != AppLockDelay.off || usesSealedStore)
-                _DeskRow(
+                DeskRow(
                   label: kLockHintLabel,
                   trailing: DeskSwitch(
                     value: ref.watch(lockHintProvider).value ?? true,
@@ -133,7 +133,7 @@ class _DeskSettings extends ConsumerWidget {
                   ),
                 ),
               if (hasDesktopTray)
-                _DeskRow(
+                DeskRow(
                   label: 'Keep running when closed',
                   trailing: DeskSwitch(
                     value: keepRunning,
@@ -142,18 +142,18 @@ class _DeskSettings extends ConsumerWidget {
                         ref.read(keepRunningProvider.notifier).set(v),
                   ),
                 ),
-              _DeskRow(
+              DeskRow(
                 label: 'Zcash server',
                 value: endpointHost(endpoints.lightwalletdUrl),
                 onTap: () => context.push('/zcash-server'),
               ),
             ],
           ),
-          _DeskGroup(
+          DeskGroup(
             title: vaultName,
             rows: [
               if (canSign)
-                _DeskRow(
+                DeskRow(
                   label: 'Back up',
                   value: switch (backedUp) {
                     true => 'Saved',
@@ -164,13 +164,13 @@ class _DeskSettings extends ConsumerWidget {
                   onTap: () => context.push('/export'),
                 ),
               if (canSign)
-                _DeskRow(
+                DeskRow(
                   label: 'Spending limit',
                   value: policyShort(ref.watch(policyProvider).value?.now),
                   onTap: () => context.push('/spending-policy'),
                 ),
               if (canSign)
-                _DeskRow(
+                DeskRow(
                   label: 'Server',
                   value: moving
                       ? 'Moving...'
@@ -180,22 +180,22 @@ class _DeskSettings extends ConsumerWidget {
                   onTap: () => context.push('/vault-server'),
                 )
               else
-                _DeskRow(
+                DeskRow(
                   label: 'Server',
                   value: linkedRelay == null ? null : endpointHost(linkedRelay),
                 ),
-              _DeskRow(
+              DeskRow(
                 label: 'How it\'s protected',
                 onTap: () => context.push('/vault-protection'),
               ),
               if (!canSign) const _DeskUnlinkRow(),
             ],
           ),
-          _DeskGroup(
+          DeskGroup(
             title: 'App',
             rows: [
               const DeskUpdateRow(version: _appVersion),
-              _DeskRow(
+              DeskRow(
                 label: 'Theme',
                 trailing: DeskSegmented<ThemeMode>(
                   value: themeMode,
@@ -207,7 +207,7 @@ class _DeskSettings extends ConsumerWidget {
                   onChanged: (m) => ref.read(themeModeProvider.notifier).set(m),
                 ),
               ),
-              _DeskRow(
+              DeskRow(
                 label: 'Sounds',
                 trailing: DeskSwitch(
                   value: paymentSounds,
@@ -216,12 +216,12 @@ class _DeskSettings extends ConsumerWidget {
                       ref.read(paymentSoundsProvider.notifier).toggle(),
                 ),
               ),
-              _DeskRow(
+              DeskRow(
                 label: 'Diagnostic report',
                 value: 'Stays on this computer',
                 onTap: () => context.push('/diagnostics'),
               ),
-              _DeskRow(
+              DeskRow(
                 label: 'Open-source licenses',
                 onTap: () => showLicensePage(
                   context: context,
@@ -232,98 +232,6 @@ class _DeskSettings extends ConsumerWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _DeskGroup extends StatelessWidget {
-  const _DeskGroup({required this.title, required this.rows});
-
-  final String title;
-  final List<Widget> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: DeskCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: DesktopType.day.copyWith(color: d.muted),
-                ),
-              ),
-            ),
-            ...rows,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DeskRow extends StatelessWidget {
-  const _DeskRow({
-    required this.label,
-    this.value,
-    this.valueColor,
-    this.trailing,
-    this.onTap,
-    this.below,
-  });
-
-  final String label;
-  final String? value;
-  final Color? valueColor;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final Widget? below;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = context.desk;
-    return DeskHover(
-      semanticsLabel: [label, ?value].join(', '),
-      onTap: onTap,
-      builder: (context, hover) => Container(
-        constraints: const BoxConstraints(minHeight: 44),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: hover && onTap != null ? d.window : null,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    style: DesktopType.body.copyWith(color: d.ink),
-                  ),
-                ),
-                if (value != null)
-                  Text(
-                    value!,
-                    style: DesktopType.body.copyWith(
-                      color: valueColor ?? d.muted,
-                    ),
-                  ),
-                if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-              ],
-            ),
-            if (below != null) ...[const SizedBox(height: 6), below!],
-          ],
-        ),
       ),
     );
   }
@@ -416,7 +324,7 @@ class _DeskUnlinkRowState extends ConsumerState<_DeskUnlinkRow> {
   @override
   Widget build(BuildContext context) {
     final d = context.desk;
-    return _DeskRow(
+    return DeskRow(
       label: 'Unlink this computer',
       value: _busy ? 'Unlinking...' : null,
       onTap: _busy ? null : _unlink,

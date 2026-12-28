@@ -2,6 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../desktop/desk_group.dart';
+import '../../desktop/desk_move.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../providers/server_down_provider.dart';
 import '../../providers/vault_relay.dart';
 import '../settings/vault_server_screen.dart' show VaultServerScreen;
@@ -116,6 +120,15 @@ class _FollowMoveScreenState extends ConsumerState<FollowMoveScreen> {
       info = rust.parseMoveLink(text: widget.link);
     } catch (_) {}
     if (info == null || info.vaultId != vault.summary?.vaultId) {
+      if (isDesktopPlatform) {
+        return DeskMoveStop(
+          title: info == null
+              ? 'This isn\'t a move link.'
+              : _otherVault(vault, info.vaultId),
+          action: 'Try another link',
+          onAction: () => context.pushReplacement('/vault-server/link'),
+        );
+      }
       return ZafeScreen(
         title: kRelayMoveTitle,
         children: [
@@ -133,6 +146,14 @@ class _FollowMoveScreenState extends ConsumerState<FollowMoveScreen> {
     final parsed = info;
     if (!_isFollowing) {
       if (ref.watch(activeVaultRelayProvider)?.url == parsed.relayUrl) {
+        if (isDesktopPlatform) {
+          return DeskMoveStop(
+            title: '$name is already on ${parsed.host}.',
+            action: 'Done',
+            onAction: () =>
+                context.canPop() ? context.pop() : context.go('/home'),
+          );
+        }
         return ZafeScreen(
           title: kRelayMoveTitle,
           children: [MoveHeading('$name is already on ${parsed.host}')],
@@ -170,6 +191,60 @@ class _FollowMoveScreenState extends ConsumerState<FollowMoveScreen> {
       await moves.follow(parsed.link);
     }
 
+    final body = FollowMoveBody(
+      vaultName: name,
+      host: parsed.host,
+      mover: mover,
+      arrived: notice?.arrived,
+      members: notice?.members,
+      moved: moved,
+      leaves: leaves == null
+          ? null
+          : leaves.mine
+          ? 'This cancels your move to ${leaves.host}.'
+          : 'You leave the move to ${leaves.host}.',
+      noPush: relayHasNoPush(parsed.relayUrl),
+      seesIp: relaySeesIp(parsed.relayUrl, tor: tor),
+    );
+    void notNow() {
+      ref.read(relayMoveProvider.notifier).notNow(parsed.link);
+      context.pop();
+    }
+
+    if (isDesktopPlatform) {
+      return DeskColumnPage(
+        title: body.heading,
+        sub: body.lines.join('\n'),
+        children: [
+          for (final f in body.facts) DeskNote(f),
+          const SizedBox(height: 22),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              DeskActionButton(
+                alignStart: true,
+                label: 'Move',
+                doneLabel: 'Moved',
+                large: true,
+                errorFallback: 'Couldn\'t move. Try again.',
+                onPressed: follow,
+                onDone: () {
+                  if (context.mounted) context.go('/home');
+                },
+              ),
+              DeskButton(
+                label: 'Not now',
+                kind: DeskButtonKind.ghost,
+                large: true,
+                onPressed: notNow,
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
     return ZafeScreen(
       title: kRelayMoveTitle,
       bottom: Column(
@@ -189,31 +264,12 @@ class _FollowMoveScreenState extends ConsumerState<FollowMoveScreen> {
           AppButton(
             expand: true,
             variant: AppButtonVariant.ghost,
-            onPressed: () {
-              ref.read(relayMoveProvider.notifier).notNow(parsed.link);
-              context.pop();
-            },
+            onPressed: notNow,
             child: const Text('Not now'),
           ),
         ],
       ),
-      children: [
-        FollowMoveBody(
-          vaultName: name,
-          host: parsed.host,
-          mover: mover,
-          arrived: notice?.arrived,
-          members: notice?.members,
-          moved: moved,
-          leaves: leaves == null
-              ? null
-              : leaves.mine
-              ? 'This cancels your move to ${leaves.host}.'
-              : 'You leave the move to ${leaves.host}.',
-          noPush: relayHasNoPush(parsed.relayUrl),
-          seesIp: relaySeesIp(parsed.relayUrl, tor: tor),
-        ),
-      ],
+      children: [body],
     );
   }
 }
@@ -255,29 +311,31 @@ class FollowMoveBody extends StatelessWidget {
   final bool noPush;
   final bool seesIp;
 
+  String get heading =>
+      moved ? '$vaultName moved to $host' : 'Move $vaultName to $host?';
+
+  List<String> get lines => [
+    if (moved)
+      'Move to continue.'
+    else if (mover != null && arrived != null && members != null)
+      '$mover is moving it. $arrived of $members have moved.'
+    else
+      'From a link',
+    ?leaves,
+    'Your funds don\'t move.',
+  ];
+
+  List<String> get facts => [
+    if (noPush) 'No notifications on this server',
+    if (seesIp) '$host will see your IP address. Tor hides it.',
+  ];
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final secondary = AppTypography.bodyMedium.copyWith(
       color: colors.text.secondary,
     );
-    final heading = moved
-        ? '$vaultName moved to $host'
-        : 'Move $vaultName to $host?';
-    final lines = <String>[
-      if (moved)
-        'Move to continue.'
-      else if (mover != null && arrived != null && members != null)
-        '$mover is moving it. $arrived of $members have moved.'
-      else
-        'From a link',
-      ?leaves,
-      'Your funds don\'t move.',
-    ];
-    final facts = <String>[
-      if (noPush) 'No notifications on this server',
-      if (seesIp) '$host will see your IP address. Tor hides it.',
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

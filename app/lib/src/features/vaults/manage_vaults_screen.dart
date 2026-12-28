@@ -2,6 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/security/desktop_secrets.dart';
+import '../../core/storage/zafe_secure_store.dart';
+import '../../desktop/desk_group.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
@@ -22,6 +26,14 @@ class ManageVaultsScreen extends ConsumerWidget {
     final names = ref.watch(vaultNamesProvider);
     final current = state.vaults.where((v) => v.id == state.activeId).toList();
     final others = state.vaults.where((v) => v.id != state.activeId).toList();
+    void back() => context.canPop()
+        ? context.pop()
+        : context.go(ref.read(vaultProvider).landing);
+    void add() {
+      ref.read(vaultProvider.notifier).beginAddVault();
+      context.go('/welcome');
+    }
+
     Widget group(String title, List<Widget> rows) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -46,7 +58,7 @@ class ManageVaultsScreen extends ConsumerWidget {
         const SizedBox(height: AppSpacing.md),
       ],
     );
-    Widget row(v) => VaultRow(
+    Widget row(StoredVault v) => VaultRow(
       vault: v,
       localName: names[v.id],
       showRule: true,
@@ -58,19 +70,49 @@ class ManageVaultsScreen extends ConsumerWidget {
       },
       trailing: VaultActionsMenu(vaultId: v.id),
     );
+    if (isDesktopPlatform) {
+      Widget card(String title, List<StoredVault> vaults) => DeskCard(
+        padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: DesktopType.section.copyWith(color: context.desk.ink),
+            ),
+            for (final v in vaults) row(v),
+          ],
+        ),
+      );
+      return DeskColumnPage(
+        title: 'Vaults',
+        onBack: back,
+        children: [
+          if (current.isNotEmpty) card('Current', current),
+          if (current.isNotEmpty && others.isNotEmpty)
+            const SizedBox(height: 14),
+          if (others.isNotEmpty) card('Other', others),
+          const SizedBox(height: 22),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: DeskButton(
+              label: 'Add vault',
+              kind: DeskButtonKind.secondary,
+              leading: DeskIcons.plus,
+              onPressed: add,
+            ),
+          ),
+        ],
+      );
+    }
     return ZafeScreen(
       title: 'Vaults',
-      onBack: () => context.canPop()
-          ? context.pop()
-          : context.go(ref.read(vaultProvider).landing),
+      onBack: back,
       bottom: AppButton(
         expand: true,
         variant: AppButtonVariant.secondary,
         leading: const AppIcon(AppIcons.plus, size: 20),
-        onPressed: () {
-          ref.read(vaultProvider.notifier).beginAddVault();
-          context.go('/welcome');
-        },
+        onPressed: add,
         child: const Text('Add vault'),
       ),
       children: [

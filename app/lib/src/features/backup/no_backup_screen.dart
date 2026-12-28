@@ -1,6 +1,10 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../desktop/desk_document.dart';
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_button.dart';
@@ -12,6 +16,7 @@ class NoBackupScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return const _DeskNoBackup();
     final colors = context.colors;
     return ZafeScreen(
       title: 'No backup',
@@ -55,4 +60,54 @@ class NoBackupScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+class _DeskNoBackup extends StatelessWidget {
+  const _DeskNoBackup();
+
+  @override
+  Widget build(BuildContext context) => DeskSplit(
+    art: 'restore_key',
+    artAlignment: const Alignment(-0.6, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const DeskHeading(title: 'The others can let you back in'),
+        const SizedBox(height: 18),
+        const Column(
+          children: [
+            DeskPoint(
+              icon: DeskIcons.signers,
+              title: 'Ask one of them',
+              body:
+                  'They open Signers, choose your name, then Lost or new device.',
+            ),
+            DeskPoint(
+              icon: DeskIcons.received,
+              title: 'They send you an invite',
+              body: 'Join with it on this computer.',
+            ),
+            DeskPoint(
+              icon: DeskIcons.check,
+              title: 'The others approve',
+              body:
+                  'Once the money has moved, your old device can\'t approve '
+                  'payments here.',
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        const DeskNote(
+          'This needs as many signers as a payment does. If too few are left, '
+          'the money can\'t be reached without a backup.',
+        ),
+        const SizedBox(height: 22),
+        DeskButton(
+          label: 'Join with an invite',
+          large: true,
+          onPressed: () => context.push('/join'),
+        ),
+      ],
+    ),
+  );
 }

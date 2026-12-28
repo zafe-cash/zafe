@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_group.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/config/relay_presets.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../core/errors/zafe_error_copy.dart';
@@ -16,6 +20,8 @@ import '../../core/widgets/mobile/mobile_list_row.dart';
 import '../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../core/widgets/mobile_text_field.dart';
 import '../../rust/api/endpoints.dart' as rust;
+
+part '../../desktop/desk_relay_picker.dart';
 
 class RelayChoice {
   const RelayChoice(this.url, {this.token});
@@ -91,6 +97,8 @@ Future<RelayCheckResult> checkRelayAt(String url) async {
     });
   }
 }
+
+const _kOldServer = 'It runs an older Zafe server and can\'t hold new vaults.';
 
 class RelayPickerScreen extends ConsumerStatefulWidget {
   const RelayPickerScreen({
@@ -231,6 +239,23 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
       !_isCurrent &&
       (!_needsToken || _token.text.trim().isNotEmpty);
 
+  void _useOther() {
+    _submitOther(_other.text);
+    _confirmWhenChecked = _otherError == null;
+  }
+
+  void _openOther() => setState(() {
+    _otherOpen = true;
+    _otherFocus.requestFocus();
+  });
+
+  void _deskRefresh() => setState(() {});
+
+  void _runYourOwn() => launchUrl(
+    Uri.parse(kRunYourOwnRelayUrl),
+    mode: LaunchMode.externalApplication,
+  );
+
   void _confirm() {
     final token = _token.text.trim();
     Navigator.of(
@@ -240,6 +265,7 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopPlatform) return _desk();
     return ZafeScreen(
       title: widget.title,
       bottom: RelayPickerActions(
@@ -248,17 +274,11 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
             ? _check
             : null,
         onConfirm: _otherPending
-            ? () {
-                _submitOther(_other.text);
-                _confirmWhenChecked = _otherError == null;
-              }
+            ? _useOther
             : _ready
             ? _confirm
             : null,
-        onRunYourOwn: () => launchUrl(
-          Uri.parse(kRunYourOwnRelayUrl),
-          mode: LaunchMode.externalApplication,
-        ),
+        onRunYourOwn: _runYourOwn,
       ),
       children: [
         RelayPickerBody(
@@ -273,10 +293,7 @@ class _RelayPickerScreenState extends ConsumerState<RelayPickerScreen> {
           token: _needsToken ? _token : null,
           tokenFocus: _tokenFocus,
           onSelect: _pickPreset,
-          onOther: () => setState(() {
-            _otherOpen = true;
-            _otherFocus.requestFocus();
-          }),
+          onOther: _openOther,
           onOtherSubmit: _submitOther,
           onOtherPaste: _paste,
           onScan: _scan,
@@ -478,10 +495,7 @@ class RelayPickerBody extends StatelessWidget {
           ...[]
         else if (result.tooOld) ...[
           const SizedBox(height: AppSpacing.xs),
-          _Line(
-            'It runs an older Zafe server and can\'t hold new vaults.',
-            color: colors.text.secondary,
-          ),
+          _Line(_kOldServer, color: colors.text.secondary),
         ] else if (result.error != null) ...[
           const SizedBox(height: AppSpacing.xs),
           _Line(result.error!, color: colors.text.destructive),

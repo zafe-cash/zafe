@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/security/desktop_secrets.dart';
 import '../features/link/handled_drafts.dart';
 import '../core/errors/zafe_error_copy.dart';
 import '../core/storage/zafe_paths.dart';
@@ -51,9 +52,9 @@ class ComputerRow {
       null => '',
     };
     return revoked
-        ? 'Unlinked · not linked from this phone'
+        ? 'Unlinked · not linked from $thisDevice'
         : unknown
-        ? 'Not linked from this phone$seen'
+        ? 'Not linked from $thisDevice$seen'
         : beingTold
         ? 'Linked ${shortDay(linkedDay)} · not told yet that the vault changed'
         : 'Linked ${shortDay(linkedDay)}$seen';

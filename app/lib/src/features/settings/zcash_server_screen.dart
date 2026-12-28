@@ -4,13 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../desktop/desk_group.dart';
+import '../../desktop/desk_onboarding.dart';
+import '../../desktop/desktop_kit.dart';
 import '../../core/config/endpoints.dart';
 import '../../core/config/lightwalletd_presets.dart';
 import '../../core/config/network_config.dart';
 import '../../core/errors/sync_failure.dart';
 import '../../core/errors/zafe_error_copy.dart';
 import '../../core/layout/mobile/zafe_screen.dart';
-import '../../core/security/desktop_secrets.dart' show thisDevice;
+import '../../core/security/desktop_secrets.dart';
 import '../../core/security/unlock_gate.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/action_button.dart';
@@ -24,6 +27,8 @@ import '../../providers/proposals_provider.dart';
 import '../../providers/server_failover_provider.dart';
 import '../../providers/vault_provider.dart';
 import '../../rust/api/endpoints.dart' as rust;
+
+part '../../desktop/desk_zcash_server.dart';
 
 String endpointHost(String url) => Uri.tryParse(url)?.authority ?? url;
 
@@ -136,6 +141,10 @@ class LightwalletdServerList extends StatelessWidget {
   }
 }
 
+final _kWhatItDoes =
+    'Zafe reads the Zcash blockchain from this server. Every vault on '
+    '$thisDevice uses it.';
+
 class ZcashServerScreen extends ConsumerStatefulWidget {
   const ZcashServerScreen({super.key});
 
@@ -154,6 +163,7 @@ class _ZcashServerScreenState extends ConsumerState<ZcashServerScreen> {
     text: _customOpen ? ref.read(endpointsProvider).lightwalletdUrl : '',
   );
   final _focus = FocusNode();
+  final _deskSave = GlobalKey<DeskActionButtonState>();
 
   @override
   void initState() {
@@ -246,6 +256,11 @@ class _ZcashServerScreenState extends ConsumerState<ZcashServerScreen> {
     final endpoints = ref.watch(endpointsProvider);
     final busy = _busyUrl != null;
     final isDefault = endpoints.isDefault(EndpointKind.lightwalletd);
+    void openCustom() => setState(() {
+      _customOpen = true;
+      _focus.requestFocus();
+    });
+    if (isDesktopPlatform) return _desk(endpoints, busy, isDefault, openCustom);
     return ZafeScreen(
       title: 'Zcash server',
       bottom: _customOpen || !isDefault
@@ -282,12 +297,7 @@ class _ZcashServerScreenState extends ConsumerState<ZcashServerScreen> {
           busyUrl: _busyUrl,
           customOpen: _customOpen,
           onSelect: busy ? null : _select,
-          onCustom: busy
-              ? null
-              : () => setState(() {
-                  _customOpen = true;
-                  _focus.requestFocus();
-                }),
+          onCustom: busy ? null : openCustom,
         ),
         if (_customOpen) ...[
           const SizedBox(height: AppSpacing.xs),
@@ -312,8 +322,7 @@ class _ZcashServerScreenState extends ConsumerState<ZcashServerScreen> {
         ],
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Zafe reads the Zcash blockchain from this server. Every vault on '
-          '$thisDevice uses it.',
+          _kWhatItDoes,
           style: AppTypography.bodySmall.copyWith(color: colors.text.secondary),
         ),
       ],

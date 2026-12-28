@@ -79,6 +79,25 @@ extension _DeskRestore on _RestoreScreenState {
               onPressed: _restore,
             ),
           ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 14,
+            children: [
+              DeskLink(
+                'I don\'t have a backup',
+                onTap: _busy ? null : () => context.push('/no-backup'),
+              ),
+              DeskLink(
+                'My vault is in the old app',
+                onTap: () => unawaited(
+                  launchUrl(
+                    Uri.parse(kDocsOldVaultsUrl),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

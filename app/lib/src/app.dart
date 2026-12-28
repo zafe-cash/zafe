@@ -1,3 +1,4 @@
+import 'desktop/desk_group.dart';
 import 'core/platform/secure_screen.dart';
 import 'dart:async';
 
@@ -309,7 +310,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/zcash-server',
-      pageBuilder: (_, _) => page(const ZcashServerScreen()),
+      pageBuilder: (_, _) => page(const ZcashServerScreen(), desk: true),
     ),
     GoRoute(
       path: '/pick-server',
@@ -326,24 +327,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   askToken: args.askToken,
                   confirmLabel: args.confirmLabel,
                 ),
+          desk: true,
         );
       },
     ),
     GoRoute(
       path: '/scan-link',
-      pageBuilder: (_, _) => page(const ScanLinkScreen()),
+      pageBuilder: (_, _) => page(const ScanLinkScreen(), desk: true),
     ),
     GoRoute(
       path: '/linked-computers',
-      pageBuilder: (_, _) => page(const LinkedComputersScreen()),
+      pageBuilder: (_, _) => page(const LinkedComputersScreen(), desk: true),
     ),
     GoRoute(
       path: '/link-check',
       pageBuilder: (_, state) => switch (state.extra) {
         final String code => page(
           SecureScreen(child: LinkCheckScreen(code: code)),
+          desk: true,
         ),
-        _ => page(const SizedBox.shrink()),
+        _ => page(
+          isDesktopPlatform
+              ? const DeskNothingHere(
+                  title: 'Link a computer',
+                  body: 'This code is no longer open. Show a new one.',
+                )
+              : const SizedBox.shrink(),
+          desk: true,
+        ),
       },
     ),
     GoRoute(
@@ -438,7 +449,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/unapproved',
-      pageBuilder: (_, _) => page(const UnapprovedScreen()),
+      pageBuilder: (_, _) => page(const UnapprovedScreen(), desk: true),
     ),
     GoRoute(
       path: '/left/:txid',
@@ -463,7 +474,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/backup-prompt',
-      pageBuilder: (_, _) => page(const BackupPromptScreen()),
+      pageBuilder: (_, _) => page(const BackupPromptScreen(), desk: true),
     ),
     GoRoute(
       path: '/restore',
@@ -472,15 +483,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/no-backup',
-      pageBuilder: (_, _) => page(const NoBackupScreen()),
+      pageBuilder: (_, _) => page(const NoBackupScreen(), desk: true),
     ),
     GoRoute(
       path: '/computer-password',
-      pageBuilder: (_, _) => page(const ComputerPasswordScreen()),
+      pageBuilder: (_, _) => page(const ComputerPasswordScreen(), desk: true),
     ),
     GoRoute(
       path: '/diagnostics',
-      pageBuilder: (_, _) => page(const DiagnosticsScreen()),
+      pageBuilder: (_, _) => page(const DiagnosticsScreen(), desk: true),
     ),
     GoRoute(
       path: '/status',
@@ -488,17 +499,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
     GoRoute(
       path: '/vault-server',
-      pageBuilder: (_, _) => page(const VaultServerScreen()),
+      pageBuilder: (_, _) => page(const VaultServerScreen(), desk: true),
       routes: [
         GoRoute(
           path: 'follow',
           pageBuilder: (_, state) => page(
             FollowMoveScreen(link: state.uri.queryParameters['link'] ?? ''),
+            desk: true,
           ),
         ),
         GoRoute(
           path: 'link',
-          pageBuilder: (_, _) => page(const EnterMoveLinkScreen()),
+          pageBuilder: (_, _) => page(const EnterMoveLinkScreen(), desk: true),
           routes: [
             GoRoute(
               path: 'scan',
@@ -508,17 +520,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
         GoRoute(
           path: 'moved',
-          pageBuilder: (_, _) => page(const VaultMovedScreen()),
+          pageBuilder: (_, _) => page(const VaultMovedScreen(), desk: true),
         ),
       ],
     ),
     GoRoute(
       path: '/vaults',
-      pageBuilder: (_, _) => page(const ManageVaultsScreen()),
+      pageBuilder: (_, _) => page(const ManageVaultsScreen(), desk: true),
     ),
     GoRoute(
       path: '/vault-protection',
-      pageBuilder: (_, _) => page(const VaultProtectionScreen()),
+      pageBuilder: (_, _) => page(const VaultProtectionScreen(), desk: true),
     ),
     GoRoute(
       path: '/spending-policy',
@@ -545,8 +557,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/payment-request',
       pageBuilder: (_, state) => switch (state.extra) {
-        final PendingPaymentLink link => page(PaymentRequestScreen(link: link)),
-        _ => page(const SizedBox.shrink()),
+        final PendingPaymentLink link => page(
+          PaymentRequestScreen(link: link),
+          desk: true,
+        ),
+        _ => page(
+          isDesktopPlatform
+              ? const DeskNothingHere(
+                  title: 'Payment request',
+                  body: 'This request is no longer open. Open its link again.',
+                )
+              : const SizedBox.shrink(),
+          desk: true,
+        ),
       },
     ),
     GoRoute(
