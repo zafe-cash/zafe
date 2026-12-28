@@ -413,6 +413,18 @@ void main() {
         path: '/receive',
       ),
       DeskShot(
+        '11b-receive-needs-backup',
+        () => signersWith(
+          vault: linked,
+          noAddress: const ZafeError(
+            kind: ZafeErrorKind.backupFirst,
+            message: 'backup',
+            endpoint: ZafeEndpoint.none,
+          ),
+        ),
+        path: '/receive',
+      ),
+      DeskShot(
         '12-receive-replaced',
         () => signersWith(vault: linked, changes: [watched(changeMoving)]),
         path: '/receive',
