@@ -243,6 +243,23 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     child: child,
   );
 
+  Future<void> _saveFile() async {
+    final backup = _done!;
+    Uri? where;
+    try {
+      where = await FilePicker.saveFile(
+        dialogTitle: 'Save backup file',
+        initialDirectory: await saveFolder(),
+        fileName: _fileName,
+        bytes: Uint8List.fromList(backup.bytes),
+      );
+    } catch (_) {
+      throw const UserFacingError('Backup not saved. Try again.');
+    }
+    if (where == null) throw const ActionCancelled();
+    await _savedAndLeave();
+  }
+
   Future<void> _shareFile() async {
     final backup = _done!;
     final dir = await getTemporaryDirectory();
@@ -326,12 +343,20 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           ActionButton(
-            label: 'Save or share the file',
-            icon: AppIcons.share,
+            label: 'Save backup file',
+            icon: AppIcons.arrowDownCircle,
             resetAfterDone: true,
             variant: _asksIfSaved
                 ? AppButtonVariant.secondary
                 : AppButtonVariant.primary,
+            onPressed: _saveFile,
+          ),
+          const SizedBox(height: AppSpacing.s),
+          ActionButton(
+            label: 'Share backup file',
+            icon: AppIcons.share,
+            resetAfterDone: true,
+            variant: AppButtonVariant.secondary,
             onPressed: _shareFile,
           ),
           const SizedBox(height: AppSpacing.s),

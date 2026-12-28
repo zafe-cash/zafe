@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart' show FilePickerPlatform;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart'
@@ -22,6 +23,7 @@ import 'package:zafe/src/rust/api/names.dart' as rust_names;
 import 'package:zafe/src/rust/frb_generated.dart';
 
 import '../tool/screens/ui3_kit.dart' show loadFonts;
+import 'support/saver.dart';
 import 'support/fakes.dart';
 
 class _Api extends FakeApi {
@@ -310,7 +312,7 @@ void main() {
         isShared = true;
         return result;
       });
-      await tester.tap(find.text('Save or share the file'));
+      await tester.tap(find.text('Share backup file'));
       final waited = Stopwatch()..start();
       while (!isShared && waited.elapsed.inSeconds < 20) {
         await settle(tester);
@@ -338,6 +340,35 @@ void main() {
       await tester.tap(find.text(kSavedIt));
       await settle(tester);
       expect(await isMarked(tester), isTrue);
+    });
+  }
+
+  for (final (where, isKept) in [
+    (Uri.parse('content://downloads/1'), true),
+    (null, false),
+  ]) {
+    testWidgets('saving the file on the phone to $where marks it: $isKept', (
+      tester,
+    ) async {
+      final before = FilePickerPlatform.instance;
+      addTearDown(() => FilePickerPlatform.instance = before);
+      final saver = Saver(where);
+      FilePickerPlatform.instance = saver;
+      await open(tester, '/settings');
+      await tester.tap(find.text('SETTINGS ROUTE'));
+      await settle(tester);
+      await make(tester);
+      await tester.tap(find.text('Save backup file'));
+      for (var i = 0; i < 4; i++) {
+        await settle(tester);
+      }
+      expect(saver.name, endsWith('.zafebackup'));
+      expect(saver.bytes, isNotEmpty);
+      expect(await isMarked(tester), isKept);
+      expect(
+        find.text('SETTINGS ROUTE'),
+        isKept ? findsOneWidget : findsNothing,
+      );
     });
   }
 

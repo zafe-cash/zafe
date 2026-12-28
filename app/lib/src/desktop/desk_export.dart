@@ -1,23 +1,6 @@
 part of '../features/backup/export_screen.dart';
 
 extension _DeskExport on _ExportScreenState {
-  Future<void> _deskSave() async {
-    final backup = _done!;
-    Uri? where;
-    try {
-      where = await FilePicker.saveFile(
-        dialogTitle: 'Save backup file',
-        initialDirectory: await saveFolder(),
-        fileName: _fileName,
-        bytes: Uint8List.fromList(backup.bytes),
-      );
-    } catch (_) {
-      throw const UserFacingError('Backup not saved. Try again.');
-    }
-    if (where == null) throw const ActionCancelled();
-    await _savedAndLeave();
-  }
-
   Widget _desk() {
     final d = context.desk;
     final name = _nameNow();
@@ -43,7 +26,7 @@ extension _DeskExport on _ExportScreenState {
                   ? DeskButtonKind.secondary
                   : DeskButtonKind.primary,
               large: true,
-              onPressed: _deskSave,
+              onPressed: _saveFile,
             ),
             DeskActionButton(
               alignStart: true,
