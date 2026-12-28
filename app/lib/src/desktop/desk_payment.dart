@@ -65,7 +65,7 @@ class DeskPaymentRequest extends ConsumerWidget {
     return DeskDocument(
       addresses: [for (final pay in p.payments) pay.address],
       children: [
-        const DeskHiddenActivity(),
+        const DeskBlock(child: DeskHiddenActivity()),
         const ReadingLine(),
         _Who(proposal: p, title: asksLine(p, input.who(p.author))),
         if (failed case final why?)
@@ -207,7 +207,7 @@ class DeskPaymentPage extends ConsumerWidget {
       addresses: [for (final pay in p.payments) pay.address],
       children: [
         if (!isWatching && model.buttons.any((b) => b.approves))
-          const DeskHiddenActivity(),
+          const DeskBlock(child: DeskHiddenActivity()),
         const ReadingLine(),
         _Who(
           proposal: p,
