@@ -89,9 +89,7 @@ const String kDesktopAppId = kZafeNetwork == 'main'
     ? 'cash.zafe.Zafe.Testnet'
     : 'cash.zafe.Zafe.Regtest';
 
-const String kPhoneAppName = kZafeNetwork == 'test'
-    ? 'Zafe Testnet'
-    : 'Zafe';
+const String kPhoneAppName = kZafeNetwork == 'test' ? 'Zafe Testnet' : 'Zafe';
 
 const String kDesktopAppName = kZafeNetwork == 'main'
     ? 'Zafe'

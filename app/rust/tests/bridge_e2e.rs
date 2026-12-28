@@ -172,14 +172,14 @@ fn set_up(phones: &mut [Phone], policy: Option<SpendingPolicy>) {
 }
 
 fn fund(phones: &[Phone], times: usize) {
-    let refused = vault_ops::vault_address(phones[0].source(), server()).unwrap_err();
+    let refused = vault_ops::vault_address(phones[0].source(), false, server()).unwrap_err();
     assert_eq!(refused.kind, ZafeErrorKind::BackupFirst);
     let addresses: Vec<String> = phones
         .iter()
         .map(|phone| {
             phone.here();
             vault_log::attest_backup(phone.seeds.clone(), phone.material.clone()).unwrap();
-            vault_ops::vault_address(phone.source(), server()).unwrap()
+            vault_ops::vault_address(phone.source(), false, server()).unwrap()
         })
         .collect();
     assert!(addresses.iter().all(|address| *address == addresses[0]));
@@ -462,7 +462,7 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     fund(&phones, 4);
     let [paid_first, stopped] = pay_two_and_cancel_one(&phones);
     let total = phones[0].balance().total_zat;
-    let old_address = vault_ops::vault_address(phones[0].source(), server()).unwrap();
+    let old_address = vault_ops::vault_address(phones[0].source(), false, server()).unwrap();
     let open = vault_ops::propose_payment(phones[0].source(), server(), pay(ZEC)).unwrap();
 
     let proposed =
@@ -584,10 +584,10 @@ fn two_phones_take_in_a_third_and_the_money_follows() {
     assert_eq!(spender.kind, SpenderKind::MemberChange);
     assert_eq!(spender.id, proposed.id);
 
-    let new_address = vault_ops::vault_address(carol.source(), server()).unwrap();
+    let new_address = vault_ops::vault_address(carol.source(), false, server()).unwrap();
     assert_ne!(new_address, old_address);
     assert_eq!(
-        vault_ops::vault_address(phones[0].source(), server()).unwrap(),
+        vault_ops::vault_address(phones[0].source(), false, server()).unwrap(),
         new_address
     );
     let arrived = carol.balance().total_zat;
@@ -680,7 +680,7 @@ fn without_a_limit_a_removal_moves_the_money_in_the_next_block() {
     set_up(&mut phones, None);
     fund(&phones, 2);
     let [a, b, c] = &mut phones;
-    let old_address = vault_ops::vault_address(a.source(), server()).unwrap();
+    let old_address = vault_ops::vault_address(a.source(), false, server()).unwrap();
     let paid = vault_ops::propose_payment(a.source(), server(), pay(2 * ZEC)).unwrap();
     vault_ops::approve_proposal(b.source(), server(), paid.clone(), false).unwrap();
     vault_ops::send_proposal(b.source(), server(), paid.clone()).unwrap();
@@ -715,7 +715,7 @@ fn without_a_limit_a_removal_moves_the_money_in_the_next_block() {
         phone.material = members::follow_member_change(phone.source(), server())
             .unwrap()
             .unwrap();
-        let address = vault_ops::vault_address(phone.source(), server()).unwrap();
+        let address = vault_ops::vault_address(phone.source(), false, server()).unwrap();
         assert_ne!(address, old_address);
     }
     let arrived = a.balance().total_zat;

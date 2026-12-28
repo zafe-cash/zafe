@@ -1612,17 +1612,24 @@ async fn the_address_is_shown_only_after_this_members_backup() {
     let member = &mut world.members[0];
     let state = member.state().await;
     assert!(matches!(
-        vault_address(&state, &member.id),
+        vault_address(&state, &member.id, false),
         Err(PayError::BackupFirst)
     ));
+    assert_eq!(
+        vault_address(&state, &member.id, true).unwrap(),
+        world.address
+    );
     attest_backup(&member.relay, &member.id, &member.material, 1, &mut rng())
         .await
         .unwrap();
     let state = member.state().await;
-    assert_eq!(vault_address(&state, &member.id).unwrap(), world.address);
+    assert_eq!(
+        vault_address(&state, &member.id, false).unwrap(),
+        world.address
+    );
     let other = &world.members[1].id;
     assert!(matches!(
-        vault_address(&state, other),
+        vault_address(&state, other, false),
         Err(PayError::BackupFirst)
     ));
 }

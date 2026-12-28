@@ -17,6 +17,14 @@ class UserFacingError implements Exception {
 bool needsBackup(Object? error) =>
     error is ZafeError && error.kind == ZafeErrorKind.backupFirst;
 
+String get whyBackupFirst =>
+    'Without a backup, losing $thisDevice can lose the vault\'s money for '
+    'good. The address shows once you save one.';
+
+const kBackUpOnPhone =
+    'Save a backup in Zafe on your phone. The vault\'s '
+    'address shows after that.';
+
 bool isStillReading(Object? error) =>
     error is ZafeError && error.kind == ZafeErrorKind.stillReading;
 
@@ -145,8 +153,7 @@ String zafeErrorMessage(
       'This vault changed signers. $kFinishOnPhone',
     ZafeErrorKind.onYourPhone => 'Do this in Zafe on your phone.',
     ZafeErrorKind.notAvailableYet => 'This version of Zafe can\'t do this yet.',
-    ZafeErrorKind.backupFirst =>
-      'Back up your key first. The vault\'s address shows after that.',
+    ZafeErrorKind.backupFirst => 'Back up your key first. $whyBackupFirst',
     ZafeErrorKind.offTheClock =>
       'The Zcash server\'s blocks don\'t match the time on $thisDevice. Pick '
           'another server in Settings, or wait a moment.',

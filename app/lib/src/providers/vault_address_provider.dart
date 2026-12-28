@@ -5,10 +5,16 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rust/api/vault_ops.dart' as rust;
+import '../core/storage/vault_summaries.dart';
 import 'endpoints_provider.dart';
 import 'link_problem_provider.dart';
 import 'proposals_provider.dart';
 import 'vault_provider.dart';
+
+final savedHereProvider = Provider<Future<bool> Function(String vaultId)>(
+  (_) =>
+      (id) async => (await VaultSummaries.read(id)).backedUp,
+);
 
 class VaultAddressNotifier extends Notifier<AsyncValue<String?>> {
   Uint8List? _shownFor;
@@ -47,6 +53,17 @@ class VaultAddressNotifier extends Notifier<AsyncValue<String?>> {
     return isSame ? stateOrNull ?? const AsyncLoading() : const AsyncLoading();
   }
 
+  void backupSaved() {
+    final source = ref.read(vaultProvider).source;
+    if (source == null || !state.hasError) return;
+    state = const AsyncLoading();
+    if (_asking == null) {
+      unawaited(_ask(source));
+    } else {
+      _again = true;
+    }
+  }
+
   Future<void> _ask(rust.VaultSource source) async {
     _asking = source;
     await null;
@@ -57,6 +74,7 @@ class VaultAddressNotifier extends Notifier<AsyncValue<String?>> {
         found = AsyncData(
           await rust.vaultAddress(
             source: source,
+            savedHere: await _savedHere(),
             lightwalletdUrl: ref.read(endpointsProvider).lightwalletdUrl,
           ),
         );
@@ -67,6 +85,11 @@ class VaultAddressNotifier extends Notifier<AsyncValue<String?>> {
       state = found;
     } while (_again);
     _asking = null;
+  }
+
+  Future<bool> _savedHere() async {
+    final id = ref.read(vaultProvider).activeId;
+    return id != null && await ref.read(savedHereProvider)(id);
   }
 }
 

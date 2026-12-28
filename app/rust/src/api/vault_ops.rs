@@ -603,7 +603,11 @@ fn info_of(payment: &PaymentView, me: [u8; 32]) -> ProposalInfo {
     }
 }
 
-pub fn vault_address(source: VaultSource, lightwalletd_url: String) -> Result<String, ZafeError> {
+pub fn vault_address(
+    source: VaultSource,
+    saved_here: bool,
+    lightwalletd_url: String,
+) -> Result<String, ZafeError> {
     let seat = match source.viewing()? {
         Viewing::Member(seat) => seat,
         Viewing::Linked(seat) => return seat.address(&lightwalletd_url),
@@ -613,7 +617,7 @@ pub fn vault_address(source: VaultSource, lightwalletd_url: String) -> Result<St
         let (_, state) = node::load_state(&relay, &seat.me, &seat.material).await?;
         Ok::<_, NodeError>(state)
     })?;
-    Ok(payments::vault_address(&state, &seat.me)?)
+    Ok(payments::vault_address(&state, &seat.me, saved_here)?)
 }
 
 pub fn vault_balance(source: VaultSource, lightwalletd_url: String) -> Result<Balance, ZafeError> {

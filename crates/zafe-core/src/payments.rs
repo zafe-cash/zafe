@@ -1345,8 +1345,15 @@ impl VaultKeys<'_> {
     }
 }
 
-pub fn vault_address(state: &VaultState, me: &Identity) -> Result<String, PayError> {
-    address_for(state, &me.public().sig_pk)
+pub fn vault_address(
+    state: &VaultState,
+    me: &Identity,
+    saved_here: bool,
+) -> Result<String, PayError> {
+    match saved_here {
+        true => Ok(state.vault.address()),
+        false => address_for(state, &me.public().sig_pk),
+    }
 }
 
 pub(crate) fn address_for(state: &VaultState, member: &[u8; 32]) -> Result<String, PayError> {

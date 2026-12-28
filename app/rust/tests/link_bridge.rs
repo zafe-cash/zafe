@@ -292,6 +292,7 @@ fn a_computer_links_views_drafts_and_is_unlinked_through_the_bridge() {
     assert_eq!(
         kind(vault_ops::vault_address(
             source(&code.seeds, &view),
+            false,
             NO_CHAIN.into()
         )),
         ZafeErrorKind::BackupFirst,

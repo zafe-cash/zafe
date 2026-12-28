@@ -284,6 +284,8 @@ class _DeskButtonState extends State<DeskButton> {
       button: true,
       enabled: enabled,
       label: widget.label,
+      focused: enabled ? _focused : null,
+      onTap: enabled ? widget.onPressed : null,
       excludeSemantics: true,
       child: FocusableActionDetector(
         focusNode: widget.focusNode,

@@ -62,7 +62,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final support = Directory.systemTemp.createTempSync('zafe-backup-screen');
 
-  setUpAll(() {
+  setUpAll(() async {
+    await loadFonts();
     RustLib.initMock(api: api);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -166,7 +167,6 @@ void main() {
   testWidgets('checking the words starts at the top on a small phone', (
     tester,
   ) async {
-    await tester.runAsync(loadFonts);
     await open(tester, '/export', size: const Size(320, 568), textScale: 2);
     await settle(tester);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
@@ -179,7 +179,6 @@ void main() {
   });
 
   testWidgets('a copied backup counts once I say it is saved', (tester) async {
-    await tester.runAsync(loadFonts);
     await open(tester, '/backup-prompt');
     await tester.tap(find.text('Back up now'));
     await settle(tester);
@@ -196,7 +195,11 @@ void main() {
     await settle(tester);
     expect(await isMarked(tester), isFalse);
     await tester.tap(find.text(kSavedIt));
-    await settle(tester);
+    final leaving = Stopwatch()..start();
+    do {
+      await settle(tester);
+    } while (find.text('HOME ROUTE').evaluate().isEmpty &&
+        leaving.elapsed.inSeconds < 20);
     expect(await isMarked(tester), isTrue);
     expect(find.text('Later'), findsNothing);
     expect(find.text('HOME ROUTE'), findsOneWidget);

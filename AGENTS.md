@@ -137,7 +137,9 @@ either. The ones that lose money when broken:
   `ZcashT`, everything else under its own context.
 - **ZIP 48 forbids reusing one account's key in two policies**: a new member set means new accounts, a
   new address and a move of the money.
-- **An address is shown only after the member confirmed k and n and has a backup** (ZIP 48).
+- **An address is shown only after the member confirmed k and n and has a backup** (ZIP 48, a MUST; user
+  decision 2026-12-28). This device's own saved backup counts at once (`vault_address(.., saved_here)`), before
+  the log has its `BackupVerified`; a linked computer waits for its phone's.
 - **Safety words** (`zafe_core::sas`): commit, then reveal only while holding, and having stored, every
   other commitment. A revealed value is never used again. **The count comes from core** (`SETUP_WORDS` and
   `LINK_WORDS` 4: one pinned run; `PAIR_WORDS` 6: a signer change runs many pairs); the app splits the string

@@ -5649,12 +5649,16 @@ fn wire__crate__api__vault_ops__vault_address_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_source = <crate::api::vault_ops::VaultSource>::sse_decode(&mut deserializer);
+            let api_saved_here = <bool>::sse_decode(&mut deserializer);
             let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::ZafeError>((move || {
-                    let output_ok =
-                        crate::api::vault_ops::vault_address(api_source, api_lightwalletd_url)?;
+                    let output_ok = crate::api::vault_ops::vault_address(
+                        api_source,
+                        api_saved_here,
+                        api_lightwalletd_url,
+                    )?;
                     Ok(output_ok)
                 })())
             }

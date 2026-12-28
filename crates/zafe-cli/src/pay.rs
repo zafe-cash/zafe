@@ -209,7 +209,7 @@ pub async fn run(
     let (me, material) = (home.identity()?, home.material()?);
     if matches!(cmd, PayCmd::Address) {
         let (_, state) = node::load_state(relay, &me, &material).await?;
-        println!("{}", vault_address(&state, &me)?);
+        println!("{}", vault_address(&state, &me, false)?);
         return Ok(());
     }
     let files = vault_files(home, &material)?;
