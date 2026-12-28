@@ -843,6 +843,7 @@ extension _DeskCompose on _SendScreenState {
       _DeskField(
         label: 'Amount',
         mustSee: (index, _amount.text),
+        onTap: _amountFocus.requestFocus,
         chips: [
           (
             '${zec(available < BigInt.zero ? BigInt.zero : available)} to spend now',
@@ -1233,10 +1234,12 @@ class _DeskField extends StatelessWidget {
     this.trailingColor,
     this.below,
     this.mustSee,
+    this.onTap,
   });
 
   final String label;
   final Widget field;
+  final VoidCallback? onTap;
   final List<(String, VoidCallback?)> chips;
   final String? trailing;
   final Color? trailingColor;
@@ -1306,7 +1309,12 @@ class _DeskField extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: mustSee == null ? card : MustSee(what: mustSee!, child: card),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        excludeFromSemantics: true,
+        onTap: onTap,
+        child: mustSee == null ? card : MustSee(what: mustSee!, child: card),
+      ),
     );
   }
 }
