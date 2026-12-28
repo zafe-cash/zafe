@@ -161,7 +161,7 @@ class _DeskSigners extends ConsumerWidget {
                   label: linkComputerLabel(
                     ref.watch(linkedComputersProvider).linkedCount,
                   ),
-                  kind: DeskButtonKind.ghost,
+                  kind: DeskButtonKind.secondary,
                   onPressed: () => context.push('/linked-computers'),
                 ),
               ),

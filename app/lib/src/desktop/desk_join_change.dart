@@ -118,15 +118,15 @@ extension _DeskJoin on _JoinChangeState {
                     ),
                   ] else ...[
                     DeskButton(
+                      label: 'Leave',
+                      kind: DeskButtonKind.secondary,
+                      onPressed: () => unawaited(remove()),
+                    ),
+                    DeskButton(
                       label: kCompareAgain,
                       kind: DeskButtonKind.ghost,
                       onPressed: () =>
                           unawaited(differ.again(kJoinRoom, info.proposer)),
-                    ),
-                    DeskButton(
-                      label: 'Leave',
-                      kind: DeskButtonKind.secondary,
-                      onPressed: () => unawaited(remove()),
                     ),
                   ],
                 ],
@@ -147,7 +147,7 @@ extension _DeskJoin on _JoinChangeState {
                 alignment: Alignment.centerLeft,
                 child: DeskButton(
                   label: 'Leave this setup',
-                  kind: DeskButtonKind.ghost,
+                  kind: DeskButtonKind.secondary,
                   onPressed: () => unawaited(remove()),
                 ),
               ),

@@ -102,6 +102,7 @@ Future<void> shootDesk(
       }
     }
   }
+  await tester.pump(const Duration(minutes: 2));
   debugDisableShadows = true;
   debugDefaultTargetPlatformOverride = null;
   expect(problems, isEmpty, reason: problems.join('\n'));

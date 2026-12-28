@@ -35,13 +35,15 @@ import '../../rust/api/error.dart' show ReadProgress;
 import 'reading_line.dart';
 import 'server_trust.dart';
 import '../../core/security/desktop_secrets.dart';
+import '../../desktop/desk_dial.dart' show DeskTone;
+import '../../desktop/desk_document.dart' show DeskNext;
 import '../../desktop/desktop_frame.dart'
     show DeskLocation, SyncTone, deskFailure;
 import '../../desktop/desktop_kit.dart';
 import '../../desktop/desk_document.dart' show DeskFact;
 import '../../desktop/desk_payment.dart' show DeskTxId;
 import '../../desktop/desktop_page.dart';
-import '../../desktop/desktop_status.dart' show DeskNotice, deskVaultRelayUrl;
+import '../../desktop/desktop_status.dart' show deskVaultRelayUrl;
 import '../../desktop/desk_onboarding.dart' show DeskNote;
 
 part '../../desktop/desk_status_page.dart';

@@ -627,9 +627,12 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   `AppColumn` on desktop. With the sealed store the launch password is the only unlock (no second lock).
   A desktop screen branches at the top of the phone screen's `build` (or a `part` file
   under `desktop/` when it needs the State's private handlers) and never reimplements
-  approve, send or unlock paths. Desktop-native routes pass `page(.., desk: true)`; any
-  other route is a phone screen whose `ZafeScreen` renders as a desktop sub-page
-  (`DeskSubPage`: back chip, title, content and button in a 720 px column). Onboarding
+  approve, send or unlock paths. **Every route a computer can open has its own computer
+  layout** (`page(.., desk: true)`): `test/desk_layout_guard_test.dart` opens each one on
+  Linux and fails on a route missing from its list or on `DeskSubPage`/`DeskLegacyPage`
+  (the phone's content in a column, a fallback that must never show). Check a screen's
+  empty, loading and error branches too: each needs a computer layout and a way out
+  (`DeskNothingHere`, `DeskLoading` in `desk_group.dart`). Onboarding
   screens use `DeskSplit` (art left, 440 px panel). QR codes from an image or webcam
   decode in Rust (`app/rust/src/api/qr.rs`: `rqrr`, then `rxing` for the phone's dots),
   desktop targets only. The lock screen sits above the navigator: it brings its own
@@ -637,8 +640,10 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   A pushed page keeps its own `FocusScope` below its shortcuts (`DeskPushedPage`): when a
   focused control is removed, focus falls back to the nearest scope, and one above the
   shortcuts leaves Esc and Ctrl+Enter dead.
-  Visual checks: `tool/screens/desktop_render_test.dart`, `desktop_states_test.dart`,
-  `desktop_pages_test.dart` (fails on overflow; `DESKTOP_ONLY`, `DESKTOP_PREVIEW_OUT`).
+  Visual checks: `tool/screens/desk_*_test.dart` (every state through the real router, 940
+  to 1480 wide, both themes, 200% text; `DESK_OUT`, `DESK_ONLY`, `DESK_SIZES`,
+  `DESK_THEMES`; run with `--dart-define=ZAFE_NETWORK=mainnet`) and `desktop_*_test.dart`
+  (`DESKTOP_ONLY`, `DESKTOP_PREVIEW_OUT`). Both fail on overflow.
   Desktop routes are `DeskRoutePage` (fade + rise): `CupertinoPage` ignores
   `pageTransitionsTheme` and always slides. Large desktop art draws with
   `RenderingStrategy.raster` under `RasterScale` (`DeskRasterArt`, `WelcomeArt(raster:)`):

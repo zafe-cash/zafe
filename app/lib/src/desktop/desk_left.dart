@@ -10,23 +10,9 @@ class _DeskLeft extends ConsumerWidget {
     final d = context.desk;
     final before = ref.watch(sentBeforeProvider);
     final spend = before.byTxid(txid);
+    if (spend == null && before.loaded) return const DeskPaymentNotFound();
     if (spend == null) {
-      return DeskDocumentPage(
-        crumb: 'Activity',
-        child: Padding(
-          padding: const EdgeInsets.only(top: 120),
-          child: Center(
-            child: before.loaded
-                ? DeskTitle(
-                    child: Text(
-                      'Payment not found',
-                      style: DesktopType.dialogTitle.copyWith(color: d.ink),
-                    ),
-                  )
-                : const DeskPulse(),
-          ),
-        ),
-      );
+      return const DeskLoading();
     }
     final hide = ref.watch(privacyModeProvider);
     return DeskDocumentPage(

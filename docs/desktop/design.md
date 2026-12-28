@@ -99,7 +99,13 @@ ours:
   of the content, the sidebar stays, and actions live in a frosted bottom bar. At large text the bar's
   note moves to the end of the page (it must be seen before approving), so the bar keeps to its buttons.
 - **Text can be selected** on payment, received and Receive pages; an address copies without its spaces.
-- **An empty page** is a `DeskArtScene` with one title, one line and one button.
+- **An empty page** is a `DeskArtScene` with one title, one line and one button (`DeskNothingHere`).
+  A payment, change or server that isn't here any more says so the same way, never as bare text.
+- **Lists of choices and facts** (vaults, servers, licenses, linked computers, protection) are
+  Settings' grouped cards, 720 wide, under a back chip (`DeskColumnPage`, `DeskGroup`, `DeskRow`).
+- **A button that stands alone** has an outline. A borderless one only sits beside an outlined or
+  filled button; alone it looks like indented text.
+- **Say a problem once**: the strip across the top leads to Status, so Status itself doesn't show it.
 - Window: default 1200×780, minimum 940×560 (no phone layout on a computer). Remove the
   560 px `AppColumn` wrapper for desktop (`app.dart:71`, `:360`).
 
@@ -232,6 +238,14 @@ ours:
     ones who stay are drawn together and named in full under **Will control the money**.
     `desk_change.dart`, `desk_change_plan.dart`, `desk_change_words.dart`, `desk_seats.dart`,
     `desk_join_change.dart`.
+
+37. **After setup and in Settings** (2026-12-28): the backup prompt and no backup use
+    the split page; password change is one narrow column; Vaults, Server and its move, Zcash
+    server, How it's protected, Linked computers, Diagnostic report and licenses use the grouped
+    cards; Payment request and Not approved here use the document. `desk_group.dart`, `desk_move.dart`,
+    `desk_vault_server.dart`, `desk_zcash_server.dart`, `desk_relay_picker.dart`,
+    `desk_payment_request.dart`, `desk_unapproved.dart`, `desk_linked_computers.dart`,
+    `desk_licenses.dart`.
 
 Every state each screen must handle (errors, sync failures, stages, worst-case data, access)
 is listed in [design-v1.md](design-v1.md) §8; build them in this look.

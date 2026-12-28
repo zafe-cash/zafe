@@ -1,3 +1,4 @@
+import 'desktop/desk_licenses.dart';
 import 'desktop/desk_group.dart';
 import 'core/platform/secure_screen.dart';
 import 'dart:async';
@@ -493,6 +494,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       path: '/diagnostics',
       pageBuilder: (_, _) => page(const DiagnosticsScreen(), desk: true),
     ),
+    if (isDesktopPlatform)
+      GoRoute(
+        path: '/licenses',
+        pageBuilder: (_, _) => page(const DeskLicenses(), desk: true),
+      ),
     GoRoute(
       path: '/status',
       pageBuilder: (_, _) => page(const SyncStatusScreen(), desk: true),
@@ -629,6 +635,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         '/vault-server',
         '/status',
         '/diagnostics',
+        '/licenses',
         '/computer-password',
       ].any(loc.startsWith);
       if (loc == '/payment-request' || loc == '/link') return null;

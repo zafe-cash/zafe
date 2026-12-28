@@ -171,7 +171,13 @@ extension _DeskStatus on _SyncStatusScreenState {
                 said.behind ||
                 said.offersServer) ...[
               const SizedBox(height: 14),
-              DeskNotice(title: said.title, body: said.body),
+              DeskNext(
+                said.title,
+                body: said.body,
+                icon: DeskIcons.warn,
+                tone: DeskTone.warn,
+                lifted: true,
+              ),
               if (said.unproven case final txid?)
                 DeskFact('Tx ID', txid, child: DeskTxId(txid: txid)),
             ],
@@ -360,16 +366,12 @@ extension _DeskStatus on _SyncStatusScreenState {
                     kind: DeskButtonKind.secondary,
                     onPressed: () => context.push('/zcash-server'),
                   ),
+                DeskButton(
+                  label: 'Diagnostic report',
+                  kind: DeskButtonKind.secondary,
+                  onPressed: () => context.push('/diagnostics'),
+                ),
               ],
-            ),
-            const SizedBox(height: 18),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: DeskButton(
-                label: 'Diagnostic report',
-                kind: DeskButtonKind.ghost,
-                onPressed: () => context.push('/diagnostics'),
-              ),
             ),
           ],
         ),

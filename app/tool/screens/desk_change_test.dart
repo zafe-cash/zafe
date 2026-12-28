@@ -354,7 +354,7 @@ void main() {
         '04-differ',
         () => signersWith(vault: JoiningVaultState()),
         path: '/setup',
-        act: (t) => _press(t, 'They don\'t match'),
+        act: (t) => pressSeen(t, 'They don\'t match'),
       ),
       DeskShot(
         '05-confirmed',

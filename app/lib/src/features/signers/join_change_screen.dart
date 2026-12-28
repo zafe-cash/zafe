@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'safety_words.dart';
 import '../backup/backup_prompt_screen.dart' show backupStatusProvider;
 
+import '../../desktop/desk_group.dart' show DeskLoading;
 import '../../desktop/desk_rows.dart';
 import '../../desktop/desktop_kit.dart';
 import '../../core/layout/mobile/seen_gate.dart';
@@ -330,7 +331,9 @@ class _JoinChangeState extends ConsumerState<JoinChangeScreen> {
     final vault = ref.watch(vaultProvider);
     final invite = vault.invite;
     if (invite == null || vault.activeId != _open) {
-      return const ZafeScreen(title: 'Joining', children: []);
+      return isDesktopPlatform
+          ? const DeskLoading()
+          : const ZafeScreen(title: 'Joining', children: []);
     }
     final info = rust.readJoinInvite(invite: invite.trim());
     rust.JoinPeer? proposer;

@@ -425,7 +425,11 @@ class DeskStepperRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(9),
         ),
         alignment: Alignment.center,
-        child: DeskIcon(icon, size: 14, color: ok ? d.ink : d.line),
+        child: DeskIcon(
+          icon,
+          size: 14,
+          color: ok ? d.ink : d.muted.withValues(alpha: 0.6),
+        ),
       ),
     );
     return Container(
@@ -554,9 +558,10 @@ class DeskWordGrid extends StatelessWidget {
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 22,
+                        width: MediaQuery.textScalerOf(context).scale(22),
                         child: Text(
                           '${i + 1}',
+                          softWrap: false,
                           style: DesktopType.body.copyWith(color: d.muted),
                         ),
                       ),

@@ -8,6 +8,7 @@ import '../features/received/received_row.dart' show receivedStatus;
 import '../providers/privacy_mode_provider.dart';
 import '../providers/received_provider.dart';
 import 'desk_activity_parts.dart' show deskWhen;
+import 'desk_group.dart';
 import 'desktop_frame.dart';
 import 'desk_select.dart';
 import 'desktop_kit.dart';
@@ -25,18 +26,9 @@ class DeskReceived extends ConsumerWidget {
     final received = ref.watch(receivedProvider);
     final r = received.byTxid(txid);
     final crumb = DeskLocation.of(context)?.place?.label ?? 'Activity';
+    if (r == null && received.loaded) return const DeskPaymentNotFound();
     if (r == null) {
-      return DeskPushedPage(
-        title: crumb,
-        child: Center(
-          child: received.loaded
-              ? Text(
-                  'Payment not found',
-                  style: DesktopType.section.copyWith(color: d.ink),
-                )
-              : const CircularProgressIndicator(strokeWidth: 2),
-        ),
-      );
+      return const DeskLoading();
     }
     final hide = ref.watch(privacyModeProvider);
     final status = receivedStatus(r);

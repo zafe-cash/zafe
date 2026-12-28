@@ -97,7 +97,11 @@ class DeskWelcomeScene extends StatelessWidget {
                     constraints: BoxConstraints(minHeight: h),
                     child: Center(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 40),
+                        padding: EdgeInsets.symmetric(
+                          vertical: corner == null
+                              ? 40
+                              : 40 + MediaQuery.textScalerOf(context).scale(16),
+                        ),
                         child: panel,
                       ),
                     ),

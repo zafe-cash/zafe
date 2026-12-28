@@ -712,8 +712,9 @@ Never checked on a real phone:
       Welcome, setup ceremony, scan dialog with webcam, every sheet as a dialog, mock frames
       17-24 (create, join, restore, first-run password, backup, recover, status, received,
       viewing key), 25-29 (security chip, Secure this computer, VM dialog, decline after a
-      restart, seat on another device). Unmocked pages (password change, server and move pages, diagnostics,
-      replace a device, backup prompt) are phone content in `DeskSubPage`. Not built: drag
+      restart, seat on another device). Every page a computer can open has its own layout since
+      2026-12-28 (backup prompt, password change, server and move pages, vaults, protection,
+      diagnostics, payment request, licenses), and a test keeps it so. Not built: drag
       and drop of a backup file (`desktop_drop` also ships Android and iOS code), ghost-text
       word completion in restore (completion runs on space and blur), search. Webcam view
       unverified on a real camera, macOS and Windows.

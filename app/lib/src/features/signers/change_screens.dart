@@ -61,6 +61,7 @@ import '../../core/formatting/zec_amount.dart';
 import '../../core/security/unlock_act.dart';
 import '../../desktop/desk_dial.dart';
 import '../../desktop/desk_document.dart';
+import '../../desktop/desk_group.dart';
 import '../../desktop/desk_trust.dart';
 import '../../desktop/desk_onboarding.dart';
 import '../../desktop/desk_scene.dart';
@@ -747,7 +748,9 @@ class _ChangePlanState extends ConsumerState<ChangePlanScreen> {
     final vault = ref.watch(vaultProvider);
     final summary = vault.summary;
     if (summary == null) {
-      return const ZafeScreen(title: 'Signers', children: []);
+      return isDesktopPlatform
+          ? const DeskLoading()
+          : const ZafeScreen(title: 'Signers', children: []);
     }
     final names = ref.watch(signerNamesProvider);
     final me = vault.myKeyHex;

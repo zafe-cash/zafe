@@ -48,7 +48,9 @@ class DeskStrip extends ConsumerWidget {
         onOther: followError == null ? null : () => context.push('/link'),
       );
     }
-    if (failure == null) return const SizedBox.shrink();
+    if (failure == null || DeskLocation.of(context)?.path == '/status') {
+      return const SizedBox.shrink();
+    }
     if (isOffline(failure)) {
       final synced = ref.watch(vaultProvider.select((v) => v.syncedAt));
       final id = ref.watch(vaultProvider.select((v) => v.activeId));

@@ -12,25 +12,13 @@ extension _DeskCreate on _CreateVaultScreenState {
     return DeskSplit(
       art: 'create_stones',
       artAlignment: const Alignment(-0.3, 0),
-      foot: Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          DeskActionButton(
-            alignStart: true,
-            label: 'Create vault',
-            large: true,
-            enabled: valid,
-            errorFallback: 'Couldn\'t create the vault. Try again.',
-            onPressed: _create,
-          ),
-          if (!_more)
-            DeskLink(
-              'More options',
-              onTap: () => _deskOpen(_windowKey, () => _more = true),
-            ),
-        ],
+      foot: DeskActionButton(
+        alignStart: true,
+        label: 'Create vault',
+        large: true,
+        enabled: valid,
+        errorFallback: 'Couldn\'t create the vault. Try again.',
+        onPressed: _create,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,6 +73,14 @@ extension _DeskCreate on _CreateVaultScreenState {
           ),
           const DeskNote(kPublicVaultNote),
           ..._deskLimit(d),
+          if (!_more)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DeskLink(
+                'More options',
+                onTap: () => _deskOpen(_windowKey, () => _more = true),
+              ),
+            ),
           if (_more) ...[
             DeskLabel('Approval window', key: _windowKey),
             DeskSegmented<int>(

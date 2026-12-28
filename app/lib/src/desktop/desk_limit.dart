@@ -518,9 +518,11 @@ class _DeskLimitChange extends ConsumerWidget {
     final change = policy.changes.where((c) => c.id == id).firstOrNull;
     final crumb = DeskLocation.of(context)?.place?.label ?? 'Home';
     if (change == null) {
-      return DeskDocumentPage(
-        crumb: crumb,
-        child: const DeskNext(kChangeOver, icon: DeskIcons.cross, lifted: true),
+      return const DeskNothingHere(
+        title: kChangeOver,
+        body: 'Spending limit shows what applies now.',
+        action: 'See the limit',
+        path: '/spending-policy',
       );
     }
     final view = _ChangeView(change, policy, ref);

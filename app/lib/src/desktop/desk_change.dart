@@ -84,23 +84,17 @@ extension _DeskChange on _ChangeScreenState {
   Widget _desk(MemberChangesState changes, rust.MemberChangeInfo? c) {
     final d = context.desk;
     if (c == null) {
-      return DeskDocumentPage(
-        crumb: 'Signers',
-        child: Padding(
-          padding: const EdgeInsets.only(top: 120),
-          child: Center(
-            child: changes.loaded || changes.error != null
-                ? DeskTitle(
-                    child: Text(
-                      changes.loaded ? kChangeOver : changes.error!,
-                      textAlign: TextAlign.center,
-                      style: DesktopType.dialogTitle.copyWith(color: d.ink),
-                    ),
-                  )
-                : const DeskPulse(),
-          ),
-        ),
-      );
+      if (changes.loaded || changes.error != null) {
+        return DeskNothingHere(
+          title: changes.loaded ? kChangeOver : 'Couldn\'t load this change',
+          body: changes.loaded
+              ? 'Signers shows who can send now.'
+              : changes.error!,
+          action: 'See the signers',
+          path: '/signers',
+        );
+      }
+      return const DeskLoading();
     }
     final input = changeInputOf(ref, c);
     final model = changePage(input);
@@ -506,7 +500,7 @@ extension _DeskChange on _ChangeScreenState {
         return DeskButton(
           key: key,
           label: b.label,
-          kind: DeskButtonKind.ghost,
+          kind: DeskButtonKind.secondary,
           onPressed: () => removeLeftVault(context, ref, c),
         );
     }

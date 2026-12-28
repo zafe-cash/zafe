@@ -40,14 +40,20 @@ class DeskEmpty extends ConsumerWidget {
       );
     }
     return DeskCard(
-      padding: const EdgeInsets.fromLTRB(28, 12, 28, 28),
+      padding: const EdgeInsets.all(28),
       child: Column(
         children: [
-          SizedBox(
-            height: 170,
-            child: SvgPicture.asset(
-              'assets/illustrations/empty_ledger_${dark ? 'dark' : 'light'}.svg',
-              fit: BoxFit.contain,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: 170,
+              child: AspectRatio(
+                aspectRatio: 1080 / 440,
+                child: SvgPicture.asset(
+                  'assets/illustrations/empty_ledger_${dark ? 'dark' : 'light'}.svg',
+                  fit: BoxFit.cover,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),

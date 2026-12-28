@@ -392,8 +392,10 @@ class _DeskLockScreenState extends State<DeskLockScreen>
                                       ? null
                                       : () => unawaited(_submit()),
                                 ),
-                                SizedBox(
-                                  height: 46,
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 46,
+                                  ),
                                   child: problem == null
                                       ? null
                                       : Padding(

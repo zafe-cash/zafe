@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/app_theme.dart';
+import 'desk_scene.dart';
 import 'desktop_frame.dart';
 import 'desktop_kit.dart';
 import 'desktop_page.dart';
@@ -235,25 +236,77 @@ class DeskChoiceRow extends StatelessWidget {
 }
 
 class DeskNothingHere extends StatelessWidget {
-  const DeskNothingHere({super.key, required this.title, required this.body});
+  const DeskNothingHere({
+    super.key,
+    required this.title,
+    required this.body,
+    this.action = 'Go to Home',
+    this.path = '/home',
+  });
 
   final String title;
   final String body;
+  final String action;
+  final String path;
 
   @override
-  Widget build(BuildContext context) => DeskColumnPage(
-    title: title,
-    sub: body,
-    children: [
-      Align(
-        alignment: Alignment.centerLeft,
-        child: DeskButton(
-          label: 'Go to Home',
-          kind: DeskButtonKind.secondary,
-          onPressed: () => context.go('/home'),
+  Widget build(BuildContext context) {
+    final d = context.desk;
+    return DeskPushedPage(
+      title: DeskLocation.of(context)?.place?.label ?? 'Back',
+      child: DeskArtScene(
+        art: 'empty_ledger',
+        maxWidth: 560,
+        child: Column(
+          children: [
+            const SizedBox(height: 28),
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: DesktopType.wordsTitle.copyWith(color: d.ink),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: DesktopType.lede.copyWith(color: d.inkSecondary),
+            ),
+            const SizedBox(height: 24),
+            DeskButton(
+              label: action,
+              kind: DeskButtonKind.secondary,
+              onPressed: () => context.go(path),
+            ),
+          ],
         ),
       ),
-    ],
+    );
+  }
+}
+
+class DeskLoading extends StatelessWidget {
+  const DeskLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) => DeskPushedPage(
+    title: DeskLocation.of(context)?.place?.label ?? 'Back',
+    child: const Center(child: DeskPulse()),
+  );
+}
+
+class DeskPaymentNotFound extends StatelessWidget {
+  const DeskPaymentNotFound({super.key});
+
+  @override
+  Widget build(BuildContext context) => const DeskNothingHere(
+    title: 'Payment not found',
+    body:
+        'It may belong to another vault, or this computer is still catching up.',
+    action: 'See all activity',
+    path: '/activity',
   );
 }
 

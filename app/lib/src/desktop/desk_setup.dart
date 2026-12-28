@@ -28,7 +28,7 @@ extension _DeskSetup on _SetupScreenState {
         gold: true,
         onBack: _keysReady ? null : back,
         backdrop: Opacity(
-          opacity: wait == null ? 1 : artBehindWords(context),
+          opacity: _keysReady ? 1 : artBehindWords(context),
           child: KeyShardsArt(
             piecesOnly: true,
             assembled: _keysReady,
@@ -176,7 +176,9 @@ extension _DeskSetup on _SetupScreenState {
                   Text(
                     problem,
                     textAlign: TextAlign.center,
-                    style: DesktopType.body.copyWith(color: d.destructiveText),
+                    style: DesktopType.body.copyWith(
+                      color: _tapError == null ? d.goldText : d.destructiveText,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 34),
@@ -266,8 +268,8 @@ extension _DeskSetup on _SetupScreenState {
                   me: me,
                   waiting: const [],
                   doneWord: 'joined',
-                  canName: true,
-                  expected: info.members,
+                  canName: !gone,
+                  expected: gone ? members.length : info.members,
                 ),
                 if (problem != null) ...[
                   const SizedBox(height: 18),
@@ -523,7 +525,9 @@ class DeskCeremony extends StatelessWidget {
                 ),
               ),
             ],
-            Positioned.fill(child: child),
+            Positioned.fill(
+              child: backdrop == null ? _UnderSteps(child: child) : child,
+            ),
             Positioned(
               top: 22,
               left: 0,
@@ -559,6 +563,27 @@ class DeskCeremony extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _UnderSteps extends StatelessWidget {
+  const _UnderSteps({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = 24 + MediaQuery.textScalerOf(context).scale(22);
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: [0, steps / rect.height, (steps + 10) / rect.height],
+        colors: const [Color(0x00000000), Color(0x00000000), Color(0xFF000000)],
+      ).createShader(rect),
+      child: child,
     );
   }
 }

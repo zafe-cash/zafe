@@ -19,6 +19,7 @@ const _framed = [
   '/replace-signer',
   '/computer-password',
   '/diagnostics',
+  '/licenses',
   '/status',
   '/vault-server',
   '/vaults',

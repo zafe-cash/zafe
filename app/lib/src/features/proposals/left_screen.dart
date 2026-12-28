@@ -18,6 +18,7 @@ import 'past_words.dart';
 import '../../core/privacy/privacy_mask.dart';
 import '../../core/security/desktop_secrets.dart' show isDesktopPlatform;
 import '../../desktop/desk_document.dart';
+import '../../desktop/desk_group.dart';
 import '../../desktop/desk_payment.dart' show DeskTxId;
 import '../../desktop/desktop_kit.dart';
 import '../../rust/api/vault_ops.dart' show UnloggedSpend;

@@ -223,11 +223,7 @@ class _DeskSettings extends ConsumerWidget {
               ),
               DeskRow(
                 label: 'Open-source licenses',
-                onTap: () => showLicensePage(
-                  context: context,
-                  applicationName: 'Zafe',
-                  applicationVersion: _appVersion,
-                ),
+                onTap: () => context.push('/licenses'),
               ),
             ],
           ),

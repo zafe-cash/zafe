@@ -49,6 +49,7 @@ import '../../core/security/unlock_act.dart';
 import '../../core/storage/member_names.dart';
 import '../../desktop/desk_dial.dart';
 import '../../desktop/desk_document.dart';
+import '../../desktop/desk_group.dart';
 import '../../desktop/desk_trust.dart';
 import '../../desktop/desk_scene.dart' show deskIsShort;
 import '../../desktop/desktop_dialog.dart' show DeskDialog, showDeskDialog;
@@ -954,7 +955,9 @@ class _PolicyEditorState extends ConsumerState<PolicyEditorScreen> {
     final summary = ref.watch(vaultProvider).summary;
     final clock = ref.watch(chainClockProvider);
     if (policy == null || summary == null) {
-      return const ZafeScreen(title: kLimitTitle, children: []);
+      return isDesktopPlatform
+          ? const DeskLoading()
+          : const ZafeScreen(title: kLimitTitle, children: []);
     }
     final now = policy.now;
     if (!_seeded) {
