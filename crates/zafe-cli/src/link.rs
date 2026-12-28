@@ -269,8 +269,8 @@ pub async fn run(cmd: LinkCmd, home: &Home, relay: &RelayClient, server: &str) -
         LinkCmd::Drafts => {
             let (me, material) = (home.identity()?, home.material()?);
             for reader in phone::linked(relay, &me, &material).await? {
-                let label = material.label();
-                let (drafts, _) = draft::drafts(relay, &me, label, &reader.reader, now()).await?;
+                let ids = material.ids();
+                let (drafts, _) = draft::drafts(relay, &me, ids, &reader.reader, now()).await?;
                 for draft in drafts.live {
                     println!("draft {}", draft.uri);
                 }

@@ -253,7 +253,7 @@ pub fn link_drafts(
             .iter()
             .filter(|r| !r.revoked && mine.contains(&r.reader.sig_pk))
         {
-            let (drafts, dropped) = draft::drafts(&relay, &me, m.label(), &r.reader, now()).await?;
+            let (drafts, dropped) = draft::drafts(&relay, &me, m.ids(), &r.reader, now()).await?;
             if clean {
                 let mut gone = drafts.stale.clone();
                 gone.extend(dropped);

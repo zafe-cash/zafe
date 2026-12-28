@@ -214,8 +214,7 @@ impl Computer<'_> {
 
     pub async fn send_draft(&self, uri: &str, now_secs: u64) -> Result<(), PayError> {
         self.still_current()?;
-        let (owner, label) = (&self.view.owner, self.view.label());
-        Ok(draft::send_draft(self.relay, self.me, owner, label, uri, now_secs).await?)
+        Ok(draft::send_draft(self.relay, self.me, self.view, uri, now_secs).await?)
     }
 
     pub async fn follow<S: ChainServer>(

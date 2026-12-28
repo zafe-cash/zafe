@@ -1,7 +1,14 @@
+use serde::{Deserialize, Serialize};
 use zafe_proto::{Identity, IdentityPublic, MailboxId};
 
-use super::{ack, read, send, LinkError, LinkMessage, Received, CODE_CLOCK_SKEW_SECS};
-use crate::node::NodeError;
+use super::{
+    ack, draft_context, read, send, LinkError, LinkMessage, Received, CODE_CLOCK_SKEW_SECS,
+};
+use crate::{
+    node::{NodeError, VaultIds},
+    pq::{PqKeys, PqPublic},
+    view::ViewMaterial,
+};
 
 pub const DRAFT_LIFETIME_SECS: u64 = 600;
 pub const DRAFT_MAX_URI_BYTES: usize = 2048;
@@ -19,11 +26,37 @@ fn well_formed(uri: &str) -> bool {
             .is_some_and(|s| s.eq_ignore_ascii_case(DRAFT_SCHEME))
 }
 
+#[derive(Serialize, Deserialize)]
+struct DraftBody {
+    uri: String,
+    created_at: u64,
+}
+
+impl DraftBody {
+    fn seal(&self, to: &PqPublic, context: &[u8]) -> LinkMessage {
+        let plain = postcard::to_allocvec(self).expect("encodable");
+        LinkMessage::Draft {
+            sealed: to.seal(context, &plain, &mut rand::rngs::OsRng),
+        }
+    }
+
+    fn open(keys: &PqKeys, context: &[u8], sealed: &[u8]) -> Option<Self> {
+        postcard::from_bytes(&keys.open(context, sealed).ok()?).ok()
+    }
+}
+
+fn phone_key(view: &ViewMaterial) -> Result<PqPublic, NodeError> {
+    let member = view
+        .descriptor
+        .member(&view.owner.sig_pk)
+        .ok_or(LinkError::OwnerLeft)?;
+    PqPublic::from_bytes(&member.pq_key).map_err(|e| NodeError::Protocol(e.to_string()))
+}
+
 pub async fn send_draft(
     relay: &crate::relay_client::RelayClient,
     me: &Identity,
-    member: &IdentityPublic,
-    label: MailboxId,
+    view: &ViewMaterial,
     uri: &str,
     now: u64,
 ) -> Result<(), NodeError> {
@@ -34,11 +67,13 @@ pub async fn send_draft(
     if !well_formed(uri) {
         return Err(LinkError::BadDraft.into());
     }
-    let draft = LinkMessage::Draft {
+    let draft = DraftBody {
         uri: uri.to_owned(),
         created_at: now,
     };
-    send(relay, me, member, label, &draft).await
+    let context = draft_context(me.public(), &view.owner, view.ids());
+    let sealed = draft.seal(&phone_key(view)?, &context);
+    send(relay, me, &view.owner, view.label(), &sealed).await
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,7 +96,7 @@ pub struct Drafts {
     pub stale: Vec<u64>,
 }
 
-pub fn sort(messages: Vec<Received>, now: u64) -> Drafts {
+fn sort(messages: Vec<Received>, keys: &PqKeys, context: &[u8], now: u64) -> Drafts {
     let mut out = Drafts::default();
     for Received {
         id,
@@ -69,7 +104,11 @@ pub fn sort(messages: Vec<Received>, now: u64) -> Drafts {
         message,
     } in messages
     {
-        let LinkMessage::Draft { uri, created_at } = message else {
+        let LinkMessage::Draft { sealed } = message else {
+            continue;
+        };
+        let Some(DraftBody { uri, created_at }) = DraftBody::open(keys, context, &sealed) else {
+            out.stale.push(cursor);
             continue;
         };
         let draft = Draft {
@@ -91,12 +130,15 @@ pub fn sort(messages: Vec<Received>, now: u64) -> Drafts {
 pub async fn drafts(
     relay: &crate::relay_client::RelayClient,
     me: &Identity,
-    label: MailboxId,
+    ids: VaultIds,
     reader: &IdentityPublic,
     now: u64,
 ) -> Result<(Drafts, Vec<u64>), NodeError> {
-    let inbox = read(relay, me, label, reader).await?;
-    Ok((sort(inbox.messages, now), inbox.dropped))
+    let inbox = read(relay, me, ids.label, reader).await?;
+    let keys = PqKeys::derive(me.seeds());
+    let context = draft_context(reader, me.public(), ids);
+    let drafts = sort(inbox.messages, &keys, &context, now);
+    Ok((drafts, inbox.dropped))
 }
 
 pub async fn clear(
@@ -110,7 +152,18 @@ pub async fn clear(
 
 #[cfg(test)]
 mod tests {
+    use zafe_proto::IdentitySeeds;
+
     use super::*;
+
+    const CONTEXT: &[u8] = b"this computer, this phone, this vault";
+
+    fn phone() -> PqKeys {
+        PqKeys::derive(&IdentitySeeds {
+            sig_seed: [1; 32],
+            enc_seed: [2; 32],
+        })
+    }
 
     fn received(cursor: u8, message: LinkMessage) -> Received {
         Received {
@@ -121,15 +174,21 @@ mod tests {
     }
 
     fn draft(uri: &str, created_at: u64) -> LinkMessage {
-        LinkMessage::Draft {
+        DraftBody {
             uri: uri.into(),
             created_at,
         }
+        .seal(phone().public(), CONTEXT)
     }
 
     #[test]
     fn drafts_live_ten_minutes_on_the_phones_clock() {
         let now = 10_000;
+        let elsewhere = DraftBody {
+            uri: "zcash:u1e?amount=1".into(),
+            created_at: now,
+        }
+        .seal(phone().public(), b"another vault");
         let sorted = sort(
             vec![
                 received(1, draft("zcash:u1a?amount=1", now - 10)),
@@ -139,12 +198,15 @@ mod tests {
                 received(5, draft(&format!("zcash:{}", "a".repeat(3000)), now)),
                 received(6, LinkMessage::Sync { names: vec![] }),
                 received(7, draft("ZCASH:u1d?amount=2", now - 5)),
+                received(8, elsewhere),
             ],
+            &phone(),
+            CONTEXT,
             now,
         );
         let live: Vec<u64> = sorted.live.iter().map(|d| d.cursor).collect();
         assert_eq!(live, vec![7, 1]);
-        assert_eq!(sorted.stale, vec![2, 3, 4, 5]);
+        assert_eq!(sorted.stale, vec![2, 3, 4, 5, 8]);
         assert_eq!(sorted.live[1].expires_at(), now - 10 + DRAFT_LIFETIME_SECS);
     }
 
@@ -158,6 +220,6 @@ mod tests {
             "x".repeat(DRAFT_MAX_URI_BYTES)
         )));
         let biggest = draft(&format!("zcash:{}", "x".repeat(DRAFT_MAX_URI_BYTES - 6)), 1);
-        assert!(biggest.to_padded().len() <= 3 * super::super::LINK_PAD_BYTES);
+        assert!(biggest.to_padded().len() <= 4 * super::super::LINK_PAD_BYTES);
     }
 }

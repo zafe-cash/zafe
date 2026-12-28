@@ -32,9 +32,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Review round 8, people (2026-12-25): six words per pair and at most 256 pairs, names after the words, the
       move's create token under ML-KEM, one strength check for typed passphrases and the computer's password, a
       warning on Receive when the money left for an unknown address. Sums in `docs/member-changes.md` "Odds".
-- [ ] Linked computers: drafts and the names synced to the computer are sealed to X25519 only
-      (`LinkMessage::{Draft, Sync}`), so someone who records them now could read them with a quantum computer
-      later. Seal them under ML-KEM like the link's material.
+- [x] Linked computers: a draft is sealed to the phone's ML-KEM key from the signed descriptor, bound to this
+      computer, phone and vault (2026-12-28, `link/draft.rs`). Names were never sent (`LinkMessage::Sync` is unused).
 - [x] The computer's Receive page and its word pages show the round 8 facts (`addressLeftProvider`,
       `hasStarted`, `crowd`).
 - [ ] An empty vault that changed signers leaves no trace on the chain, so an old backup on a server that
@@ -325,8 +324,8 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [ ] **(you)** The new server: pick its name, then steps 3 to 7 of `two-servers.md`. Don't merge `bonsai`
       into `main` before them.
 - [ ] No alert when a server is down or its disk fills up, for either server.
-- [ ] NU8 in `ths` for regtest: `feat/nu8` in `~/zcash/thus-spoke-zakura`, not posted; conflicts with
-      ths#479.
+- [ ] NU8 in `ths` for regtest: posted 2026-12-28, thus-spoke-zakura#486 (and #308, `start -d`). Until a release has it,
+      the scripts take `THS` and `THS_RUNTIME_DIR` (build of `feat/nu8-ztreamer`).
 - [ ] Waits on others: the Bonsai audit. Useful: librustzcash#3783, and a `zcash_keys` release with #3777 (merged) and
       #3852 (open), which replaces our own ZIP 48 policy encoding and identifier (`zafe-bonsai/src/vault.rs`). Our issue: librustzcash#3825 (lock time silently ignored); offer to write the PR once a maintainer replies.
 

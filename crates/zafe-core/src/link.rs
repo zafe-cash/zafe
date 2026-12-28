@@ -26,6 +26,7 @@ const NONCE_KEY_PERSONAL: &[u8; 16] = b"Zafe_LinkNonceK_";
 const NONCE_PERSONAL: &[u8; 16] = b"Zafe_LinkNonce__";
 const MATERIAL_CONTEXT: &[u8] = b"Zafe link view material v1";
 const NEXT_CONTEXT: &[u8] = b"Zafe link next vault v1";
+const DRAFT_CONTEXT: &[u8] = b"Zafe link draft v1";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum LinkError {
@@ -198,6 +199,10 @@ pub fn next_context(reader: &IdentityPublic, member: &IdentityPublic, old: Vault
     sealing_context(NEXT_CONTEXT, reader, member, old)
 }
 
+pub fn draft_context(reader: &IdentityPublic, member: &IdentityPublic, ids: VaultIds) -> Vec<u8> {
+    sealing_context(DRAFT_CONTEXT, reader, member, ids)
+}
+
 fn sealing_context(
     label: &[u8],
     reader: &IdentityPublic,
@@ -231,8 +236,7 @@ pub enum LinkMessage {
         names: Vec<([u8; 32], String)>,
     },
     Draft {
-        uri: String,
-        created_at: u64,
+        sealed: Vec<u8>,
     },
     Moved {
         to: String,
@@ -491,8 +495,7 @@ mod tests {
                 sealed: vec![1; 3000],
             },
             LinkMessage::Draft {
-                uri: "zcash:u1x?amount=1".repeat(100),
-                created_at: 7,
+                sealed: vec![2; 1800],
             },
             LinkMessage::Moved {
                 to: "https://relay.example".into(),

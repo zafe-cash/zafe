@@ -375,7 +375,7 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   (`mailboxes.restored_bytes`; 7-11 migrate).
   Linked computers (2026-12-25): `before` in `ViewMaterial` (it was `VIEW_MATERIAL` 3 on its own
   branch; 4 has it and the new descriptor), new `LINK_READER` 1, and `NextVault` appended to
-  `LINK_MESSAGE` 1 (phone to computer only; no desktop build has shipped).
+  `LINK_MESSAGE` 1 (no desktop build has shipped, so `Draft` became ML-KEM-sealed without a bump, 2026-12-28; nothing sends `Sync`).
   2026-12-26, no start height any more (`birthday_height` left `Terms` and `VaultDescriptor`): `INVITE` 5,
   `DESCRIPTOR` 5, `VAULT_EVENT` 18, `VAULT_MATERIAL` 6, `VIEW_MATERIAL` 5, `CHANGE_MESSAGE` 3, no older reader;
   `CHAIN_COPY` 5 has the same layout, but an older copy or check may have started too late, so it is read again; 6 keeps each spend's verdict (never written before its signatures were checked).

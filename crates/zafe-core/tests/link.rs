@@ -966,8 +966,7 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
     link::draft::send_draft(
         &linked.computer,
         linked.pending.identity(),
-        &linked.view.owner,
-        linked.view.label(),
+        &linked.view,
         uri,
         now(),
     )
@@ -977,8 +976,7 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
         link::draft::send_draft(
             &linked.computer,
             linked.pending.identity(),
-            &linked.view.owner,
-            linked.view.label(),
+            &linked.view,
             "zafe-link-v1:00",
             now(),
         )
@@ -990,8 +988,7 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
         link::draft::send_draft(
             &linked.computer,
             linked.pending.identity(),
-            &linked.view.owner,
-            linked.view.label(),
+            &linked.view,
             &over,
             now(),
         )
@@ -1000,7 +997,17 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
     ));
 
     let before = relay.inbox(me, m.label(), 0).await.unwrap();
-    let (drafts, _) = link::draft::drafts(&relay, me, m.label(), &reader, now())
+    let under_x25519: Vec<u8> = before
+        .iter()
+        .filter(|(_, e)| e.header.kind == zafe_proto::Kind::Draft)
+        .flat_map(|(_, e)| e.open(me, &reader).unwrap())
+        .collect();
+    assert!(!under_x25519.is_empty());
+    assert!(
+        !under_x25519.windows(12).any(|w| w == b"draftaddress"),
+        "the payee is readable without the post-quantum key"
+    );
+    let (drafts, _) = link::draft::drafts(&relay, me, m.ids(), &reader, now())
         .await
         .unwrap();
     assert_eq!(drafts.live.len(), 1);
@@ -1023,7 +1030,7 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
     let (late, _) = link::draft::drafts(
         &relay,
         me,
-        m.label(),
+        m.ids(),
         &reader,
         now() + link::draft::DRAFT_LIFETIME_SECS,
     )
@@ -1035,7 +1042,7 @@ async fn a_draft_reaches_the_phone_untouched_until_it_acts() {
     link::draft::clear(&relay, me, m.label(), &[drafts.live[0].cursor])
         .await
         .unwrap();
-    let (gone, _) = link::draft::drafts(&relay, me, m.label(), &reader, now())
+    let (gone, _) = link::draft::drafts(&relay, me, m.ids(), &reader, now())
         .await
         .unwrap();
     assert!(gone.live.is_empty() && gone.stale.is_empty());
