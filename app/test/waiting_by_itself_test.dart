@@ -156,10 +156,7 @@ void main() {
     await tester.tap(find.text('Propose and approve'));
     await settleTaps(tester);
     final shown = shownText(tester);
-    expect(
-      shown,
-      contains('An earlier payment to this address may still go out'),
-    );
+    expect(shown, contains('You may pay this address twice.'));
     expect(shown, isNot(contains('failed the check')));
   });
 }

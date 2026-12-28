@@ -227,9 +227,9 @@ A server can keep a cancel (or a move to new signers) to itself, show it as mine
 that was cancelled. (Review 12a: it could send that one and the one made in its place, 16 ZEC for 8 under a limit
 of 10.) Two layers answer this.
 
-**1. By construction** (`spending::Ended`, `Facts::ended`). A payment that lost its coins to another transaction,
-isn't surely past its expiry (+ 30 blocks) may still go out until two servers confirm what took its
-coins, whoever signed it. A coin that one
+**1. By construction** (`spending::Ended`, `Facts::ended`). A payment that lost its coins to another transaction
+may still go out until two servers confirm what took its coins, whoever signed it. Past its expiry (+ 30 blocks) it
+counts to the limit no more; the rest is under "A payment that ran out while a server hid it". A coin that one
 of its own coins became (what the cancel or the move paid, and change from that) exists only if it did *not* go
 out. So a transaction that spends such a coin can never be mined beside it: the network refuses one of the two.
 
@@ -248,8 +248,7 @@ out. So a transaction that spends such a coin can never be mined beside it: the 
 - The page's "used this period" doesn't count ended payments. The next payment usually spends the returned coin, and
   then only the larger counts, so showing both would mislead. The review shows what counts for that payment.
 - **No such coin left** (spent, or held by another payment): over the limit the new payment waits, as any other. To
-  the same payee the phone warns until the ended one is surely past its expiry or a second server confirms
-  (layer 2).
+  the same payee the phone warns until a second server confirms (layer 2), past its expiry too.
 - **Nobody can block others with it**: an ended payment only matters with k approvals or this phone's own. It holds
   no coins.
 - **Member changes**: payments of the earlier vault count the same way for those who were there. A phone restored from
@@ -274,13 +273,22 @@ signatures. While that cancel waits and the payment has fewer than k approvals, 
 cancel has k, its coins stay with it: a new payment to that payee takes other coins and the phone warns, or it has to wait for
 the money.
 
-**A payment that ran out while a server hid it** (`Facts::ran_out_unseen`): it had k approvals, it is past its time
-and one of its coins still looks unspent. A new payment to the same address has to spend one of its coins, if one is
-free. It doesn't count to the limit.
+**A payment that ran out while a server hid it** (`Facts::ran_out_unconfirmed`): it has a signature, it is past its
+expiry (+ 30 blocks), and the server doesn't show it as mined. One server's word doesn't end it: k − 1 dishonest members
+can finish a payment that has one honest signature, and the server can hide it or show its coin as spent by something
+else. It stays on the list until one of these:
+
+- the server shows it as mined
+- a second server that is itself past that height doesn't have it, or shows what took its coins 30 blocks deep
+
+Until then a new payment to the same address spends one of its coins, or one that came from them, where one fits; then only
+one of the two can be mined and nothing is asked. Otherwise the phone warns ("may have gone out"). It doesn't count to
+the limit. With one server (test network, own server) the list has no other end: any date or any "spent elsewhere" would
+be that server's word again.
 
 **2. A second server of another operator** (`second_server`). After each read the app sends the kept cancels to it,
 and asks it for single transactions by ID (`GetTransaction`): the cancel, move or payment that ended something. If it
-doesn't show a cancel, it asks for the cancelled payment too.
+doesn't show a cancel, it asks for the cancelled payment too. A payment that ran out unseen is asked for by its own ID.
 
 - What it proves: that a second operator says the same. The bytes must hash to the ID, but the height is that
   server's word. It is not proof of work, and two operators can be wrong together.
@@ -288,8 +296,8 @@ doesn't show a cancel, it asks for the cancelled payment too.
   keeps counting.
 - What it learns: the IDs, so the vault's address and that these payments belong together, and the IP address unless Tor
   is on. It is reached through the same Tor route, and not at all when Tor can't connect.
-- It never holds anything up: it is asked after the screen has its data, for a minute at most, 8 cancels and 16
-  questions at a time (each at most one more), the same one at most once per 25 seconds (a block). Down or behind means "one server confirmed it".
+- It never holds anything up: it is asked after the screen has its data, for a minute at most, 8 cancels, 16
+  questions (each at most one more) and 8 payments that ran out at a time, the same one at most once per 25 seconds (a block). Down or behind means "one server confirmed it".
 - Only with a server from the app's list. Someone with their own server isn't sent to another operator without being
   asked. The test network has one operator, regtest none. There, layer 1 stands alone.
 - If the second shows the cancelled payment as sent, or doesn't show a payment that is 30 blocks deep on the first,

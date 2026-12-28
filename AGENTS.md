@@ -304,8 +304,7 @@ either. The ones that lose money when broken:
   The list counts signatures of the transaction, never one record's author or approvals. Never show such a payment as safe.
   `Facts::still_replaced` drops replaced payments that expired, or later approvals fail. After changing the planner run
   the adversary test with more seeds: `ZAFE_TWICE_SEEDS=240 cargo test -p zafe-core --test paid_twice` (`ZAFE_TWICE_FIRST_SEED`,
-  `ZAFE_TWICE_SHRINK=1` for a short story). Known to fail: a lying server that hides a payment until past its expiry
-  (tracker), and `Stuck` where a dishonest combine claims every coin.
+  `ZAFE_TWICE_SHRINK=1` for a short story). Known to fail: `Stuck` where a dishonest combine claims every coin.
 - **New payments avoid coins of open ones** (`coins_for_payment`), or two proposals made at once collide. So does the
   coin that rules out an ended payment, if there is a choice; a replaced payment's coin is always the largest, so that
   two repeats of it collide on purpose.
