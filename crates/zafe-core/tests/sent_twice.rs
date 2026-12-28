@@ -721,6 +721,29 @@ async fn a_server_cant_confirm_itself() {
 }
 
 #[tokio::test]
+async fn one_signature_that_ran_out_ties_up_its_coin_or_warns() {
+    let (mut members, shown, address) = members_seeing(1243, &[30 * ZEC]).await;
+    let first = members[0].pay(8 * ZEC).await;
+    let_blocks_pass(&shown, &mut members, 40_000);
+    shown.fund(&address, &[31 * ZEC]);
+    let again = members[1].pay(8 * ZEC).await;
+    let shares_a_coin = members[1]
+        .at(async |desk| {
+            let coins = |id| desk.state().payment(id).unwrap().live.coins.clone();
+            let theirs = coins(&first);
+            coins(&again).iter().any(|coin| theirs.contains(coin))
+        })
+        .await;
+    assert!(shares_a_coin);
+    members[2].approve(again).await;
+    let paid_too = members[1].try_to_pay(SHOP, 8 * ZEC).await;
+    assert!(
+        matches!(paid_too, Err(PayError::MayPayTwice(found)) if found.payment == first),
+        "{paid_too:?}"
+    );
+}
+
+#[tokio::test]
 async fn money_held_by_a_later_payment_only_warns_until_a_second_server_agrees() {
     let (mut members, shown, address) = members_seeing(1230, &[30 * ZEC]).await;
     let mut kept = Vec::new();

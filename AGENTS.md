@@ -301,6 +301,8 @@ either. The ones that lose money when broken:
   (`Facts::earlier_to`, `may_pay_twice`; spec "Paying the same payee again"): the new payment spends a coin of
   each where it fits, every approver's phone asks its own list, and what isn't ruled out is one sentence with Wait or
   Pay anyway. Warn, never refuse; an approval is final, so nothing may need an earlier approver's phone again.
+  A signed payment that expired leaves the list only once it is mined or a second server past that height lacks it
+  (`ran_out_unconfirmed`); one server's word never ends it.
   The list counts signatures of the transaction, never one record's author or approvals. Never show such a payment as safe.
   `Facts::still_replaced` drops replaced payments that expired, or later approvals fail. After changing the planner run
   the adversary test with more seeds: `ZAFE_TWICE_SEEDS=240 cargo test -p zafe-core --test paid_twice` (`ZAFE_TWICE_FIRST_SEED`,
