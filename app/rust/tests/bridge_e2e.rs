@@ -45,7 +45,7 @@ fn ths(args: &[&str]) {
 }
 
 fn mine(blocks: u32) {
-    const AT_ONCE: u32 = 1000;
+    const AT_ONCE: u32 = 500;
     let end = vault::chain_tip(server()).unwrap() + blocks;
     for left in (1..=blocks).rev().step_by(AT_ONCE as usize) {
         let part = left.min(AT_ONCE);

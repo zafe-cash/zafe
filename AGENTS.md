@@ -779,7 +779,8 @@ reads through `linked_seat.rs`; every acting call answers `OnYourPhone` (`VaultS
   offset (multiple of 10). `down.sh` stops it. Unused until the new vault's end-to-end test, which needs
   NU8 (`feat/nu8` in `~/zcash/thus-spoke-zakura`).
 - Fund with `fund.sh <ua> [notes]` (5 ZEC each, + 12 blocks); one note per concurrently open
-  proposal. Mine with `ths --name <name> mine N`. Every start is a fresh chain
+  proposal. Mine with `ths --name <name> mine N`. With ztreamer (ths after 0.5.1) keep N
+  under 1,000: a larger batch jams its index for good ("canonical head source is stale"). Every start is a fresh chain
   (`app-harness.sh resume` refunds). Restarting the node rewinds the last ~100 blocks.
 
 ## App essentials (details: `docs/app-notes.md`)
