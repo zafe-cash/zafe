@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use zafe_core::{
     chain_access::{Lightwalletd, VaultFiles},
@@ -21,8 +21,8 @@ use crate::{
         vault::{identity, runtime},
     },
     desk::{
-        compare_heights, files_dir, forget, hear_a_second_server, now_on, recent, remember, turn,
-        Key,
+        begun_since, compare_heights, files_dir, forget, hear_a_second_server, now_on, recent,
+        remember, turn, Key,
     },
     seen::Seen,
 };
@@ -90,27 +90,50 @@ impl LinkedSeat {
         lightwalletd_url: &str,
         show: impl FnOnce(&Reading) -> Result<T, ZafeError>,
     ) -> Result<T, ZafeError> {
+        self.unless_answered(lightwalletd_url, || None, show)
+    }
+
+    fn unless_answered<T>(
+        &self,
+        lightwalletd_url: &str,
+        answer: impl FnOnce() -> Option<T>,
+        show: impl FnOnce(&Reading) -> Result<T, ZafeError>,
+    ) -> Result<T, ZafeError> {
         runtime().block_on(async {
             let turn = turn(self.key);
             let _turn = turn.lock().await;
+            if let Some(answer) = answer() {
+                return Ok(answer);
+            }
+            let began = Instant::now();
             forget(&self.key);
             let (mut server, now) = self.server(lightwalletd_url).await?;
             let seen = Box::pin(self.computer().read(&mut server, now))
                 .await
                 .map_err(watching)?;
-            remember(self.key, Arc::new(self.look(&seen)?));
+            let overview = Arc::new(self.look(&seen)?);
+            remember(self.key, began, lightwalletd_url, overview);
             show(&seen)
         })
     }
 
     pub fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
-        self.read(lightwalletd_url, |seen| Ok(Arc::new(self.look(seen)?)))
+        let asked = Instant::now();
+        self.unless_answered(
+            lightwalletd_url,
+            || begun_since(&self.key, asked, lightwalletd_url),
+            |seen| Ok(Arc::new(self.look(seen)?)),
+        )
     }
 
     pub fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
         match recent(&self.key) {
             Some(overview) => Ok(overview),
-            None => self.overview(lightwalletd_url),
+            None => self.unless_answered(
+                lightwalletd_url,
+                || recent(&self.key),
+                |seen| Ok(Arc::new(self.look(seen)?)),
+            ),
         }
     }
 

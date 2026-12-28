@@ -672,3 +672,24 @@ async fn a_restored_backup_refuses_a_relay_with_a_shorter_history() {
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_relay_on_a_used_address_gets_every_setup_message() {
+    let mut address = "127.0.0.1:0".parse().unwrap();
+    for _ in 0..2 {
+        let listener = tokio::net::TcpListener::bind::<std::net::SocketAddr>(address)
+            .await
+            .unwrap();
+        address = listener.local_addr().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let served = tokio::spawn(async move {
+            tokio::select! {
+                served = axum::serve(listener, Relay::new().router()) => served.unwrap(),
+                _ = stopped => {}
+            }
+        });
+        make_vault(&RelayClient::new(format!("http://{address}")).with_log_cache(None)).await;
+        stop.send(()).unwrap();
+        served.await.unwrap();
+    }
+}

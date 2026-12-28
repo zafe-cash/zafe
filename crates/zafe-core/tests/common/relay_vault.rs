@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     time::Duration,
@@ -208,8 +208,10 @@ pub async fn vault_at(
     vault_with(relay, t, n, seed, regtest_terms()).await
 }
 
+static SETUPS: AtomicU64 = AtomicU64::new(0);
+
 pub async fn setup_at(relay: &RelayClient, t: u16, n: u16, seed: u64, terms: Terms) -> Setup {
-    let mut rng = StdRng::seed_from_u64(seed);
+    let mut rng = StdRng::seed_from_u64(seed + 1_000 * SETUPS.fetch_add(1, Ordering::Relaxed));
     let ids: Vec<Identity> = (0..n).map(|_| Identity::generate(&mut rng)).collect();
     let invite = create_vault(relay, &ids[0], "Grants", t, n, terms, &mut rng)
         .await

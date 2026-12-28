@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
 use rand::rngs::OsRng;
@@ -23,14 +23,13 @@ use crate::{
         vault::{identity, material, runtime, vault_relay},
         vault_ops::MoneyOut,
     },
+    kept_read::KeptRead,
     seen::Seen,
 };
 
-const RECENT: Duration = Duration::from_secs(30);
-
 pub(crate) type Key = ([u8; 16], [u8; 32]);
 type Turns = HashMap<Key, Arc<tokio::sync::Mutex<()>>>;
-type Kept = HashMap<Key, (Instant, Arc<Seen>)>;
+type Kept = HashMap<Key, KeptRead<Seen>>;
 
 static VAULTS_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static TURNS: Mutex<Option<Turns>> = Mutex::new(None);
@@ -58,10 +57,14 @@ pub(crate) fn turn(key: Key) -> Arc<tokio::sync::Mutex<()>> {
         .clone()
 }
 
-pub(crate) fn remember(key: Key, overview: Arc<Seen>) {
+pub(crate) fn remember(key: Key, began: Instant, server: &str, overview: Arc<Seen>) {
     locked(&SEEN)
         .get_or_insert_with(HashMap::new)
-        .insert(key, (Instant::now(), overview));
+        .insert(key, KeptRead::ended_now(began, server, overview));
+}
+
+pub(crate) fn begun_since(key: &Key, asked: Instant, server: &str) -> Option<Arc<Seen>> {
+    locked(&SEEN).as_ref()?.get(key)?.for_asker(asked, server)
 }
 
 pub(crate) fn forget(key: &Key) {
@@ -71,11 +74,7 @@ pub(crate) fn forget(key: &Key) {
 }
 
 pub(crate) fn recent(key: &Key) -> Option<Arc<Seen>> {
-    locked(&SEEN)
-        .as_ref()?
-        .get(key)
-        .filter(|(at, _)| at.elapsed() < RECENT)
-        .map(|(_, overview)| overview.clone())
+    locked(&SEEN).as_ref()?.get(key)?.if_recent()
 }
 
 pub(crate) fn files_dir((vault_id, holder): &Key) -> Result<PathBuf, ZafeError> {
@@ -222,9 +221,28 @@ impl Seat {
         needs: Needs,
         act: impl AsyncFnOnce(&mut Desk<'_, Lightwalletd>) -> Result<T, ZafeError>,
     ) -> Result<T, ZafeError> {
+        self.unless_answered(
+            lightwalletd_url,
+            needs,
+            || None,
+            async |desk, _| act(desk).await,
+        )
+    }
+
+    fn unless_answered<T>(
+        &self,
+        lightwalletd_url: &str,
+        needs: Needs,
+        answer: impl FnOnce() -> Option<T>,
+        act: impl AsyncFnOnce(&mut Desk<'_, Lightwalletd>, Instant) -> Result<T, ZafeError>,
+    ) -> Result<T, ZafeError> {
         runtime().block_on(async {
             let turn = turn(self.key);
             let _turn = turn.lock().await;
+            if let Some(answer) = answer() {
+                return Ok(answer);
+            }
+            let began = Instant::now();
             forget(&self.key);
             let network = &self.material.descriptor.network;
             let mut server = match needs {
@@ -272,12 +290,24 @@ impl Seat {
             if let Some(earlier) = &self.earlier {
                 desk.keep_earlier(earlier);
             }
-            Box::pin(act(&mut desk)).await
+            Box::pin(act(&mut desk, began)).await
         })
     }
 
     pub fn overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
-        self.at_desk_with(lightwalletd_url, Needs::ItsLogCopy, async |desk| {
+        let asked = Instant::now();
+        self.read(lightwalletd_url, || {
+            begun_since(&self.key, asked, lightwalletd_url)
+        })
+    }
+
+    fn read(
+        &self,
+        lightwalletd_url: &str,
+        answer: impl FnOnce() -> Option<Arc<Seen>>,
+    ) -> Result<Arc<Seen>, ZafeError> {
+        let needs = Needs::ItsLogCopy;
+        self.unless_answered(lightwalletd_url, needs, answer, async |desk, began| {
             if let Err(error) = desk.sync(&mut OsRng).await {
                 eprintln!("sending approved payments: {error}");
             }
@@ -290,7 +320,7 @@ impl Seat {
                 return Err(unreachable.into());
             }
             let overview = Arc::new(Seen::of(desk, self.me.public().sig_pk)?);
-            remember(self.key, overview.clone());
+            remember(self.key, began, lightwalletd_url, overview.clone());
             Ok(overview)
         })
     }
@@ -336,7 +366,7 @@ impl Seat {
     pub fn recent_overview(&self, lightwalletd_url: &str) -> Result<Arc<Seen>, ZafeError> {
         match recent(&self.key) {
             Some(overview) => Ok(overview),
-            None => self.overview(lightwalletd_url),
+            None => self.read(lightwalletd_url, || recent(&self.key)),
         }
     }
 }

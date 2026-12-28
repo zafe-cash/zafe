@@ -93,8 +93,10 @@ Spec: [spec.md](../spec.md). Tests so far: [bonsai-multisig.md](bonsai-multisig.
 - [x] Counting run (2026-12-26): every part passed on 00251f12. Clippy, 1,018 Rust tests, the long log test, bridge and
       script e2e on regtest, the old and new server together, the 5 network tests, 1,337 Flutter tests, 42 screen files,
       the Keystore test, the site and an Android debug build.
-- [ ] A release (minified) build, on an emulator and on a real phone. So far only debug builds ran on the emulator, the last
-      at 0afd4e55; the build of 00251f12 was never opened.
+- [ ] A release (minified) build on a real phone. On the emulator the released 2.0.0 went through join, safety words,
+      backup, address, receive and two payments on testnet (2026-12-28). Found there, fixed since: "This payment isn't
+      here any more" for about 30 s after proposing (1e4e3270), no way to save the backup file on the phone itself, and
+      refreshes over a minute long because full reads queued. Testers need a 2.0.1.
 - [x] **Paying twice has one rule** (2026-12-27; an approval is final, decision 2026-12-26). The new payment spends a coin
       of each earlier one to that payee that can still go out; every approver's phone checks that itself, and what isn't ruled
       out is one sentence with Wait or Pay anyway ([spec](bonsai-spec.md)). It closes review 15, findings 1 (a copy plus
